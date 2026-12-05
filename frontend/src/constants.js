@@ -1,5 +1,7 @@
 export const WS_PORT = 3000;
-export const API_BASE = `${window.location.protocol}//${window.location.hostname}:${WS_PORT}`;
+export const API_BASE = import.meta.env.DEV
+  ? `${window.location.protocol}//${window.location.hostname}:${WS_PORT}`
+  : 'https://strateg-poker-beckend.onrender.com';
 export const DEFAULT_SMALL_BLIND = 10;
 export const DEFAULT_BIG_BLIND = 20;
 export const MAX_STARTING_CHIPS = 1000000;
