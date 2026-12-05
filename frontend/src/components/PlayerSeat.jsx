@@ -11,7 +11,7 @@ function formatChips(amount) {
   return amount.toString();
 }
 
-const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
+const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
   const {
     gameState,
     playerId,
@@ -95,8 +95,8 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
       )}
       <div className="relative">
         {isWinner && (
-          <div className="absolute -top-12 left-1/2 -translate-x-1/2 whitespace-nowrap z-30 pointer-events-none">
-            <div className="font-black text-2xl drop-shadow-lg winner-themed" style={{ color: 'var(--winner-text)' }}>
+          <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap z-30 pointer-events-none">
+            <div className={`font-black drop-shadow-lg winner-themed ${layout?.mobile ? 'text-sm' : 'text-2xl'}`} style={{ color: 'var(--winner-text)' }}>
               VENCEDOR
             </div>
           </div>
@@ -118,7 +118,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
           ))}
         <div
           ref={cardRef}
-          className={`relative w-44 rounded-xl p-2 shadow-xl backdrop-blur-sm transition-all duration-300
+          className={`relative rounded-xl shadow-xl backdrop-blur-sm transition-all duration-300 ${layout?.mobile ? 'seat--compact compact-cards' : 'w-44 p-2'}
           ${p.folded ? 'opacity-60 grayscale' : ''}
           ${p.isAllIn ? 'ring-2 ring-red-500' : ''}
           ${isWinner ? 'ring-4 ring-yellow-400 shadow-lg shadow-yellow-500/50' : ''}
@@ -126,12 +126,13 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
           style={{
             backgroundColor: 'var(--seat-bg)',
             border: '1px solid var(--seat-border)',
+            ...(layout?.mobile ? { '--seat-w': `${layout.seatW}px`, '--card-w': `${layout.cardW}px`, '--card-h': `${layout.cardH}px` } : {}),
           }}
         >
           {/* Name row */}
           <div className="flex items-center justify-center gap-1 px-0.5">
-            <span className="text-[9px] font-bold shrink-0" style={{ color: 'var(--text-muted)' }}>#{idx + 1}</span>
-            <span className="text-sm font-bold truncate max-w-[88px]" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
+            {!layout?.mobile && <span className="text-[9px] font-bold shrink-0" style={{ color: 'var(--text-muted)' }}>#{idx + 1}</span>}
+            <span className="seat-name text-sm font-bold truncate max-w-[88px]" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
             {gameState?.adminId === p.id && (
               <span className="shrink-0" title="Admin" style={{ color: 'var(--accent)', display: 'flex' }}>
                 <IconCrown size={12} />
@@ -139,7 +140,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
             )}
             {isSB && (
               <span
-                className="text-[9px] font-bold px-1 py-px rounded-full shrink-0"
+                className="seat-tag text-[9px] font-bold px-1 py-px rounded-full shrink-0"
                 style={{ background: 'rgba(96,165,250,0.18)', color: '#93c5fd', border: '1px solid rgba(96,165,250,0.4)' }}
               >
                 SB
@@ -147,7 +148,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
             )}
             {isBB && (
               <span
-                className="text-[9px] font-bold px-1 py-px rounded-full shrink-0"
+                className="seat-tag text-[9px] font-bold px-1 py-px rounded-full shrink-0"
                 style={{ background: 'rgba(248,113,113,0.16)', color: '#fca5a5', border: '1px solid rgba(248,113,113,0.4)' }}
               >
                 BB
@@ -169,30 +170,30 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
             )}
           </div>
           {/* Chips + action row */}
-          <div className="flex items-center justify-between px-1.5 mt-0.5 h-5">
-            <span className="text-xs font-mono font-semibold" style={{ color: '#5fd08a' }}>{formatChips(p.chips)}</span>
+          <div className="seat-row flex items-center justify-between px-1.5 mt-0.5 h-5">
+            <span className="seat-chips text-xs font-mono font-semibold" style={{ color: '#5fd08a' }}>{formatChips(p.chips)}</span>
             {p.folded ? (
               <span
-                className="text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider"
+                className="seat-tag text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider"
                 style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}
               >
                 DESISTIU
               </span>
             ) : p.isAllIn ? (
               <span
-                className="text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider animate-pulse"
+                className="seat-tag text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider animate-pulse"
                 style={{ background: 'rgba(240,130,40,0.18)', color: '#f5a860', border: '1px solid rgba(240,130,40,0.45)' }}
               >
                 ALL IN
               </span>
             ) : actionLabel ? (
-              <span className="text-[10px] font-bold tracking-wide" style={{ color: actionColor }}>
+              <span className="seat-tag text-[10px] font-bold tracking-wide" style={{ color: actionColor }}>
                 {actionLabel}
               </span>
             ) : null}
           </div>
           {/* Cards */}
-          <div className="flex justify-center gap-1.5 mt-1">
+          <div className="seat-cards flex justify-center gap-1.5 mt-1">
             {p.holeCards?.map((card, ci) => (
               <Card
                 key={ci}
@@ -223,6 +224,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
               knownOpponentHands={knownOpponentHands}
               showEquity={true}
               simpleStrength={false}
+              compact={!!layout?.mobile}
             />
           )}
           {isSelf && showHandInfo && !p.folded && !p.isSpectator && !showdownActive && (
@@ -235,6 +237,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
               knownOpponentHands={null}
               showEquity={true}
               simpleStrength={false}
+              compact={!!layout?.mobile}
             />
           )}
         </div>
@@ -260,6 +263,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos }) {
     prevP.lastAction?.amount === nextP.lastAction?.amount &&
     prevProps.pos?.x === nextProps.pos?.x &&
     prevProps.pos?.y === nextProps.pos?.y &&
+    prevProps.layout === nextProps.layout &&
     prevProps.idx === nextProps.idx
   );
 });

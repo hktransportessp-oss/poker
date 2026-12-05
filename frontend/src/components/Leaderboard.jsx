@@ -29,8 +29,9 @@ function StatRow({ icon: Icon, label, value }) {
   );
 }
 
-export default function Leaderboard({ players, currentRound }) {
-  const [isMinimized, setIsMinimized] = useState(false);
+export default function Leaderboard({ players, currentRound, layout, safe }) {
+  const mobile = !!layout?.mobile;
+  const [isMinimized, setIsMinimized] = useState(() => mobile);
   const [expandedPlayer, setExpandedPlayer] = useState(null);
   const activePlayers = players.filter(p => !p.isSpectator);
   const sorted = [...activePlayers].sort((a, b) => (b.score || 0) - (a.score || 0) || b.chips - a.chips);
@@ -41,15 +42,23 @@ export default function Leaderboard({ players, currentRound }) {
 
   return (
     <div
-      className={`fixed top-2 left-2 z-30 rounded-xl shadow-2xl backdrop-blur-md transition-all duration-300 ${isMinimized ? 'w-auto' : 'w-72'}`}
-      style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
+      className={`absolute z-30 rounded-xl shadow-2xl backdrop-blur-md transition-all duration-300 ${isMinimized ? 'w-auto' : mobile ? '' : 'w-72'}`}
+      style={{
+        background: 'var(--panel-bg)',
+        border: '1px solid var(--panel-border)',
+        ...(mobile
+          ? isMinimized
+            ? { top: (safe?.top || 0) + 4, left: 62 + (safe?.left || 0), maxWidth: 'calc(100% - 132px)' }
+            : { top: (safe?.top || 0) + 56, left: 8, right: 8, maxHeight: 'calc(var(--vvh, 100dvh) - 140px)', overflowY: 'auto' }
+          : { top: 8, left: 8 }),
+      }}
     >
       <div
         className="flex justify-between items-center font-bold px-3 py-2 cursor-pointer rounded-t-xl transition-colors"
         style={{ borderBottom: isMinimized ? 'none' : '1px solid var(--panel-border)', color: 'var(--accent)' }}
         onClick={() => setIsMinimized(!isMinimized)}
       >
-        <span className="flex items-center gap-2 text-sm tracking-wide uppercase">
+        <span className="flex items-center gap-2 text-sm tracking-wide uppercase" style={mobile && isMinimized ? { minHeight: 28 } : undefined}>
           <IconTrophy size={15} /> Classificação
         </span>
         {isMinimized ? <IconChevronDown size={14} /> : <IconChevronUp size={14} />}

@@ -19,6 +19,8 @@ import { ensureAdminAccount } from './auth.js';
 import { roomsForUser } from './rooms.js';
 
 const app = express();
+// Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
+app.set("trust proxy", 1);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
 app.disable('x-powered-by');

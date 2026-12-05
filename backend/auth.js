@@ -99,7 +99,10 @@ export function logout(token) {
 
 // Simple in-memory rate limiter (per IP + route)
 const hits = new Map();
-export function rateLimit(max, windowMs) {
+// RATE_LIMIT_MULTIPLIER existe só para testes automáticos (padrão 1 = limites reais).
+const RL_MULT = Math.max(1, Number(process.env.RATE_LIMIT_MULTIPLIER) || 1);
+export function rateLimit(rawMax, windowMs) {
+  const max = rawMax * RL_MULT;
   return (req, res, next) => {
     const key = `${req.ip}:${req.path}`;
     const now = Date.now();

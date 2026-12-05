@@ -10,6 +10,7 @@ import ChipStack from './components/ChipStack.jsx';
 import GameContext from './context/GameContext';
 import { IconChat, IconGear, IconCheck } from './components/icons.jsx';
 import { usePlayerPositions } from './hooks/usePlayerPositions';
+import { useViewport, computeStageLayout } from './hooks/useViewport';
 import { useGameActions } from './hooks/useGameActions';
 import { useGameStateSync } from './hooks/useGameStateSync';
 import { useTimerSync } from './hooks/useTimerSync';
@@ -113,10 +114,18 @@ export default function GameTable({
 
   const { handHistory } = useHandHistorySync(ws);
 
+  const viewport = useViewport();
+  const seatCount = gameState ? gameState.players.filter((p) => !p.isSpectator).length : 2;
+  const layout = useMemo(
+    () => computeStageLayout(viewport, seatCount),
+    [viewport.width, viewport.stableHeight, viewport.safe.top, viewport.safe.bottom, viewport.safe.left, viewport.safe.right, seatCount]
+  );
+
   const { playerPositions, tableRef, setContainerRef, orderedPlayerIds } = usePlayerPositions(
     gameState,
     playerId,
-    seatViewFixed
+    seatViewFixed,
+    layout
   );
 
   const themes = [
@@ -224,7 +233,7 @@ export default function GameTable({
     const cx = container ? container.clientWidth / 2 : 0;
     const cy = container ? container.clientHeight / 2 : 0;
     /* Bet chips sit on the felt, 58% of the way from table center to each seat. */
-    const t = 0.58;
+    const t = layout?.mobile ? 0.5 : 0.58;
     return orderedPlayerIds.map((id) => {
       const p = activePlayersList.find(ap => ap.id === id);
       if (!p) return null;
@@ -238,7 +247,7 @@ export default function GameTable({
         y: cy + (pos.y - cy) * t,
       };
     }).filter(Boolean);
-  }, [playerPositions, orderedPlayerIds, gameState, activePlayersList]);
+  }, [playerPositions, orderedPlayerIds, gameState, activePlayersList, layout]);
 
   const chipStackPositionsMap = useMemo(() => {
     const map = {};
@@ -514,17 +523,21 @@ export default function GameTable({
           tableContainerRef.current = el;
           setContainerRef(el);
         }}
-        className="fixed inset-0 overflow-hidden"
-        style={{ background: 'var(--bg-gradient)' }}
+        className="fixed left-0 right-0 overflow-hidden"
+        style={{ background: 'var(--bg-gradient)', top: 'var(--vv-top, 0px)', height: 'var(--vvh, 100dvh)' }}
       >
         <button
           onClick={handleChatToggle}
-          className="fixed bottom-4 left-4 rounded-full shadow-lg flex items-center justify-center transition-all hover:brightness-110"
+          className="absolute rounded-full shadow-lg flex items-center justify-center transition-all hover:brightness-110"
           title={showChat ? 'Fechar chat' : 'Abrir chat'}
+          aria-label="Chat"
           style={{
             zIndex: 70,
-            width: '42px',
-            height: '42px',
+            width: '44px',
+            height: '44px',
+            left: layout.mobile ? `calc(10px + ${viewport.safe.left}px)` : 16,
+            top: layout.mobile ? `calc(${viewport.safe.top}px + 4px)` : undefined,
+            bottom: layout.mobile ? undefined : 16,
             background: 'var(--panel-bg)',
             border: '1px solid var(--panel-border)',
             color: 'var(--accent)',
@@ -538,8 +551,8 @@ export default function GameTable({
           currentPlayer &&
           !currentPlayer.isSpectator && (
             <div
-              className="fixed bottom-4 right-4 z-50 backdrop-blur-md rounded-2xl p-2 shadow-xl"
-              style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
+              className="absolute z-50 backdrop-blur-md rounded-2xl p-2 shadow-xl"
+              style={{ right: 16, bottom: layout.mobile ? `calc(${viewport.safe.bottom}px + 12px)` : 16, background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
             >
               <button
                 onClick={toggleReady}
@@ -551,15 +564,15 @@ export default function GameTable({
             </div>
           )}
 
-        <div className="fixed top-2 right-2 z-40" style={{ zIndex: 70 }}>
+        <div className="absolute z-40" style={{ zIndex: 70, right: layout.mobile ? `calc(10px + ${viewport.safe.right}px)` : 8, top: layout.mobile ? `calc(${viewport.safe.top}px + 4px)` : 8 }}>
           <div className="relative">
             <button
               onClick={() => setShowSettings(!showSettings)}
               className="rounded-full shadow-lg flex items-center justify-center transition-all hover:brightness-110"
               title="Configurações"
               style={{
-                width: '42px',
-                height: '42px',
+                width: '44px',
+                height: '44px',
                 background: 'var(--panel-bg)',
                 border: '1px solid var(--panel-border)',
                 color: showSettings ? 'var(--accent)' : 'var(--text-muted)',
@@ -599,11 +612,14 @@ export default function GameTable({
         </div>
 
         <Leaderboard
+          layout={layout}
+          safe={viewport.safe}
           players={gameState.players}
           currentRound={gameState.currentRound}
         />
 
         <Table
+          layout={layout}
           tableContainerRef={tableContainerRef}
           tableRef={tableRef}
           gameState={gameState}
@@ -633,6 +649,7 @@ export default function GameTable({
 
         {activePlayersList.map((p, idx) => (
           <PlayerSeat
+            layout={layout}
             key={p.id}
             p={p}
             idx={idx}
@@ -653,6 +670,8 @@ export default function GameTable({
 
         {(myTurn || canReveal) && (
           <ActionButtons
+            layout={layout}
+            safe={viewport.safe}
             onFold={() => handleAction('fold')}
             onCheck={() => handleAction('check')}
             onCall={() => handleAction('call')}

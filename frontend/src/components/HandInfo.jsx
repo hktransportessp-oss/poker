@@ -11,6 +11,7 @@ export default function HandInfo({
   knownOpponentHands = null,
   showEquity = true,
   simpleStrength = false,
+  compact = false,
 }) {
   const { equity, handName, strengthPercent } = useMemo(() => {
     if (!holeCards || holeCards.length < 2) {
@@ -40,6 +41,18 @@ export default function HandInfo({
     if (pct >= 30) return '#eab308';
     return '#22c55e';
   };
+
+  if (compact) {
+    return (
+      <div
+        className="absolute left-0 right-0 text-[9px] leading-tight text-center text-white truncate z-20"
+        style={{ top: 'calc(100% + 2px)', backgroundColor: 'var(--handinfo-bg)', border: '1px solid var(--handinfo-border)', borderRadius: 6, padding: '1px 3px' }}
+      >
+        <b>{handNamePt(handName) || '...'}</b>
+        {displayPercent !== null && <span> · {displayPercent}%</span>}
+      </div>
+    );
+  }
 
   return (
     <div

@@ -4,6 +4,7 @@ import ChipStack from './ChipStack.jsx';
 import { SuitSpade } from './icons.jsx';
 
 export default function Table({
+  layout,
   tableContainerRef,
   tableRef,
   gameState,
@@ -15,9 +16,12 @@ export default function Table({
       {/* Outer rail */}
       <div
         ref={tableRef}
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[62%] h-[48%] rounded-[50%] game-table"
+        className={`absolute rounded-[50%] game-table ${layout?.mobile ? '' : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[62%] h-[48%]'}`}
         style={{
-          padding: '16px',
+          ...(layout?.mobile
+            ? { left: layout.cx - layout.a, top: layout.cy - layout.b, width: layout.a * 2, height: layout.b * 2 }
+            : {}),
+          padding: layout?.mobile ? '8px' : '16px',
           background: 'var(--table-rim)',
           boxShadow: '0 20px 60px rgba(0,0,0,0.6), 0 0 50px var(--accent-soft)',
           border: '1px solid rgba(0,0,0,0.65)',
@@ -42,7 +46,7 @@ export default function Table({
             }}
           />
           <SuitSpade
-            size={110}
+            size={layout?.mobile ? 60 : 110}
             style={{
               position: 'absolute',
               opacity: 0.06,
@@ -51,13 +55,17 @@ export default function Table({
             }}
           />
 
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 z-10">
-            <div className="pot-chip-stack">
+          <div
+            className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 z-10 ${layout?.mobile ? 'compact-cards' : ''}`}
+            style={layout?.mobile ? { '--card-w': `${layout.commW}px`, '--card-h': `${layout.commH}px` } : undefined}
+          >
+            <div className="pot-chip-stack" style={layout?.mobile ? { transform: 'scale(0.85)', marginBottom: 0 } : undefined}>
               <ChipStack amount={gameState.totalPot} />
             </div>
             <div
-              className="flex gap-2.5 p-3 rounded-2xl backdrop-blur-sm"
+              className={`flex rounded-2xl backdrop-blur-sm ${layout?.mobile ? '' : 'gap-2.5 p-3'}`}
               style={{
+                ...(layout?.mobile ? { gap: layout.commGap, padding: 4 } : {}),
                 background: 'var(--pot-bg)',
                 border: '1px solid var(--panel-border)',
               }}
@@ -69,7 +77,7 @@ export default function Table({
                 </div>
               ))}
               {gameState.communityCards.length === 0 && (
-                <div className="text-xs tracking-[0.3em] uppercase py-3 px-2" style={{ color: 'var(--text-muted)' }}>
+                <div className={`tracking-[0.3em] uppercase ${layout?.mobile ? 'text-[9px] py-2 px-1' : 'text-xs py-3 px-2'}`} style={{ color: 'var(--text-muted)' }}>
                   Aguardando distribuição
                 </div>
               )}

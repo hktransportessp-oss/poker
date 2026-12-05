@@ -112,7 +112,7 @@ export default function Chat({ messages, playerName, onSendMessage }) {
 
   const chatElement = (
     <div
-      className={`fixed bottom-16 left-4 w-80 backdrop-blur-md rounded-xl flex flex-col shadow-2xl transition-all duration-300 ${
+      className={`chat-panel fixed bottom-16 left-4 w-80 backdrop-blur-md rounded-xl flex flex-col shadow-2xl transition-all duration-300 ${
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
       }`}
       style={{

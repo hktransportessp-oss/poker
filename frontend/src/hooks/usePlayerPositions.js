@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 const SEAT_OFFSET_X = 122;
 const SEAT_OFFSET_Y = 128;
 
-export function usePlayerPositions(gameState, playerId, seatViewFixed) {
+export function usePlayerPositions(gameState, playerId, seatViewFixed, layout) {
   const [playerPositions, setPlayerPositions] = useState({});
   const [orderedPlayerIds, setOrderedPlayerIds] = useState([]);
   const tableRef = useRef(null);
@@ -16,12 +16,13 @@ export function usePlayerPositions(gameState, playerId, seatViewFixed) {
   }, []);
 
   const updatePositions = useCallback(() => {
-    if (!gameState || !tableRef.current) return;
-    const tableRect = tableRef.current.getBoundingClientRect();
-    const a = tableRect.width / 2;
-    const b = tableRect.height / 2;
-    const centerX_abs = tableRect.left + a;
-    const centerY_abs = tableRect.top + b;
+    if (!gameState) return;
+    if (!layout?.mobile && !tableRef.current) return;
+    const tableRect = layout?.mobile ? null : tableRef.current.getBoundingClientRect();
+    const a = tableRect ? tableRect.width / 2 : 0;
+    const b = tableRect ? tableRect.height / 2 : 0;
+    const centerX_abs = tableRect ? tableRect.left + a : 0;
+    const centerY_abs = tableRect ? tableRect.top + b : 0;
 
     let containerX = 0, containerY = 0;
     if (containerRef.current) {
@@ -42,6 +43,15 @@ export function usePlayerPositions(gameState, playerId, seatViewFixed) {
     const ids = [];
     orderedPlayers.forEach((p, idx) => {
       const angle = (idx / total) * 2 * Math.PI + Math.PI / 2;
+      if (layout?.mobile) {
+        // Celular: assentos numa elipse que cabe na área visível (coordenadas da tela).
+        newPositions[p.id] = {
+          x: layout.cx + layout.rx * Math.cos(angle),
+          y: layout.cy + layout.ry * Math.sin(angle),
+        };
+        ids.push(p.id);
+        return;
+      }
       newPositions[p.id] = {
         x: centerX_abs - containerX + (a + SEAT_OFFSET_X) * Math.cos(angle),
         y: centerY_abs - containerY + (b + SEAT_OFFSET_Y) * Math.sin(angle)
@@ -50,7 +60,7 @@ export function usePlayerPositions(gameState, playerId, seatViewFixed) {
     });
     setPlayerPositions(newPositions);
     setOrderedPlayerIds(ids);
-  }, [gameState, playerId, seatViewFixed]);
+  }, [gameState, playerId, seatViewFixed, layout]);
 
   useEffect(() => {
     updatePositions();
