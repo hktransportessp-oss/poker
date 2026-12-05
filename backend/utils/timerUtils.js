@@ -1,4 +1,4 @@
-import { TURN_TIMEOUT_MS, TIMER_BROADCAST_INTERVAL_MS } from '../constants.js';
+import { TURN_TIMEOUT_MS, TIMER_BROADCAST_INTERVAL_MS, DISCONNECTED_ACTION_MS } from '../constants.js';
 
 const lobbyTimers = new Map();
 
@@ -126,10 +126,34 @@ export function ensureTurnTimer(lobbyId, lobbyManager, clientRegistry, broadcast
     const targetWs = [...clientRegistry.entries()].find(([_, c]) => c.playerId === currentId && c.lobbyId === lobbyId)?.[0];
     if (targetWs) {
       setAutoActionTimer(targetWs, currentId, lobbyId, lobbyManager, clientRegistry, broadcastGameState);
+    } else if (lobbyManager.isHeld(lobbyId, currentId)) {
+      startTurnTimerBroadcast(lobbyId, currentId);
+      setHeldAutoAction(lobbyId, currentId, lobbyManager, broadcastGameState);
     } else {
       startTurnTimerBroadcast(lobbyId, currentId);
     }
   } else if (!timerData.interval) {
     startTurnTimerBroadcast(lobbyId, currentId, timerData.turnStartTime);
   }
+}
+/**
+ * Jogador desconectado (assento guardado) na vez dele: o servidor passa se der, senão desiste,
+ * depois de uma espera curta. Não depende de nenhuma conexão aberta.
+ */
+export function setHeldAutoAction(lobbyId, playerId, lobbyManager, broadcastGameState) {
+  const lobby = lobbyManager.getLobby(lobbyId);
+  const held = lobby?.held?.get(playerId);
+  if (!held) return;
+  clearTimeout(held.actionTimer);
+  held.actionTimer = setTimeout(() => {
+    const lobbyNow = lobbyManager.getLobby(lobbyId);
+    if (!lobbyNow || lobbyNow.game.paused || !lobbyNow.held?.has(playerId)) return;
+    const player = lobbyNow.game.players.find((p) => p.id === playerId);
+    if (!player || player.folded || player.isAllIn) return;
+    if (lobbyNow.game.getState().currentPlayerId !== playerId) return;
+    const toCall = lobbyNow.game.currentBet - player.currentBet;
+    lobbyNow.game.playerAction(playerId, toCall === 0 ? 'check' : 'fold');
+    broadcastGameState(lobbyId);
+  }, DISCONNECTED_ACTION_MS);
+  held.actionTimer.unref?.();
 }

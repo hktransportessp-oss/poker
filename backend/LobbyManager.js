@@ -146,9 +146,56 @@ export class LobbyManager {
     return { success: true, playerObj: player };
   }
 
+  /**
+   * Conexão caiu: guarda o assento por `graceMs`. Retorna true se guardou
+   * (só quem está sentado); false → o chamador deve simplesmente sair da mesa.
+   */
+  holdSeat(lobbyId, playerId, graceMs, onExpire) {
+    const lobby = this.lobbies.get(lobbyId);
+    const player = lobby?.players.get(playerId);
+    if (!lobby || !player || player.isSpectator) return false;
+    if (!lobby.held) lobby.held = new Map();
+    this.releaseHold(lobby, playerId);
+    player.disconnected = true;
+    const timer = setTimeout(() => {
+      lobby.held?.delete(playerId);
+      onExpire();
+    }, graceMs);
+    timer.unref?.();
+    lobby.held.set(playerId, { timer, actionTimer: null, since: Date.now() });
+    return true;
+  }
+
+  releaseHold(lobby, playerId) {
+    const h = lobby.held?.get(playerId);
+    if (!h) return false;
+    clearTimeout(h.timer);
+    clearTimeout(h.actionTimer);
+    lobby.held.delete(playerId);
+    const p = lobby.players.get(playerId);
+    if (p) p.disconnected = false;
+    return true;
+  }
+
+  /** Jogador voltou: devolve o id da mesa onde o assento estava guardado (ou null). */
+  resumeSeat(playerId) {
+    for (const [lobbyId, lobby] of this.lobbies.entries()) {
+      if (lobby.held?.has(playerId)) {
+        this.releaseHold(lobby, playerId);
+        return lobbyId;
+      }
+    }
+    return null;
+  }
+
+  isHeld(lobbyId, playerId) {
+    return !!this.lobbies.get(lobbyId)?.held?.has(playerId);
+  }
+
   leaveLobby(lobbyId, playerId) {
     const lobby = this.lobbies.get(lobbyId);
     if (!lobby) return;
+    this.releaseHold(lobby, playerId);
     const player = lobby.players.get(playerId);
     if (player) {
       this.cashOut(lobby, player);

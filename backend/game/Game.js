@@ -56,15 +56,21 @@ export class Game {
   }
 
   removePlayer(id) {
-    if (this.handInProgress && this.currentPlayerIndex === id && this.waitingForAction) {
-      const player = this.players.find(p => p.id === id);
-      if (player) {
-        if (!player.isAllIn) {
-          this.playerAction(id, 'fold');
-        } else {
-          this.actedPlayers.add(id);
+    const leaving = this.players.find(p => p.id === id);
+    if (this.handInProgress && leaving && !leaving.isSpectator && !leaving.folded) {
+      const wasTurn = this.currentPlayerIndex === id && this.waitingForAction;
+      if (wasTurn && !leaving.isAllIn) {
+        this.playerAction(id, 'fold'); // desiste na vez dele; o motor avança ou premia o último
+      } else {
+        // Sai fora da vez: a aposta fica no pote como "dinheiro morto" e ele conta como desistente.
+        leaving.folded = true;
+        this.actedPlayers.add(id);
+        if (wasTurn) {
           BettingRound.nextPlayer(this);
           if (this.onStateChange) this.onStateChange();
+        } else {
+          this.checkForSoloSurvivor();
+          if (this.handInProgress) BettingRound.checkRoundComplete(this);
         }
       }
     }
@@ -125,6 +131,10 @@ export class Game {
 
   playerAction(playerId, action, amount = 0) {
     if (this._revealInProgress) return;
+    // O servidor nunca confia no valor recebido: só números inteiros finitos e não negativos.
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) amount = 0;
+    amount = Math.max(0, Math.min(Math.floor(amount), Number.MAX_SAFE_INTEGER));
+    if (!['fold', 'check', 'call', 'raise', 'allin'].includes(action)) return;
     const validation = validateAction(this, playerId);
     if (!validation) return;
     const { player, toCall } = validation;
@@ -390,6 +400,7 @@ export class Game {
         isSpectator: p.isSpectator,
         lastAction: p.lastAction,
         revealed: p.revealed,
+        disconnected: !!p.disconnected,
         stats: {
           ...p.stats,
           winRate: p.stats.handsPlayed > 0 ? Math.round((p.stats.potsWon / p.stats.handsPlayed) * 100) : 0

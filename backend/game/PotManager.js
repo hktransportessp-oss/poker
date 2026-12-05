@@ -11,24 +11,23 @@ export function runShowdown(game) {
     console.log(`${p.name} hand: ${hands[p.id].name}`);
   }
 
-  const sortedByBet = [...contenders].sort((a, b) => a.totalBet - b.totalBet);
+  // Potes por nível de aposta. Dinheiro de quem desistiu (morto) entra nos potes de baixo,
+  // proporcionalmente ao que cada nível cobre; só concorre quem não desistiu.
+  const everyone = game.getActivePlayers();
+  const levels = [...new Set(contenders.map(p => p.totalBet))].sort((a, b) => a - b);
   const sidePots = [];
   let prevLevel = 0;
-  for (let i = 0; i < sortedByBet.length; i++) {
-    const level = sortedByBet[i].totalBet;
-    if (level > prevLevel) {
-      const contributors = sortedByBet.slice(i);
-      const potAmount = (level - prevLevel) * contributors.length;
-      sidePots.push({
-        amount: potAmount,
-        eligible: contributors.map(p => p.id)
-      });
-      prevLevel = level;
-    }
+  for (const level of levels) {
+    if (level <= prevLevel) continue;
+    const amount = everyone.reduce(
+      (sum, p) => sum + Math.max(0, Math.min(p.totalBet, level) - Math.min(p.totalBet, prevLevel)), 0);
+    sidePots.push({ amount, eligible: contenders.filter(p => p.totalBet >= level).map(p => p.id) });
+    prevLevel = level;
   }
-  let sumSide = sidePots.reduce((s, p) => s + p.amount, 0);
+  // Sobra (dinheiro de quem saiu da mesa ou desistiu acima do maior nível) vai para o pote principal.
+  const sumSide = sidePots.reduce((s, p) => s + p.amount, 0);
   if (sumSide < game.pot && sidePots.length > 0) {
-    sidePots[sidePots.length - 1].amount += (game.pot - sumSide);
+    sidePots[0].amount += (game.pot - sumSide);
   }
 
   const winnings = {};

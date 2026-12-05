@@ -80,6 +80,12 @@ export function handleJoinLobby(msg, ws, clients, lobbyManager, broadcastGameSta
     ws.send(JSON.stringify({ type: 'error', message: 'Você não tem acesso à sala desta mesa.' }));
     return;
   }
+  if (client.lobbyId === lobbyId && target.players.has(client.playerId)) {
+    // Já está sentado nesta mesa (reconexão): só confirma e reenvia o estado.
+    ws.send(JSON.stringify({ type: 'joinedLobby', lobbyId, resumed: true, isAdmin: lobbyManager.isAdmin(lobbyId, client.playerId) }));
+    broadcastGameState(lobbyId);
+    return;
+  }
   const joinResult = lobbyManager.joinLobby(lobbyId, client.playerId, client.name, password);
   if (joinResult.success) {
     if (client.lobbyId) {
@@ -132,7 +138,7 @@ export function handleListLobbies(ws, clients, broadcastLobbyList, broadcastOnli
 
 export function handleLobbyChat(msg, ws, clients, broadcastGeneralChat) {
   const client = clients.get(ws);
-  if (client && client.roomId && msg.message && msg.message.trim()) {
+  if (client && client.roomId && typeof msg.message === 'string' && msg.message.trim()) {
     broadcastGeneralChat(client.name, msg.message.substring(0, 200), client.roomId);
   }
 }

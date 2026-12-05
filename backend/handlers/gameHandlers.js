@@ -136,7 +136,7 @@ export function handleToggleBeginner(msg, ws, clients, broadcastSystemMessage) {
 
 export function handleChat(msg, ws, clients, broadcastChat) {
   const client = clients.get(ws);
-  if (client && client.lobbyId && msg.message && msg.message.trim()) {
+  if (client && client.lobbyId && typeof msg.message === 'string' && msg.message.trim()) {
     broadcastChat(client.lobbyId, client.name, msg.message.substring(0, 200));
   }
 }
@@ -182,6 +182,8 @@ export function handlePause(msg, ws, clients, lobbyManager, broadcastGameState, 
   if (!client || !client.lobbyId) return;
   const lobby = lobbyManager.getLobby(client.lobbyId);
   if (!lobby || lobby.game.paused) return;
+  // Só o dono da mesa (ou o administrador do clube) pausa; antes qualquer jogador podia.
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) return;
   lobby.game.pause();
   clearAllTimers(client.lobbyId, clients);
   const dealerMsg = getDealerMessage('pause', { name: client.name });
@@ -193,6 +195,7 @@ export function handleResume(msg, ws, clients, lobbyManager, broadcastGameState,
   if (!client || !client.lobbyId) return;
   const lobby = lobbyManager.getLobby(client.lobbyId);
   if (!lobby || !lobby.game.paused) return;
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) return;
   lobby.game.resume();
   const dealerMsg = getDealerMessage('resume', { name: client.name });
   broadcastGameState(client.lobbyId, dealerMsg);
