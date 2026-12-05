@@ -2,7 +2,7 @@
 import express from 'express';
 import { register, login, logout, userFromToken, rateLimit } from './auth.js';
 import { createAdminRouter } from './adminRoutes.js';
-import { claimDailyBonus, bonusReadyAt, getBalance } from './wallet.js';
+import { claimDailyBonus, bonusReadyAt, getBalance, listLedger } from './wallet.js';
 
 export function createAuthRouter(hooks = {}) {
   const router = express.Router();
@@ -25,6 +25,12 @@ export function createAuthRouter(hooks = {}) {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
     res.json({ username: u.username, chips: getBalance(u.id), bonusReadyAt: bonusReadyAt(u.id), isAdmin: u.isAdmin });
+  });
+  // Extrato: o jogador consulta as próprias movimentações de fichas.
+  router.post('/ledger', rateLimit(30, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token);
+    if (!u) return res.status(401).json({ error: 'invalid_session' });
+    res.json({ chips: getBalance(u.id), entries: listLedger(u.id, req.body?.limit) });
   });
   router.post('/bonus', rateLimit(10, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);

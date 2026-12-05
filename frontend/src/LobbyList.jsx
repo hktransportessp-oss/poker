@@ -2,6 +2,7 @@ import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import LedgerModal from './components/LedgerModal.jsx';
 import CreateLobbyModal from './CreateLobbyModal.jsx';
 import {
   IconUsers,
@@ -22,6 +23,7 @@ function formatChips(amount) {
 
 export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
+  const [showLedger, setShowLedger] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
@@ -210,6 +212,14 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
               title="Receba fichas grátis uma vez por dia"
             >
               {bonusMsg || (Date.now() < bonusReadyAt ? 'Bônus coletado' : '🎁 Bônus diário')}
+            </button>
+            <button
+              onClick={() => setShowLedger(true)}
+              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+              title="Histórico das suas fichas"
+            >
+              Extrato
             </button>
             {isAdmin && (
               <button
@@ -422,6 +432,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
           onCreate={handleCreate}
         />
       )}
+      {showLedger && <LedgerModal onClose={() => setShowLedger(false)} />}
     </div>
   );
 }

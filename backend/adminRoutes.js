@@ -5,6 +5,9 @@ import { userFromToken, rateLimit, deleteSessionsFor, ledger } from './auth.js';
 import { isAdminName } from './config.js';
 import * as rooms from './rooms.js';
 import * as wallet from './wallet.js';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
 
 const MAX_ADJUST = 1_000_000_000;
 
@@ -80,6 +83,33 @@ export function createAdminRouter(hooks = {}) {
     const done = amount > 0 ? wallet.credit(u.id, amount, 'admin_adjust') : wallet.debit(u.id, -amount, 'admin_adjust');
     if (!done) return fail(res, 'insufficient_funds');
     ok(res, { chips: wallet.getBalance(u.id) });
+  });
+
+  // Extrato de qualquer jogador (ou de todos, sem userId).
+  router.post('/ledger', (req, res) => {
+    const limit = Math.min(Math.max(Math.floor(Number(req.body.limit)) || 100, 1), 500);
+    if (req.body.userId) {
+      const u = targetUser(req.body.userId);
+      if (!u) return fail(res, 'user_not_found', 404);
+      return res.json({ entries: wallet.listLedger(u.id, limit) });
+    }
+    const entries = db.prepare(`SELECT l.id, u.username, l.delta, l.reason, l.ref, l.balance_after AS balance, l.created_at AS at
+                                FROM chip_ledger l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT ?`).all(limit);
+    res.json({ entries });
+  });
+
+  // Cópia de segurança do banco inteiro (contas, fichas, extrato). Só o admin baixa.
+  router.post('/backup', (req, res) => {
+    const file = path.join(os.tmpdir(), `spc-backup-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    try {
+      db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      res.download(file, `strategy-poker-club-backup-${stamp}.db`, () => fs.rm(file, { force: true }, () => {}));
+    } catch (e) {
+      console.error('backup falhou:', e.message);
+      fs.rm(file, { force: true }, () => {});
+      res.status(500).json({ error: 'backup_failed' });
+    }
   });
 
   router.post('/rooms', (req, res) => res.json({ rooms: rooms.listRooms() }));

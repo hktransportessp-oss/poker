@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from './constants.js';
 import { SuitSpade, IconLogout } from './components/icons.jsx';
+import { LedgerList } from './components/LedgerModal.jsx';
 
 const ERRORS = {
   forbidden: 'Sem permissão de administrador.',
@@ -69,6 +70,20 @@ export default function AdminPanel({ onLogout }) {
     catch (e) { flash(e.message, false); }
   };
 
+  const downloadBackup = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/backup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken') }) });
+      if (!res.ok) throw new Error();
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `strategy-poker-club-backup-${new Date().toISOString().slice(0, 10)}.db`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      flash('Backup baixado. Guarde o arquivo em local seguro.');
+    } catch { flash('Não foi possível gerar o backup.', false); }
+  };
+
   const pending = users.filter((u) => u.status === 'pending');
   const players = users.filter((u) => u.status !== 'pending');
 
@@ -84,6 +99,7 @@ export default function AdminPanel({ onLogout }) {
             </div>
           </div>
           <div className="flex gap-2">
+            <button onClick={downloadBackup} className="px-4 py-2 rounded-lg text-sm" style={btn('ghost')} title="Baixa uma cópia de todas as contas e fichas">Baixar backup</button>
             <button onClick={() => navigate('/lobby')} className="px-4 py-2 rounded-lg text-sm font-semibold" style={btn('primary')}>Ir para o salão</button>
             <button onClick={onLogout} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm" style={btn('danger')}><IconLogout /> Sair</button>
           </div>
@@ -94,7 +110,7 @@ export default function AdminPanel({ onLogout }) {
         )}
 
         <div className="flex gap-1 mb-4 border-b" style={{ borderColor: 'var(--panel-border)' }}>
-          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`]].map(([id, label]) => (
+          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['ledger', 'Movimentações']].map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className="px-4 py-2 text-sm font-semibold"
               style={{ color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
           ))}
@@ -104,6 +120,7 @@ export default function AdminPanel({ onLogout }) {
           <>
             {tab === 'pending' && <PendingTab pending={pending} rooms={rooms} run={run} />}
             {tab === 'players' && <PlayersTab players={players} rooms={rooms} run={run} />}
+            {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
             {tab === 'rooms' && <RoomsTab rooms={rooms} users={users} run={run} flash={flash} />}
           </>
         )}

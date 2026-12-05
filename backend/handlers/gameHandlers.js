@@ -100,17 +100,20 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
   const canSit = seat && seat.isSpectator && !lobby.game.handInProgress;
   if (isCash && canSit) {
     const buyIn = lobby.settings.startingChips;
-    if (!wallet.debit(client.userId, buyIn, 'cash_buy_in')) {
+    const bought = wallet.buyIn(client.userId, client.lobbyId, buyIn);
+    if (bought === 'already_seated') {
+      ws.send(JSON.stringify({ type: 'error', code: 'already_seated', message: 'Você já está sentado em uma mesa Cash.' }));
+      return;
+    }
+    if (bought !== 'ok') {
       ws.send(JSON.stringify({ type: 'error', code: 'insufficient_funds', message: `Saldo insuficiente: o buy-in desta mesa é de ${buyIn.toLocaleString('pt-BR')} fichas.` }));
       return;
     }
-    wallet.setStake(client.userId, client.lobbyId, buyIn);
   }
   const result = lobby.game.sitIn(client.playerId);
   if (!result.success && isCash && canSit) {
     // sitIn refused after we charged: give the buy-in back.
-    wallet.clearStake(client.userId);
-    wallet.credit(client.userId, lobby.settings.startingChips, 'cash_buy_in_refund');
+    wallet.refundStake(client.userId, 'cash_buy_in_refund');
   }
   if (result.success) {
     const player = lobby.game.players.find(p => p.id === client.playerId);

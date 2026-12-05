@@ -30,8 +30,9 @@ function createSession(userId) {
 }
 
 export function ledger(userId, delta, reason) {
-  db.prepare('INSERT INTO chip_ledger (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)')
-    .run(userId, delta, reason, Date.now());
+  const bal = db.prepare('SELECT chips FROM users WHERE id = ?').get(userId)?.chips ?? null;
+  db.prepare('INSERT INTO chip_ledger (user_id, delta, reason, created_at, balance_after) VALUES (?, ?, ?, ?, ?)')
+    .run(userId, delta, reason, Date.now(), bal);
 }
 
 export function register(username, password) {

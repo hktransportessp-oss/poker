@@ -168,11 +168,10 @@ export class LobbyManager {
     if (lobby.settings.mode !== 'cash') return 0;
     if (player.isSpectator) return 0;
     const amount = Number.isFinite(player.chips) ? Math.floor(player.chips) : 0;
-    wallet.clearStake(player.id);
     // Keep isSpectator untouched: removePlayer() may still need to fold this player.
     player.chips = 0;
-    if (amount > 0) wallet.credit(player.id, amount, 'cash_out');
-    return amount;
+    // Devolve o saldo e encerra o escrow numa só transação; repetir não paga duas vezes.
+    return wallet.settleStake(player.id, amount, 'cash_out');
   }
 
   kickPlayer(lobbyId, targetPlayerId, requesterId) {
