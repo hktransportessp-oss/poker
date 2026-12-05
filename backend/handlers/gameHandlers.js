@@ -177,6 +177,24 @@ export function handleReveal(msg, ws, clients, lobbyManager, broadcastGameState)
   }
 }
 
+export function handleStartTournament(msg, ws, clients, lobbyManager, broadcastGameState, broadcastLobbyList) {
+  const client = clients.get(ws);
+  if (!client || !client.lobbyId) return;
+  const lobby = lobbyManager.getLobby(client.lobbyId);
+  if (!lobby) return;
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) {
+    ws.send(JSON.stringify({ type: 'error', message: 'Só o dono da mesa pode iniciar o torneio.' }));
+    return;
+  }
+  const r = lobby.game.startTournament();
+  if (!r.success) {
+    ws.send(JSON.stringify({ type: 'error', message: r.message }));
+    return;
+  }
+  broadcastGameState(client.lobbyId, 'O torneio começou! Boa sorte a todos.');
+  broadcastLobbyList();
+}
+
 export function handlePause(msg, ws, clients, lobbyManager, broadcastGameState, broadcastSystemMessage, clearAllTimers) {
   const client = clients.get(ws);
   if (!client || !client.lobbyId) return;

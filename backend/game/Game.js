@@ -5,7 +5,7 @@ import { Deck } from './Deck.js';
 import { HandEvaluator } from './HandEvaluator.js';
 import * as BettingRound from './BettingRound.js';
 import * as PotManager from './PotManager.js';
-import { applyTournamentRules } from './TournamentManager.js';
+import { Tournament } from './Tournament.js';
 import { checkAchievements } from './AchievementTracker.js';
 import { startHand, postBlind } from './HandLifecycle.js';
 import { validateAction } from './PlayerActionValidator.js';
@@ -42,6 +42,7 @@ export class Game {
     this.mode = 'tournament';
     this.onStateChange = null;
     this.adminId = null;
+    this.tournament = null; // preenchido nas mesas de torneio (ver Tournament.js)
   }
 
   addPlayer(name, isSpectator = true) {
@@ -74,8 +75,10 @@ export class Game {
         }
       }
     }
+    if (this.tournament && leaving) this.tournament.onLeave(this, leaving);
     this.players = this.players.filter(p => p.id !== id);
     delete this.scores[id];
+    this.tournament?.checkFinish(this);
     const activePlayers = this.getActivePlayers();
     if (activePlayers.length < 2) {
       this.handInProgress = false;
@@ -91,13 +94,17 @@ export class Game {
     const player = this.players.find(p => p.id === playerId);
     if (!player) return { success: false, message: 'Jogador não encontrado.' };
     if (!player.isSpectator) return { success: false, message: 'Você já está na partida.' };
+    if (this.tournament) {
+      if (this.tournament.status === 'running') return { success: false, message: 'As inscrições deste torneio já foram encerradas.' };
+      if (this.tournament.status === 'finished') return { success: false, message: 'Este torneio já terminou.' };
+    }
     if (this.handInProgress) return { success: false, message: 'Não é possível sentar durante uma mão.' };
     player.isSpectator = false;
     player.chips = this.startingChips;
     player.ready = false;
     console.log(`${player.name} sat in the game.`);
     const active = this.getActivePlayers();
-    if (active.length >= 2 && !this.handInProgress && !this.firstHandStarted && active.every(p => p.ready)) {
+    if (this.canAutoStart() && active.length >= 2 && !this.handInProgress && !this.firstHandStarted && active.every(p => p.ready)) {
       this.firstHandStarted = true;
       this.startHand();
     }
@@ -111,7 +118,7 @@ export class Game {
     player.ready = !player.ready;
     console.log(`${player.name} is now ${player.ready ? 'ready' : 'not ready'}`);
     const active = this.getActivePlayers();
-    if (active.length >= 2 && active.every(p => p.ready) && !this.handInProgress && !this.firstHandStarted) {
+    if (this.canAutoStart() && active.length >= 2 && active.every(p => p.ready) && !this.handInProgress && !this.firstHandStarted) {
       console.log('All active players ready for first hand! Starting...');
       this.firstHandStarted = true;
       this.startHand();
@@ -119,8 +126,26 @@ export class Game {
     return { success: true, ready: player.ready };
   }
 
+  /** Torneio com horário marcado só começa no horário (ou pelo dono); os demais começam quando todos estão prontos. */
+  canAutoStart() {
+    return !(this.tournament && this.tournament.startAt != null);
+  }
+
+  /** Dono da mesa inicia o torneio antes do horário (mínimo 2 inscritos). */
+  startTournament() {
+    const t = this.tournament;
+    if (!t || t.status !== 'registration') return { success: false, message: 'O torneio já começou ou terminou.' };
+    if (t.registered(this).length < 2) return { success: false, message: 'São necessários pelo menos 2 inscritos.' };
+    if (this.handInProgress) return { success: false, message: 'Aguarde a mão atual.' };
+    this.firstHandStarted = true;
+    this.startHand();
+    return { success: true };
+  }
+
   startHand() {
     if (this._onTimerReset) this._onTimerReset();
+    if (this.tournament?.status === 'finished') return;
+    if (this.tournament?.status === 'registration') this.tournament.begin(this);
     startHand(this);
     this._revealInProgress = false;
   }
@@ -295,6 +320,7 @@ export class Game {
   }
 
   resetLobby() {
+    if (this.tournament) this.tournament = this.tournament.fresh();
     for (let p of this.players) {
       p.chips = this.startingChips;
       p.isSpectator = false;
@@ -358,7 +384,7 @@ export class Game {
     console.log('Hand ended.');
 
     if (this.mode === 'tournament') {
-      applyTournamentRules(this);
+      if (this.tournament) this.tournament.afterHand(this);
     } else if (this.mode === 'cash') {
       for (const p of this.players) {
         if (!p.isSpectator && p.chips === 0) {
@@ -420,6 +446,7 @@ export class Game {
       paused: this.paused,
       startingChips: this.startingChips,
       adminId: this.adminId,
+      tournament: this.tournament ? this.tournament.view(this) : null,
     };
   }
 }

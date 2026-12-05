@@ -24,6 +24,41 @@ export class BroadcastScheduler {
   start() {
     this._winnerCheckInterval = setInterval(() => this._checkWinners(), 500);
     this._boardcastInterval = setInterval(() => this._broadcastPeriodic(), 2000);
+    this._tournamentInterval = setInterval(() => this._tournamentTick(), 1000);
+    this._tournamentInterval.unref?.();
+  }
+
+  /** Relógio dos torneios: início por horário, subida de nível e aviso de encerramento. */
+  _tournamentTick() {
+    if (!this.lastTournamentStatus) this.lastTournamentStatus = new Map();
+    for (const [lobbyId, lobby] of this.lobbyManager.lobbies.entries()) {
+      const game = lobby.game;
+      const t = game.tournament;
+      if (!t) continue;
+      let changed = false;
+      if (t.shouldAutoStart(game) && !game.paused) {
+        game.firstHandStarted = true;
+        game.startHand();
+        this.broadcastDealerMessage(lobbyId, 'O torneio começou! Boa sorte a todos.');
+        changed = true;
+      }
+      if (t.tick(game)) {
+        this.broadcastDealerMessage(lobbyId, `Nível ${t.level + 1}: blinds ${t.blinds.smallBlind}/${t.blinds.bigBlind} a partir da próxima mão.`);
+        changed = true;
+      }
+      const last = this.lastTournamentStatus.get(lobbyId);
+      if (last && last !== t.status && t.status === 'finished') {
+        const champ = t.standings.find((s) => s.place === 1);
+        this.broadcastDealerMessage(lobbyId, champ ? `Torneio encerrado! Campeão: ${champ.name}.` : 'Torneio encerrado.');
+        changed = true;
+      }
+      this.lastTournamentStatus.set(lobbyId, t.status);
+      if (changed) {
+        this.broadcastGameState(lobbyId);
+        this.timerUtils.ensureTurnTimer(lobbyId, this.lobbyManager, this.clientRegistry, this.broadcastGameState);
+        this.broadcastLobbyList();
+      }
+    }
   }
 
   stop() {
@@ -31,6 +66,7 @@ export class BroadcastScheduler {
       clearInterval(this._winnerCheckInterval);
       this._winnerCheckInterval = null;
     }
+    if (this._tournamentInterval) clearInterval(this._tournamentInterval);
     if (this._boardcastInterval) {
       clearInterval(this._boardcastInterval);
       this._boardcastInterval = null;
