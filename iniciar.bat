@@ -10,6 +10,15 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+if exist "backend\.env" goto temenv
+echo Primeira vez: vamos criar a conta do administrador.
+set /p ADMIN_USER=Nome de usuario do administrador (3 a 15 letras ou numeros): 
+set /p ADMIN_PASS=Senha do administrador (minimo 8 caracteres, use so letras e numeros): 
+> "backend\.env" echo ADMIN_USERNAME=%ADMIN_USER%
+>> "backend\.env" echo ADMIN_PASSWORD=%ADMIN_PASS%
+echo Conta salva em backend\.env
+:temenv
+
 if not exist "backend\node_modules" (
     echo Instalando dependencias do servidor...
     cd backend

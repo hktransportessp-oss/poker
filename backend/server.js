@@ -15,12 +15,13 @@ import { MAX_NAME_LENGTH, CHAT_HISTORY_SIZE } from './constants.js';
 import { logger } from './utils/logger.js';
 import { createAuthRouter } from './authRoutes.js';
 import { refundOrphanedStakes } from './wallet.js';
+import { ensureAdminAccount } from './auth.js';
+import { roomsForUser } from './rooms.js';
 
 const app = express();
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
 app.disable('x-powered-by');
-app.use('/api', createAuthRouter());
 
 const useHttps = process.env.SSL_KEY_PATH && process.env.SSL_CERT_PATH;
 let server;
@@ -40,6 +41,11 @@ const wss = new WebSocketServer({ server });
 const lobbyManager = new LobbyManager();
 const clientRegistry = new ClientRegistry();
 const generalChat = [];
+const roomChats = new Map();
+function getRoomChat(roomId) {
+  if (!roomChats.has(roomId)) roomChats.set(roomId, []);
+  return roomChats.get(roomId);
+}
 
 timerUtils.setTurnTimerRefs({ lobbyManager, clientRegistry, broadcastGameState });
 
@@ -74,23 +80,29 @@ function broadcastChat(lobbyId, senderName, message) {
   });
 }
 
-function broadcastGeneralChat(senderName, message) {
+function broadcastGeneralChat(senderName, message, roomId) {
   const chatMsg = JSON.stringify({ type: 'chat', sender: senderName, message, timestamp: Date.now() });
-  generalChat.push({ sender: senderName, message, timestamp: Date.now() });
-  if (generalChat.length > CHAT_HISTORY_SIZE) generalChat.shift();
+  const history = getRoomChat(roomId);
+  history.push({ sender: senderName, message, timestamp: Date.now() });
+  if (history.length > CHAT_HISTORY_SIZE) history.shift();
   clientRegistry.forEach((ws, client) => {
-    if (!client.lobbyId && ws.readyState === 1) ws.send(chatMsg);
+    if (!client.lobbyId && client.roomId === roomId && ws.readyState === 1) ws.send(chatMsg);
   });
 }
 
 function broadcastOnlinePlayers() {
-  const online = [];
+  // Cada sala vê só os jogadores que estão no salão dela.
+  const byRoom = new Map();
   clientRegistry.forEach((ws, client) => {
-    if (!client.lobbyId && ws.readyState === 1) online.push(client.name);
+    if (!client.lobbyId && client.roomId && ws.readyState === 1) {
+      if (!byRoom.has(client.roomId)) byRoom.set(client.roomId, []);
+      byRoom.get(client.roomId).push(client.name);
+    }
   });
-  const msg = JSON.stringify({ type: 'onlinePlayers', players: online });
   clientRegistry.forEach((ws, client) => {
-    if (!client.lobbyId && ws.readyState === 1) ws.send(msg);
+    if (!client.lobbyId && client.roomId && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: 'onlinePlayers', players: byRoom.get(client.roomId) || [] }));
+    }
   });
 }
 
@@ -128,12 +140,69 @@ function setupLobbyCallbacks(lobbyId) {
 }
 
 function broadcastLobbyList() {
-  const list = lobbyManager.getLobbyList();
-  const msg = JSON.stringify({ type: 'lobbyList', lobbies: list });
+  const all = lobbyManager.getLobbyList();
+  const cache = new Map();
   clientRegistry.forEach((ws, client) => {
-    if (!client.lobbyId && ws.readyState === 1) ws.send(msg);
+    if (client.lobbyId || ws.readyState !== 1) return;
+    // Quem ainda não escolheu sala (ou não tem acesso) não recebe mesa nenhuma.
+    if (!cache.has(client.roomId)) {
+      cache.set(client.roomId, JSON.stringify({
+        type: 'lobbyList',
+        lobbies: client.roomId ? all.filter((l) => l.roomId === client.roomId) : [],
+      }));
+    }
+    ws.send(cache.get(client.roomId));
   });
 }
+
+// ---- Ações do painel admin que afetam jogadores conectados ----
+function pushRooms(ws, client) {
+  const list = roomsForUser(client.userId, client.isAdmin);
+  const allowed = new Set(list.map((r) => r.id));
+  ws.send(JSON.stringify({ type: 'rooms', rooms: list }));
+
+  if (client.lobbyId) {
+    const lobby = lobbyManager.getLobby(client.lobbyId);
+    if (lobby && !allowed.has(lobby.settings.roomId)) {
+      const lobbyId = client.lobbyId;
+      lobbyManager.leaveLobby(lobbyId, client.playerId);
+      broadcastGameState(lobbyId);
+      timerUtils.clearAllTimers(lobbyId, clientRegistry);
+      client.lobbyId = null;
+      client.roomId = null;
+      ws.send(JSON.stringify({ type: 'leftLobby' }));
+      ws.send(JSON.stringify({ type: 'error', message: 'O administrador removeu o seu acesso a esta sala.' }));
+    }
+  }
+  if (client.roomId && !allowed.has(client.roomId)) {
+    client.roomId = null;
+    ws.send(JSON.stringify({ type: 'roomSelected', roomId: null }));
+  }
+}
+
+const adminHooks = {
+  onUserBlocked(userId) {
+    clientRegistry.forEach((ws, client) => {
+      if (client.userId === userId) ws.close(4001, 'blocked');
+    });
+  },
+  onMembershipChanged(userId) {
+    clientRegistry.forEach((ws, client) => {
+      if (client.userId === userId && ws.readyState === 1) pushRooms(ws, client);
+    });
+    broadcastLobbyList();
+    broadcastOnlinePlayers();
+  },
+  onRoomsChanged() {
+    clientRegistry.forEach((ws, client) => {
+      if (ws.readyState === 1) pushRooms(ws, client);
+    });
+  },
+  roomHasTables(roomId) {
+    return lobbyManager.roomHasTables(roomId);
+  },
+};
+app.use('/api', createAuthRouter(adminHooks));
 
 const messageRouter = createMessageRouter({
   lobbyManager,
@@ -149,6 +218,7 @@ const messageRouter = createMessageRouter({
   broadcastAllInSound,
   setupLobbyCallbacks,
   generalChat,
+  getRoomChat,
   timerUtils,
   MAX_NAME_LENGTH,
   CHAT_HISTORY_SIZE,
@@ -196,6 +266,8 @@ wss.on('connection', (ws) => {
     }
   });
 });
+
+ensureAdminAccount();
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {

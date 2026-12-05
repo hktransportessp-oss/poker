@@ -6,6 +6,15 @@ if ! command -v node &> /dev/null; then
     exit 1
 fi
 
+if [ ! -f "backend/.env" ]; then
+    echo "Primeira vez: vamos criar a conta do administrador."
+    read -p "Nome de usuário do administrador (3 a 15 letras ou números): " ADMIN_USER
+    read -s -p "Senha do administrador (mínimo 8 caracteres): " ADMIN_PASS
+    echo
+    printf 'ADMIN_USERNAME=%s\nADMIN_PASSWORD=%s\n' "$ADMIN_USER" "$ADMIN_PASS" > backend/.env
+    echo "Conta salva em backend/.env"
+fi
+
 if [ ! -d "backend/node_modules" ]; then
     echo "Instalando dependências do servidor..."
     (cd backend && npm install)

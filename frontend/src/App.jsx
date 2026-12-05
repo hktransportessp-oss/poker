@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import GameTable from './GameTable.jsx';
 import LobbyList from './LobbyList.jsx';
+import AdminPanel from './AdminPanel.jsx';
 import { SuitSpade } from './components/icons.jsx';
 import { WS_PORT, API_BASE } from './constants.js';
 
@@ -11,6 +12,8 @@ const AUTH_ERRORS = {
   username_taken: 'Esse nome de usuário já está em uso.',
   invalid_credentials: 'Usuário ou senha incorretos.',
   too_many_requests: 'Muitas tentativas. Aguarde um minuto e tente de novo.',
+  pending_approval: 'Seu cadastro ainda aguarda a aprovação do administrador.',
+  blocked: 'Esta conta está bloqueada. Fale com o administrador.',
 };
 
 function LoginPage({ onLogin }) {
@@ -18,6 +21,7 @@ function LoginPage({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const nameInputRef = useRef(null);
 
@@ -26,6 +30,7 @@ function LoginPage({ onLogin }) {
   const handleSubmit = async () => {
     if (loading) return;
     setError('');
+    setNotice('');
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/${mode === 'login' ? 'login' : 'register'}`, {
@@ -35,7 +40,11 @@ function LoginPage({ onLogin }) {
       });
       const data = await res.json();
       if (data.error) setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
-      else onLogin(data.username, data.token);
+      else if (data.pending) {
+        setMode('login');
+        setPassword('');
+        setNotice('Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
+      } else onLogin(data.username, data.token);
     } catch {
       setError('Não foi possível conectar ao servidor.');
     } finally {
@@ -115,6 +124,7 @@ function LoginPage({ onLogin }) {
           style={inputStyle}
           maxLength={128}
         />
+        {notice && <p className="text-sm mb-3" style={{ color: '#5fd08a' }} role="status">{notice}</p>}
         {error && <p className="text-sm mb-3" style={{ color: '#ff6b6b' }} role="alert">{error}</p>}
         <button
           onClick={handleSubmit}
@@ -122,11 +132,11 @@ function LoginPage({ onLogin }) {
           className="w-full font-bold py-3 rounded-xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
           style={{ background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 6px 20px var(--accent-soft)' }}
         >
-          {loading ? 'Aguarde…' : mode === 'login' ? 'Entrar no salão' : 'Criar conta e jogar'}
+          {loading ? 'Aguarde…' : mode === 'login' ? 'Entrar no salão' : 'Enviar cadastro'}
         </button>
         {mode === 'register' && (
           <p className="text-xs mt-4 text-center" style={{ color: 'var(--text-muted)' }}>
-            Você começa com 10.000 fichas virtuais. Fichas não têm valor em dinheiro.
+            O cadastro precisa ser aprovado pelo administrador. Você começa com 10.000 fichas virtuais, que não têm valor em dinheiro.
           </p>
         )}
       </div>
@@ -158,6 +168,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const location = useLocation();
   const reconnectAttempted = useRef(false);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isSiteAdmin, setIsSiteAdmin] = useState(false);
 
   const connectAndJoin = useCallback((name, token) => {
     setIsConnecting(true);
@@ -171,6 +182,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       const data = JSON.parse(event.data);
       if (data.type === 'joined') {
         setPlayerId(data.playerId);
+        setIsSiteAdmin(!!data.isAdmin);
         setPlayerName(data.username || name);
         localStorage.setItem('pokerPlayerName', data.username || name);
         localStorage.setItem('pokerToken', token);
@@ -184,7 +196,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           } else {
             navigate('/lobby');
           }
-        } else {
+        } else if (currentPath !== '/admin') {
           navigate('/lobby');
         }
       } else if (data.type === 'error') {
@@ -198,7 +210,15 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         setIsConnecting(false);
       }
     };
-    socket.onclose = () => {
+    socket.onclose = (ev) => {
+      if (ev.code === 4001) {
+        localStorage.removeItem('pokerToken');
+        localStorage.removeItem('pokerPlayerName');
+        alert('Sua conta foi bloqueada pelo administrador.');
+      } else if (ev.code === 4000) {
+        alert('Sua conta foi aberta em outro lugar. Esta sessão foi encerrada.');
+      }
+      setIsSiteAdmin(false);
       console.log('WebSocket disconnected');
       setWs(null);
       setPlayerId(null);
@@ -224,6 +244,8 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     }
     localStorage.removeItem('pokerPlayerName');
     localStorage.removeItem('pokerToken');
+    localStorage.removeItem('pokerRoomId');
+    setIsSiteAdmin(false);
     setIsConnecting(false);
   }, [ws, setWs, setPlayerId, setPlayerName]);
 
@@ -305,10 +327,16 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           <LobbyList
             ws={ws}
             playerName={playerName}
+            isAdmin={isSiteAdmin}
             onCreateLobby={handleCreateLobby}
             onJoinLobby={handleJoinLobby}
             onLogout={handleLogout}
           />
+        </ProtectedRoute>
+      } />
+      <Route path="/admin" element={
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName}>
+          {isSiteAdmin ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
         </ProtectedRoute>
       } />
       <Route path="/game/:lobbyId" element={

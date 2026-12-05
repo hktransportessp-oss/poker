@@ -35,7 +35,8 @@ export class LobbyManager {
       game,
       adminId,
       settings: {
-        name: settings.name || 'New Table',
+        roomId: settings.roomId || null,
+        name: settings.name || 'Nova mesa',
         description: settings.description || '',
         password: settings.password || null,
         startingChips: clampInt(settings.startingChips, 100, MAX_STARTING_CHIPS, DEFAULT_STARTING_CHIPS),
@@ -73,6 +74,11 @@ export class LobbyManager {
     return this.lobbies.get(lobbyId);
   }
 
+  roomHasTables(roomId) {
+    for (const lobby of this.lobbies.values()) if (lobby.settings.roomId === roomId) return true;
+    return false;
+  }
+
   getLobbyList() {
     const list = [];
     for (const [id, lobby] of this.lobbies.entries()) {
@@ -80,6 +86,7 @@ export class LobbyManager {
       const state = game.getState();
       list.push({
         id,
+        roomId: lobby.settings.roomId,
         name: lobby.settings.name,
         description: lobby.settings.description,
         playerCount: lobby.players.size,

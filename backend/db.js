@@ -40,3 +40,25 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 `);
+
+// ---- Migrações (idempotentes) ----
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('status')) {
+  // Contas que já existiam antes desta versão continuam liberadas.
+  db.exec("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'");
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS rooms (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    created_at  INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS room_members (
+    room_id  TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (room_id, user_id)
+  );
+`);

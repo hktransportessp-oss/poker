@@ -1,0 +1,134 @@
+// backend/adminRoutes.js — API do painel de administração (somente conta admin)
+import express from 'express';
+import { db } from './db.js';
+import { userFromToken, rateLimit, deleteSessionsFor, ledger } from './auth.js';
+import { isAdminName } from './config.js';
+import * as rooms from './rooms.js';
+import * as wallet from './wallet.js';
+
+const MAX_ADJUST = 1_000_000_000;
+
+export function createAdminRouter(hooks = {}) {
+  const router = express.Router();
+  router.use(express.json({ limit: '4kb' }));
+  router.use(rateLimit(120, 60_000));
+
+  // Toda rota de admin passa por aqui: token válido + conta de administrador.
+  router.use((req, res, next) => {
+    const u = userFromToken(req.body?.token);
+    if (!u || !u.isAdmin) return res.status(403).json({ error: 'forbidden' });
+    req.admin = u;
+    next();
+  });
+
+  const ok = (res, body = {}) => res.json({ ok: true, ...body });
+  const fail = (res, error, status = 400) => res.status(status).json({ error });
+  const targetUser = (id) => db.prepare('SELECT id, username, status FROM users WHERE id = ?').get(String(id || ''));
+
+  router.post('/users', (req, res) => {
+    const users = db.prepare('SELECT id, username, status, chips, created_at FROM users ORDER BY created_at DESC').all();
+    const links = db.prepare('SELECT user_id, room_id FROM room_members').all();
+    const byUser = new Map();
+    for (const l of links) { if (!byUser.has(l.user_id)) byUser.set(l.user_id, []); byUser.get(l.user_id).push(l.room_id); }
+    res.json({
+      users: users.map((u) => ({ ...u, isAdmin: isAdminName(u.username), rooms: byUser.get(u.id) || [] })),
+    });
+  });
+
+  router.post('/approve', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    db.prepare("UPDATE users SET status = 'approved' WHERE id = ?").run(u.id);
+    // Já pode liberar salas na mesma ação.
+    for (const roomId of Array.isArray(req.body.roomIds) ? req.body.roomIds : []) rooms.addMember(String(roomId), u.id);
+    hooks.onMembershipChanged?.(u.id);
+    ok(res);
+  });
+
+  // Recusar = apagar um cadastro que ainda está pendente.
+  router.post('/reject', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    if (u.status !== 'pending') return fail(res, 'not_pending');
+    db.prepare('DELETE FROM users WHERE id = ?').run(u.id);
+    ok(res);
+  });
+
+  router.post('/block', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    if (isAdminName(u.username)) return fail(res, 'cannot_block_admin');
+    db.prepare("UPDATE users SET status = 'blocked' WHERE id = ?").run(u.id);
+    deleteSessionsFor(u.id);
+    hooks.onUserBlocked?.(u.id);
+    ok(res);
+  });
+
+  router.post('/unblock', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    db.prepare("UPDATE users SET status = 'approved' WHERE id = ? AND status = 'blocked'").run(u.id);
+    ok(res);
+  });
+
+  // Ajuste manual de fichas (positivo ou negativo), sempre registrado.
+  router.post('/adjust-chips', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    const amount = Math.trunc(Number(req.body.amount));
+    if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > MAX_ADJUST) return fail(res, 'invalid_amount');
+    const done = amount > 0 ? wallet.credit(u.id, amount, 'admin_adjust') : wallet.debit(u.id, -amount, 'admin_adjust');
+    if (!done) return fail(res, 'insufficient_funds');
+    ok(res, { chips: wallet.getBalance(u.id) });
+  });
+
+  router.post('/rooms', (req, res) => res.json({ rooms: rooms.listRooms() }));
+
+  router.post('/room-create', (req, res) => {
+    const r = rooms.createRoom(req.body.name, req.body.description);
+    if (r.error) return fail(res, r.error);
+    ok(res, r);
+  });
+
+  router.post('/room-update', (req, res) => {
+    const r = rooms.updateRoom(String(req.body.roomId || ''), req.body.name, req.body.description);
+    if (r.error) return fail(res, r.error);
+    hooks.onRoomsChanged?.();
+    ok(res, r);
+  });
+
+  router.post('/room-delete', (req, res) => {
+    const roomId = String(req.body.roomId || '');
+    if (hooks.roomHasTables?.(roomId)) return fail(res, 'room_has_tables');
+    const members = rooms.roomMemberIds(roomId);
+    const r = rooms.deleteRoom(roomId);
+    if (r.error) return fail(res, r.error, 404);
+    for (const id of members) hooks.onMembershipChanged?.(id);
+    ok(res);
+  });
+
+  router.post('/room-members', (req, res) => {
+    const roomId = String(req.body.roomId || '');
+    if (!rooms.getRoom(roomId)) return fail(res, 'not_found', 404);
+    const members = db.prepare(`SELECT u.id, u.username, u.status FROM room_members m
+      JOIN users u ON u.id = m.user_id WHERE m.room_id = ? ORDER BY u.username COLLATE NOCASE`).all(roomId);
+    res.json({ members });
+  });
+
+  router.post('/member-add', (req, res) => {
+    const userId = String(req.body.userId || '');
+    const r = rooms.addMember(String(req.body.roomId || ''), userId);
+    if (r.error) return fail(res, r.error, 404);
+    hooks.onMembershipChanged?.(userId);
+    ok(res);
+  });
+
+  router.post('/member-remove', (req, res) => {
+    const userId = String(req.body.userId || '');
+    rooms.removeMember(String(req.body.roomId || ''), userId);
+    hooks.onMembershipChanged?.(userId);
+    ok(res);
+  });
+
+  return router;
+}
