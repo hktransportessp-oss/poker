@@ -103,7 +103,7 @@ test('reinício do servidor: buy-ins pendentes voltam uma única vez e a mesa an
     // O cliente tenta voltar para a mesa antiga: ela não existe mais
     const C = new Client(srv2.port, t); await C.ready; await C.wait('joined');
     C.send({ type: 'joinLobby', lobbyId: 'mesa-inexistente' });
-    assert.ok((await C.wait('error'))?.message.includes('não encontrada'));
+    const er = await C.wait('error'); assert.ok(er && (er.code === 'lobby_not_found' || /não encontrada|encerrada/.test(er.message)), JSON.stringify(er));
     C.close();
   } finally { await srv2.kill(); }
   // segundo reinício: não devolve de novo

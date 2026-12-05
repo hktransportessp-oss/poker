@@ -72,4 +72,20 @@ const ledgerCols = db.prepare('PRAGMA table_info(chip_ledger)').all().map((c) =>
 if (!ledgerCols.includes('ref')) db.exec('ALTER TABLE chip_ledger ADD COLUMN ref TEXT');
 if (!ledgerCols.includes('balance_after')) db.exec('ALTER TABLE chip_ledger ADD COLUMN balance_after INTEGER');
 db.exec('CREATE INDEX IF NOT EXISTS idx_ledger_user ON chip_ledger(user_id, id)');
-db.exec('PRAGMA user_version = 3;');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS official_tables (
+    id             TEXT PRIMARY KEY,
+    room_id        TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    name           TEXT NOT NULL,
+    description    TEXT NOT NULL DEFAULT '',
+    mode           TEXT NOT NULL DEFAULT 'cash',
+    starting_chips INTEGER NOT NULL DEFAULT 1000,
+    small_blind    INTEGER NOT NULL DEFAULT 10,
+    big_blind      INTEGER NOT NULL DEFAULT 20,
+    password       TEXT,
+    start_at       INTEGER,
+    level_minutes  INTEGER NOT NULL DEFAULT 5,
+    created_at     INTEGER NOT NULL
+  );
+`);
+db.exec('PRAGMA user_version = 4;');

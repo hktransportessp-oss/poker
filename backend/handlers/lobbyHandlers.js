@@ -73,11 +73,15 @@ export function handleJoinLobby(msg, ws, clients, lobbyManager, broadcastGameSta
   const { lobbyId, password } = msg;
   const target = lobbyManager.getLobby(lobbyId);
   if (!target) {
-    ws.send(JSON.stringify({ type: 'error', message: 'Mesa não encontrada.' }));
+    ws.send(JSON.stringify({ type: 'error', code: 'lobby_not_found', message: 'Esta mesa foi encerrada ou não existe.' }));
     return;
   }
   if (!canAccess(client.userId, client.isAdmin, target.settings.roomId)) {
-    ws.send(JSON.stringify({ type: 'error', message: 'Você não tem acesso à sala desta mesa.' }));
+    ws.send(JSON.stringify({ type: 'error', code: 'no_room_access', message: 'Você não tem acesso à sala desta mesa. Peça ao administrador para liberar.' }));
+    return;
+  }
+  if (target.settings.password && !password && !target.players.has(client.playerId)) {
+    ws.send(JSON.stringify({ type: 'error', code: 'password_required', message: 'Esta mesa tem senha.' }));
     return;
   }
   if (client.lobbyId === lobbyId && target.players.has(client.playerId)) {
@@ -102,7 +106,8 @@ export function handleJoinLobby(msg, ws, clients, lobbyManager, broadcastGameSta
   } else if (joinResult.waitlisted) {
     ws.send(JSON.stringify({ type: 'waitlisted', lobbyId }));
   } else {
-    ws.send(JSON.stringify({ type: 'error', message: joinResult.message }));
+    const code = joinResult.message === 'Senha incorreta.' ? 'wrong_password' : undefined;
+    ws.send(JSON.stringify({ type: 'error', code, message: joinResult.message }));
   }
 }
 

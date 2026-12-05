@@ -5,6 +5,7 @@ import { userFromToken, rateLimit, deleteSessionsFor, ledger } from './auth.js';
 import { isAdminName } from './config.js';
 import * as rooms from './rooms.js';
 import * as wallet from './wallet.js';
+import * as official from './official.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -112,6 +113,40 @@ export function createAdminRouter(hooks = {}) {
     }
   });
 
+  // ---- Mesas oficiais ----
+  router.post('/official-list', (req, res) => {
+    const list = official.listOfficial().map((o) => ({ ...o, ...(hooks.officialStatus?.(o.id) || { open: false }) }));
+    res.json({ tables: list });
+  });
+
+  router.post('/official-save', (req, res) => {
+    const n = official.normalize(req.body);
+    if (n.error) return fail(res, n.error);
+    const id = req.body.id ? String(req.body.id) : null;
+    const r = official.saveOfficial(id, n.data);
+    if (r.error) return fail(res, r.error, 404);
+    // Mesa nova abre na hora; ao editar, reabre (mesa vazia) para aplicar as novas regras.
+    let applied = true;
+    if (id) applied = hooks.closeOfficial?.(id) !== false;
+    if (applied) hooks.openOfficial?.(r.id);
+    ok(res, { id: r.id, applied });
+  });
+
+  router.post('/official-reopen', (req, res) => {
+    const id = String(req.body.id || '');
+    if (!official.getOfficialRaw(id)) return fail(res, 'not_found', 404);
+    hooks.closeOfficial?.(id, { force: true });
+    hooks.openOfficial?.(id);
+    ok(res);
+  });
+
+  router.post('/official-delete', (req, res) => {
+    const id = String(req.body.id || '');
+    hooks.closeOfficial?.(id, { force: true });
+    if (!official.deleteOfficial(id)) return fail(res, 'not_found', 404);
+    ok(res);
+  });
+
   router.post('/rooms', (req, res) => res.json({ rooms: rooms.listRooms() }));
 
   router.post('/room-create', (req, res) => {
@@ -130,6 +165,7 @@ export function createAdminRouter(hooks = {}) {
   router.post('/room-delete', (req, res) => {
     const roomId = String(req.body.roomId || '');
     if (hooks.roomHasTables?.(roomId)) return fail(res, 'room_has_tables');
+    for (const oid of official.officialForRoom(roomId)) hooks.closeOfficial?.(oid, { force: true });
     const members = rooms.roomMemberIds(roomId);
     const r = rooms.deleteRoom(roomId);
     if (r.error) return fail(res, r.error, 404);

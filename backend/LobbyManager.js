@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import * as wallet from './wallet.js';
 import { Game } from './game/Game.js';
+import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
 import { addToWaitlist, promoteFromWaitlist } from './WaitlistManager.js';
 import { addHandHistory, getHandHistory } from './HandHistoryStore.js';
@@ -53,6 +54,19 @@ export class LobbyManager {
     lobby.game.bigBlind = lobby.settings.bigBlind;
     lobby.game.startingChips = lobby.settings.startingChips;
     lobby.game.mode = lobby.settings.mode;
+    if (lobby.settings.mode === 'tournament') {
+      const now = Date.now();
+      let startAt = Number(settings.startAt);
+      // Horário de início: no futuro e em até 14 dias; fora disso, ignora (início manual/todos prontos).
+      if (!Number.isFinite(startAt) || startAt < now - 60_000 || startAt > now + 14 * 86_400_000) startAt = null;
+      lobby.game.tournament = new Tournament({
+        startAt,
+        levelMinutes: clampInt(settings.levelMinutes, 1, 60, 5),
+        baseSmallBlind: smallBlind,
+      });
+      lobby.settings.startAt = startAt;
+      lobby.settings.levelMinutes = clampInt(settings.levelMinutes, 1, 60, 5);
+    }
     lobby.game.adminId = adminId;
     // Cash tables: a player who loses every chip is stood up (can re-buy via Sit In).
     lobby.game.onBust = (p) => wallet.clearStake(p.id);
@@ -75,7 +89,7 @@ export class LobbyManager {
   }
 
   roomHasTables(roomId) {
-    for (const lobby of this.lobbies.values()) if (lobby.settings.roomId === roomId) return true;
+    for (const lobby of this.lobbies.values()) if (lobby.settings.roomId === roomId && !lobby.official) return true;
     return false;
   }
 
@@ -102,6 +116,8 @@ export class LobbyManager {
         currentRound: game.currentRound,
         handInProgress: game.handInProgress,
         activePlayerCount: game.getActivePlayers().length,
+        official: lobby.official || null,
+        tournament: game.tournament ? { status: game.tournament.status, startAt: game.tournament.startAt, level: game.tournament.level + 1, registered: game.getActivePlayers().length } : null,
       });
     }
     return list;
@@ -205,7 +221,7 @@ export class LobbyManager {
     } else {
       lobby.waitingList = lobby.waitingList.filter(w => w.playerId !== playerId);
     }
-    if (lobby.players.size === 0 && lobby.waitingList.length === 0) {
+    if (lobby.players.size === 0 && lobby.waitingList.length === 0 && !lobby.official) {
       this.removeLobby(lobbyId);
     }
   }

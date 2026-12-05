@@ -19,6 +19,9 @@ import { logger } from './utils/logger.js';
 import { createAuthRouter } from './authRoutes.js';
 import { refundOrphanedStakes } from './wallet.js';
 import { ensureAdminAccount } from './auth.js';
+import * as official from './official.js';
+import { ADMIN_USERNAME } from './config.js';
+import { db } from './db.js';
 import { roomsForUser } from './rooms.js';
 
 const app = express();
@@ -187,7 +190,54 @@ function pushRooms(ws, client) {
   }
 }
 
+// ---- Mesas oficiais: ficam abertas mesmo vazias; o painel do administrador cria/edita/fecha ----
+const officialLobbies = new Map(); // officialId -> lobbyId
+function adminUserId() {
+  if (!ADMIN_USERNAME) return null;
+  return db.prepare('SELECT id FROM users WHERE username = ?').get(ADMIN_USERNAME)?.id || null;
+}
+function openOfficial(id) {
+  const settings = official.lobbySettings(id);
+  if (!settings || officialLobbies.has(id)) return;
+  const lobbyId = lobbyManager.createLobby(adminUserId(), settings);
+  const lobby = lobbyManager.getLobby(lobbyId);
+  lobby.official = id;
+  officialLobbies.set(id, lobbyId);
+  setupLobbyCallbacks(lobbyId);
+}
+function closeOfficial(id, { force = false } = {}) {
+  const lobbyId = officialLobbies.get(id);
+  if (!lobbyId) return true;
+  const lobby = lobbyManager.getLobby(lobbyId);
+  if (lobby && lobby.players.size > 0 && !force) return false;
+  if (lobby) {
+    // Devolve as fichas de quem ainda está sentado (idempotente) e avisa as pessoas na mesa.
+    for (const player of [...lobby.players.values()]) lobbyManager.cashOut(lobby, player);
+    clientRegistry.forEach((ws, client) => {
+      if (client.lobbyId === lobbyId && ws.readyState === 1) {
+        client.lobbyId = null;
+        ws.send(JSON.stringify({ type: 'error', code: 'lobby_not_found', message: 'Esta mesa foi encerrada pelo administrador.' }));
+      }
+    });
+    lobbyManager.removeLobby(lobbyId);
+  }
+  officialLobbies.delete(id);
+  broadcastLobbyList();
+  return true;
+}
+
 const adminHooks = {
+  openOfficial(id) { openOfficial(id); broadcastLobbyList(); },
+  closeOfficial,
+  officialStatus(id) {
+    const lobbyId = officialLobbies.get(id);
+    const lobby = lobbyId && lobbyManager.getLobby(lobbyId);
+    if (!lobby) return { open: false };
+    return {
+      open: true, lobbyId, players: lobby.players.size,
+      tournament: lobby.game.tournament ? lobby.game.tournament.status : null,
+    };
+  },
   onUserBlocked(userId) {
     clientRegistry.forEach((ws, client) => {
       if (client.userId === userId) ws.close(4001, 'blocked');
@@ -209,6 +259,7 @@ const adminHooks = {
     return lobbyManager.roomHasTables(roomId);
   },
 };
+app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/api', createAuthRouter(adminHooks));
 
 const messageRouter = createMessageRouter({
@@ -353,6 +404,7 @@ wss.on('connection', (ws) => {
 });
 
 ensureAdminAccount();
+for (const o of official.listOfficial()) openOfficial(o.id);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
