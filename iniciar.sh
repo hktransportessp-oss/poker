@@ -1,5 +1,5 @@
 #!/bin/bash
-echo "Iniciando o Strategy Poker Club..."
+echo "Iniciando o Strateg Poker Club..."
 
 if ! command -v node &> /dev/null; then
     echo "Node.js não está instalado. Instale o Node.js 22.5 ou superior e tente de novo."

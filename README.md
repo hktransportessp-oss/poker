@@ -1,4 +1,4 @@
-# ♠️ Strategy Poker Club
+# ♠️ Strateg Poker Club
 
 Plataforma de Texas Hold'em online, em tempo real, para 2 a 10 jogadores. Todo o jogo é em português e usa **fichas virtuais** (sem valor em dinheiro).
 
@@ -60,6 +60,27 @@ O nome do administrador é reservado: ninguém consegue se cadastrar com ele.
 | `SSL_KEY_PATH`, `SSL_CERT_PATH` | Ativam HTTPS/WSS |
 
 Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Faça cópia desse arquivo para não perder nada.
+
+## Mesas oficiais, torneios e convites
+
+* **Mesas oficiais:** no painel, aba **Mesas oficiais**. Escolha a sala, o tipo (mesa livre ou torneio), fichas, blinds e senha opcional. Elas ficam sempre abertas e voltam sozinhas quando o servidor reinicia.
+* **Torneio:** inscrição = sentar na mesa até o início. Defina data/hora de início (ou o dono usa **Iniciar torneio agora**); depois de começar não entram mais inscritos. Os blinds sobem a cada N minutos (definido na criação) e valem a partir da mão seguinte. Ao final aparece a **classificação final**; quem sai no meio é eliminado na pior posição livre.
+* **Convite por link:** dentro da mesa, **Configurações → Copiar link de convite**. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
+* **Regras e problemas:** botão **Regras e ajuda** no salão e na mesa. Para receber relatos de problemas, defina `VITE_SUPPORT_EMAIL` ou `VITE_SUPPORT_URL` no build do site.
+
+## Publicação, dados e backup
+
+Veja [docs/RENDER.md](docs/RENDER.md): configuração exata do Render, o que depende de disco persistente, backup e restauração.
+
+## Testes
+
+```
+cd backend && npm test      # Node 22.5+; rodam regras de poker, carteira, torneio, mesas oficiais e WebSocket de verdade
+```
+
+## Fora do escopo (e antes de pensar em dinheiro real)
+
+Este clube usa **somente fichas virtuais**. Não há depósito, saque nem rake. Antes de qualquer uso com dinheiro real seria preciso: validação jurídica do modelo, verificação de identidade e idade, meios de pagamento, conciliação financeira, prevenção de fraude e conluio, auditoria independente e processo de disputas.
 
 ## Como jogar
 

@@ -106,9 +106,12 @@ export default function SettingsPanel({
   setResetConfirm,
   requestHandHistory,
   onReturnToLobby,
+  inviteUrl,
+  onOpenHelp,
   performanceMode,
   setPerformanceMode,
 }) {
+  const [inviteCopied, setInviteCopied] = React.useState(false);
   if (!showSettings) return null;
 
   const sectionBorder = { borderBottom: '1px solid var(--panel-border)' };
@@ -286,6 +289,30 @@ export default function SettingsPanel({
             }}
           >
             <IconHistory /> Histórico de mãos
+          </button>
+        </div>
+
+        <div className="px-4 pt-3 space-y-2">
+          {inviteUrl && (
+            <button
+              onClick={async () => {
+                try {
+                  if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) await navigator.share({ title: 'Convite para a mesa', url: inviteUrl });
+                  else { await navigator.clipboard.writeText(inviteUrl); setInviteCopied(true); setTimeout(() => setInviteCopied(false), 2500); }
+                } catch { window.prompt('Copie o link de convite:', inviteUrl); }
+              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all hover:brightness-125 text-sm font-medium"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+            >
+              🔗 {inviteCopied ? 'Link copiado!' : 'Convidar (copiar link)'}
+            </button>
+          )}
+          <button
+            onClick={onOpenHelp}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all hover:brightness-125 text-sm font-medium"
+            style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-muted)', border: '1px solid var(--panel-border)' }}
+          >
+            Regras e ajuda
           </button>
         </div>
 

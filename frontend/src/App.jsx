@@ -5,6 +5,7 @@ import LobbyList from './LobbyList.jsx';
 import AdminPanel from './AdminPanel.jsx';
 import { SuitSpade } from './components/icons.jsx';
 import { WS_PORT, API_BASE } from './constants.js';
+import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -16,13 +17,14 @@ const AUTH_ERRORS = {
   blocked: 'Esta conta está bloqueada. Fale com o administrador.',
 };
 
-function LoginPage({ onLogin }) {
+function LoginPage({ onLogin, invite = false }) {
   const [mode, setMode] = useState('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
   const nameInputRef = useRef(null);
 
   useEffect(() => { nameInputRef.current?.focus(); }, [mode]);
@@ -32,6 +34,8 @@ function LoginPage({ onLogin }) {
     setError('');
     setNotice('');
     setLoading(true);
+    setSlow(false);
+    const slowTimer = setTimeout(() => setSlow(true), 5000);
     try {
       const res = await fetch(`${API_BASE}/api/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
@@ -46,8 +50,10 @@ function LoginPage({ onLogin }) {
         setNotice('Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
       } else onLogin(data.username, data.token);
     } catch {
-      setError('Não foi possível conectar ao servidor.');
+      setError('Não foi possível conectar ao servidor. Verifique sua internet e tente de novo em instantes.');
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
     }
   };
@@ -86,13 +92,14 @@ function LoginPage({ onLogin }) {
             <SuitSpade size={34} />
           </div>
           <h1 className="text-2xl font-bold tracking-[0.12em] uppercase text-center leading-tight" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
-            Strategy Poker Club
+            {BRAND_NAME}
           </h1>
           <p className="text-xs mt-2 tracking-[0.25em] uppercase" style={{ color: 'var(--text-muted)' }}>
             Texas Hold&rsquo;em
           </p>
         </div>
 
+        {invite && <p className="text-sm text-center mb-4" style={{ color: 'var(--accent)' }}>Você foi convidado para uma mesa. Entre (ou crie sua conta) para aceitar o convite.</p>}
         <div className="flex mb-5">
           <button className="flex-1 pb-2 text-sm font-semibold tracking-wide" style={tabStyle(mode === 'login')} onClick={() => { setMode('login'); setError(''); }}>
             Entrar
@@ -124,6 +131,7 @@ function LoginPage({ onLogin }) {
           style={inputStyle}
           maxLength={128}
         />
+        {slow && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} role="status">O servidor está iniciando. Isso pode levar até 1 minuto — aguarde, não feche a página.</p>}
         {notice && <p className="text-sm mb-3" style={{ color: '#5fd08a' }} role="status">{notice}</p>}
         {error && <p className="text-sm mb-3" style={{ color: '#ff6b6b' }} role="alert">{error}</p>}
         <button
@@ -144,7 +152,31 @@ function LoginPage({ onLogin }) {
   );
 }
 
-function ProtectedRoute({ isConnected, isConnecting, playerName, children }) {
+function ConnectionScreen({ status, attempt, onLogout }) {
+  const waking = attempt >= 3;
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg-gradient)', color: 'var(--text-muted)' }}>
+      <div className="flex flex-col items-center gap-3 text-center max-w-xs" role="status" aria-live="polite">
+        <div className="animate-spin rounded-full h-8 w-8 border-2 border-t-transparent" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
+        <span className="text-sm tracking-widest uppercase" style={{ color: 'var(--accent)' }}>{status === 'reconnecting' ? 'Reconectando…' : 'Conectando…'}</span>
+        <span className="text-xs">
+          {status === 'reconnecting'
+            ? waking
+              ? 'O servidor pode estar reiniciando ou iniciando (até 1 minuto). Seu lugar na mesa continua guardado por um tempo.'
+              : 'Sua conexão caiu. Seu lugar na mesa está guardado — tentando voltar.'
+            : 'Se esta for a primeira conexão do dia, o servidor pode levar até 1 minuto para acordar.'}
+        </span>
+        {attempt > 0 && <span className="text-[11px] opacity-70">Tentativa {attempt}</span>}
+        {onLogout && <button onClick={onLogout} className="mt-2 px-4 py-2 rounded-lg text-sm stage-btn" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}>Sair</button>}
+      </div>
+    </div>
+  );
+}
+
+function ProtectedRoute({ isConnected, isConnecting, playerName, reconnect, onLogout, children }) {
+  if (reconnect?.status === 'reconnecting') {
+    return <ConnectionScreen status="reconnecting" attempt={reconnect.attempt} onLogout={onLogout} />;
+  }
   if (isConnecting && playerName) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-gradient)', color: 'var(--text-muted)' }}>
@@ -169,8 +201,23 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const reconnectAttempted = useRef(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSiteAdmin, setIsSiteAdmin] = useState(false);
+  const [reconnect, setReconnect] = useState({ status: 'online', attempt: 0 });
+  const [banner, setBanner] = useState(null); // { text, kind }
+  const bannerTimer = useRef(null);
+  const retryTimer = useRef(null);
+  const attemptRef = useRef(0);
+  const manualClose = useRef(false);
+  const currentSocket = useRef(null);
+
+  const notify = useCallback((text, kind = 'info') => {
+    setBanner({ text, kind });
+    clearTimeout(bannerTimer.current);
+    bannerTimer.current = setTimeout(() => setBanner(null), 7000);
+  }, []);
 
   const connectAndJoin = useCallback((name, token) => {
+    manualClose.current = false;
+    clearTimeout(retryTimer.current);
     setIsConnecting(true);
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
@@ -187,8 +234,10 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         localStorage.setItem('pokerPlayerName', data.username || name);
         localStorage.setItem('pokerToken', token);
         setIsConnecting(false);
+        attemptRef.current = 0;
+        setReconnect({ status: 'online', attempt: 0 });
 
-        const currentPath = location.pathname;
+        const currentPath = window.location.pathname;
         if (currentPath.startsWith('/game/')) {
           const lobbyId = currentPath.split('/game/')[1];
           if (lobbyId) {
@@ -196,7 +245,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           } else {
             navigate('/lobby');
           }
-        } else if (currentPath !== '/admin') {
+        } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/')) {
           navigate('/lobby');
         }
       } else if (data.type === 'error') {
@@ -206,32 +255,56 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           setPlayerName('');
           navigate('/');
         }
-        alert(data.message);
+        if (data.code === 'lobby_not_found') {
+          notify('Esta mesa foi encerrada. Você voltou para o salão.', 'error');
+          navigate('/lobby');
+        } else if (data.message) {
+          notify(data.message, 'error');
+        }
         setIsConnecting(false);
       }
     };
     socket.onclose = (ev) => {
+      if (socket !== currentSocket.current) return; // conexão antiga, já substituída
+      setIsSiteAdmin(false);
+      setIsConnecting(false);
+      const finalClose = manualClose.current || ev.code === 4001 || ev.code === 4000;
       if (ev.code === 4001) {
         localStorage.removeItem('pokerToken');
         localStorage.removeItem('pokerPlayerName');
-        alert('Sua conta foi bloqueada pelo administrador.');
+        notify('Sua conta foi bloqueada pelo administrador.', 'error');
       } else if (ev.code === 4000) {
-        alert('Sua conta foi aberta em outro lugar. Esta sessão foi encerrada.');
+        notify('Sua conta foi aberta em outro lugar. Esta sessão foi encerrada.', 'error');
       }
-      setIsSiteAdmin(false);
-      console.log('WebSocket disconnected');
-      setWs(null);
-      setPlayerId(null);
+      if (finalClose || !localStorage.getItem('pokerToken')) {
+        setWs(null);
+        setPlayerId(null);
+        if (ev.code === 4001 || ev.code === 4000) navigate('/');
+        return;
+      }
+      // Queda inesperada: tenta voltar com intervalos crescentes (1s, 2s, 4s, 8s… até 15s).
+      attemptRef.current += 1;
+      const n = attemptRef.current;
+      setReconnect({ status: 'reconnecting', attempt: n });
+      const delay = Math.min(15000, 1000 * 2 ** Math.min(n - 1, 4));
+      clearTimeout(retryTimer.current);
+      retryTimer.current = setTimeout(() => {
+        const t = localStorage.getItem('pokerToken');
+        if (t && !manualClose.current) connectAndJoin(name, t);
+      }, ev.code === 4008 ? Math.max(delay, 10000) : delay);
+    };
+    socket.onerror = () => {
       setIsConnecting(false);
     };
-    socket.onerror = (err) => {
-      console.error('WebSocket error:', err);
-      setIsConnecting(false);
-    };
+    currentSocket.current = socket;
     setWs(socket);
-  }, [navigate, setPlayerId, setPlayerName, setWs, location.pathname]);
+  }, [navigate, setPlayerId, setPlayerName, setWs, notify]);
 
   const disconnect = useCallback(() => {
+    manualClose.current = true;
+    clearTimeout(retryTimer.current);
+    attemptRef.current = 0;
+    setReconnect({ status: 'online', attempt: 0 });
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.close();
     }
@@ -305,11 +378,12 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     } else if (data.type === 'leftLobby') {
       navigate('/lobby');
     } else if (data.type === 'error') {
-      alert(data.message);
+      if (data.code === 'lobby_not_found') return; // tratado pelo handler da conexão
+      if (data.message) notify(data.message, 'error');
     } else if (data.type === 'waitlisted') {
-      alert('A mesa está cheia. Você entrou na lista de espera.');
+      notify('A mesa está cheia. Você entrou na lista de espera.');
     }
-  }, [navigate]);
+  }, [navigate, notify]);
 
   useEffect(() => {
     if (!ws) return;
@@ -320,10 +394,18 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const isConnected = ws && ws.readyState === WebSocket.OPEN && playerId;
 
   return (
+    <>
+    {banner && (
+      <div role="alert" className="fixed left-1/2 -translate-x-1/2 z-[3000] px-4 py-2 rounded-xl text-sm shadow-2xl max-w-[92vw] text-center"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', background: banner.kind === 'error' ? '#7a2f2f' : 'var(--panel-bg)', color: '#fff', border: '1px solid var(--panel-border)' }}
+        onClick={() => setBanner(null)}>
+        {banner.text}
+      </div>
+    )}
     <Routes>
       <Route path="/" element={<LoginPage onLogin={handleLogin} />} />
       <Route path="/lobby" element={
-        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName}>
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           <LobbyList
             ws={ws}
             playerName={playerName}
@@ -334,13 +416,22 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           />
         </ProtectedRoute>
       } />
+      <Route path="/convite/:lobbyId" element={
+        reconnect.status === 'reconnecting'
+          ? <ConnectionScreen status="reconnecting" attempt={reconnect.attempt} onLogout={handleLogout} />
+          : isConnected
+            ? <InvitePage ws={ws} onGoLobby={() => navigate('/lobby')} />
+            : isConnecting && playerName
+              ? <ConnectionScreen status="connecting" attempt={0} />
+              : <LoginPage onLogin={handleLogin} invite />
+      } />
       <Route path="/admin" element={
-        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName}>
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           {isSiteAdmin ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
         </ProtectedRoute>
       } />
       <Route path="/game/:lobbyId" element={
-        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName}>
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           <GamePage
             ws={ws}
             playerId={playerId}
@@ -354,6 +445,63 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         </ProtectedRoute>
       } />
     </Routes>
+    </>
+  );
+}
+
+/** Entrada por link de convite: leva à mesa certa, pedindo a senha quando a mesa for protegida. */
+function InvitePage({ ws, onGoLobby }) {
+  const { lobbyId } = useParams();
+  const [state, setState] = useState({ phase: 'joining', message: '' });
+  const [password, setPassword] = useState('');
+  const sent = useRef(false);
+
+  const tryJoin = useCallback((pw = '') => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      setState({ phase: 'joining', message: '' });
+      ws.send(JSON.stringify({ type: 'joinLobby', lobbyId, password: pw }));
+    }
+  }, [ws, lobbyId]);
+
+  useEffect(() => {
+    if (!ws) return;
+    const onMsg = (event) => {
+      const d = JSON.parse(event.data);
+      if (d.type !== 'error') return;
+      if (d.code === 'password_required') setState({ phase: 'password', message: '' });
+      else if (d.code === 'wrong_password') setState({ phase: 'password', message: 'Senha incorreta. Tente de novo.' });
+      else if (d.code === 'lobby_not_found') setState({ phase: 'ended', message: 'Esta mesa foi encerrada ou o link não é mais válido.' });
+      else if (d.code === 'no_room_access') setState({ phase: 'denied', message: d.message });
+      else if (d.message) setState({ phase: 'denied', message: d.message });
+    };
+    ws.addEventListener('message', onMsg);
+    if (!sent.current) { sent.current = true; tryJoin(''); }
+    return () => ws.removeEventListener('message', onMsg);
+  }, [ws, tryJoin]);
+
+  const box = { background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' };
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg-gradient)' }}>
+      <div className="w-full max-w-sm rounded-2xl p-6 text-center" style={box}>
+        <h1 className="text-xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)' }}>Convite para a mesa</h1>
+        {state.phase === 'joining' && <p style={{ color: 'var(--text-muted)' }}>Entrando na mesa…</p>}
+        {state.phase === 'password' && (
+          <form onSubmit={(e) => { e.preventDefault(); tryJoin(password); }} className="space-y-3">
+            <p style={{ color: 'var(--text-muted)' }}>Esta mesa tem senha. Digite a senha que o anfitrião passou.</p>
+            {state.message && <p role="alert" style={{ color: '#ff8a8a' }}>{state.message}</p>}
+            <input type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha da mesa"
+              className="w-full px-4 py-3 rounded-xl outline-none" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)', fontSize: 16 }} />
+            <button type="submit" disabled={!password} className="w-full stage-btn font-bold rounded-xl disabled:opacity-50" style={{ background: 'var(--button-primary)', color: '#10131c' }}>Entrar</button>
+          </form>
+        )}
+        {(state.phase === 'ended' || state.phase === 'denied') && (
+          <div className="space-y-3">
+            <p role="alert" style={{ color: '#ff8a8a' }}>{state.message}</p>
+            <button onClick={onGoLobby} className="w-full stage-btn font-bold rounded-xl" style={{ background: 'var(--button-primary)', color: '#10131c' }}>Ir para o salão</button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
