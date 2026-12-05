@@ -1,0 +1,84 @@
+// backend/auth.js — accounts, password hashing, sessions, virtual-chip wallet
+import crypto from 'node:crypto';
+import { db } from './db.js';
+
+export const STARTING_CHIPS = 10000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const USERNAME_RE = /^[A-Za-z0-9_À-ÿ]{3,15}$/;
+
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(password, salt, 64);
+  return `${salt.toString('hex')}:${hash.toString('hex')}`;
+}
+
+function verifyPassword(password, stored) {
+  const [saltHex, hashHex] = stored.split(':');
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 64);
+  return crypto.timingSafeEqual(expected, actual);
+}
+
+function createSession(userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+    .run(sha256(token), userId, Date.now() + SESSION_TTL_MS);
+  return token;
+}
+
+export function ledger(userId, delta, reason) {
+  db.prepare('INSERT INTO chip_ledger (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)')
+    .run(userId, delta, reason, Date.now());
+}
+
+export function register(username, password) {
+  username = String(username || '').trim();
+  password = String(password || '');
+  if (!USERNAME_RE.test(username)) return { error: 'invalid_username' };
+  if (password.length < 8 || password.length > 128) return { error: 'invalid_password' };
+  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return { error: 'username_taken' };
+  const id = crypto.randomUUID();
+  db.prepare('INSERT INTO users (id, username, password_hash, chips, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(id, username, hashPassword(password), STARTING_CHIPS, Date.now());
+  ledger(id, STARTING_CHIPS, 'welcome_bonus');
+  return { token: createSession(id), username, chips: STARTING_CHIPS };
+}
+
+export function login(username, password) {
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
+  // Always run a hash to keep timing similar whether or not the user exists.
+  const ok = user ? verifyPassword(String(password || ''), user.password_hash)
+                  : (hashPassword('x'), false);
+  if (!ok) return { error: 'invalid_credentials' };
+  return { token: createSession(user.id), username: user.username, chips: user.chips };
+}
+
+export function userFromToken(token) {
+  if (!token || typeof token !== 'string') return null;
+  const row = db.prepare(
+    `SELECT u.id, u.username, u.chips FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`
+  ).get(sha256(token), Date.now());
+  return row || null;
+}
+
+export function logout(token) {
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token || ''));
+}
+
+// Simple in-memory rate limiter (per IP + route)
+const hits = new Map();
+export function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const key = `${req.ip}:${req.path}`;
+    const now = Date.now();
+    const arr = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (arr.length >= max) return res.status(429).json({ error: 'too_many_requests' });
+    arr.push(now);
+    hits.set(key, arr);
+    next();
+  };
+}
+setInterval(() => hits.clear(), 10 * 60 * 1000).unref();
