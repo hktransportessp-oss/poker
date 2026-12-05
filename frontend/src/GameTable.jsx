@@ -8,6 +8,8 @@ import Table from './components/Table.jsx';
 import GameOverlays from './components/GameOverlays.jsx';
 import ChipStack from './components/ChipStack.jsx';
 import GameContext from './context/GameContext';
+import TournamentPanel from './components/TournamentPanel.jsx';
+import HelpModal from './components/HelpModal.jsx';
 import { IconChat, IconGear, IconCheck } from './components/icons.jsx';
 import { usePlayerPositions } from './hooks/usePlayerPositions';
 import { useViewport, computeStageLayout } from './hooks/useViewport';
@@ -59,6 +61,7 @@ export default function GameTable({
   const [seatViewFixed, setSeatViewFixed] = useState(
     () => localStorage.getItem('seatViewFixed') !== 'false'
   );
+  const [showHelp, setShowHelp] = useState(false);
   const [themeExpanded, setThemeExpanded] = useState(false);
   const [cardBackExpanded, setCardBackExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -605,12 +608,21 @@ export default function GameTable({
               setResetConfirm={setResetConfirm}
               requestHandHistory={requestHandHistory}
               onReturnToLobby={onReturnToLobby}
+              inviteUrl={`${window.location.origin}/convite/${lobbyId}`}
+              onOpenHelp={() => { setShowSettings(false); setShowHelp(true); }}
               performanceMode={performanceMode}
               setPerformanceMode={setPerformanceMode}
             />
           </div>
         </div>
 
+        <TournamentPanel
+          tournament={gameState.tournament}
+          isOwner={isAdmin}
+          safeTop={viewport.safe?.top || 0}
+          onStart={() => sendWs({ type: 'startTournament' })}
+        />
+        {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
         <Leaderboard
           layout={layout}
           safe={viewport.safe}

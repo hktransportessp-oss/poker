@@ -1,8 +1,10 @@
 import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
+import { BRAND_NAME } from './brand.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LedgerModal from './components/LedgerModal.jsx';
+import HelpModal from './components/HelpModal.jsx';
 import CreateLobbyModal from './CreateLobbyModal.jsx';
 import {
   IconUsers,
@@ -24,6 +26,7 @@ function formatChips(amount) {
 export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
@@ -183,7 +186,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                 className="text-2xl font-bold tracking-wide"
                 style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}
               >
-                Strategy Poker Club
+                {BRAND_NAME}
               </h1>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Salão de mesas</p>
             </div>
@@ -212,6 +215,13 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
               title="Receba fichas grátis uma vez por dia"
             >
               {bonusMsg || (Date.now() < bonusReadyAt ? 'Bônus coletado' : '🎁 Bônus diário')}
+            </button>
+            <button
+              onClick={() => setShowHelp(true)}
+              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+            >
+              Regras e ajuda
             </button>
             <button
               onClick={() => setShowLedger(true)}
@@ -302,7 +312,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
             >
               <div className="flex justify-between items-start mb-3">
                 <div>
-                  <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{lobby.name}</h3>
+                  <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{lobby.name}{lobby.official ? <span title="Mesa oficial do clube" className="ml-2 text-xs" style={{ color: 'var(--accent)' }}>★ oficial</span> : null}</h3>
                   {lobby.description && (
                     <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>
                   )}
@@ -350,6 +360,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                   style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
                 >
                   {lobby.mode === 'cash' ? 'Cash' : 'Torneio'}
+                  {lobby.tournament ? ({ registration: lobby.tournament.startAt ? ` · ${new Date(lobby.tournament.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ' · inscrições', running: ` · nível ${lobby.tournament.level}`, finished: ' · encerrado' }[lobby.tournament.status] || '') : ''}
                 </span>
               </div>
 
@@ -433,6 +444,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
         />
       )}
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} />}
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { BRAND_NAME } from './brand.js';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from './constants.js';
@@ -13,6 +14,7 @@ const ERRORS = {
   insufficient_funds: 'O jogador não tem fichas suficientes para essa retirada.',
   invalid_name: 'O nome da sala deve ter de 2 a 30 caracteres.',
   name_taken: 'Já existe uma sala com esse nome.',
+  invalid_name: 'Informe um nome de 2 a 30 caracteres.',
   room_has_tables: 'Feche as mesas desta sala antes de apagá-la.',
   not_found: 'Sala não encontrada.',
   too_many_requests: 'Muitas ações seguidas. Aguarde um instante.',
@@ -50,6 +52,7 @@ export default function AdminPanel({ onLogout }) {
   const [tab, setTab] = useState('pending');
   const [users, setUsers] = useState([]);
   const [rooms, setRooms] = useState([]);
+  const [officialTables, setOfficialTables] = useState([]);
   const [msg, setMsg] = useState(null); // { ok, text }
   const [loading, setLoading] = useState(true);
 
@@ -57,8 +60,8 @@ export default function AdminPanel({ onLogout }) {
 
   const reload = useCallback(async () => {
     try {
-      const [u, r] = await Promise.all([api('users'), api('rooms')]);
-      setUsers(u.users); setRooms(r.rooms);
+      const [u, r, o] = await Promise.all([api('users'), api('rooms'), api('official-list')]);
+      setUsers(u.users); setRooms(r.rooms); setOfficialTables(o.tables);
     } catch (e) { flash(e.message, false); }
     finally { setLoading(false); }
   }, []);
@@ -95,7 +98,7 @@ export default function AdminPanel({ onLogout }) {
             <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent-soft)', color: 'var(--accent)' }}><SuitSpade size={24} /></div>
             <div>
               <h1 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>Painel do administrador</h1>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Strategy Poker Club</p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{BRAND_NAME}</p>
             </div>
           </div>
           <div className="flex gap-2">
@@ -110,7 +113,7 @@ export default function AdminPanel({ onLogout }) {
         )}
 
         <div className="flex gap-1 mb-4 border-b" style={{ borderColor: 'var(--panel-border)' }}>
-          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['ledger', 'Movimentações']].map(([id, label]) => (
+          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['ledger', 'Movimentações']].map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className="px-4 py-2 text-sm font-semibold"
               style={{ color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
           ))}
@@ -121,6 +124,7 @@ export default function AdminPanel({ onLogout }) {
             {tab === 'pending' && <PendingTab pending={pending} rooms={rooms} run={run} />}
             {tab === 'players' && <PlayersTab players={players} rooms={rooms} run={run} />}
             {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
+            {tab === 'official' && <OfficialTab tables={officialTables} rooms={rooms} run={run} />}
             {tab === 'rooms' && <RoomsTab rooms={rooms} users={users} run={run} flash={flash} />}
           </>
         )}
@@ -276,6 +280,93 @@ function RoomsTab({ rooms, users, run, flash }) {
               </div>
             </div>
           )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+
+const toLocalInput = (t) => {
+  if (!t) return '';
+  const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
+};
+const EMPTY = { id: null, roomId: '', name: '', description: '', mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5 };
+
+function OfficialTab({ tables, rooms, run }) {
+  const [f, setF] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt) });
+  const save = () => run(async () => {
+    const r = await api('official-save', {
+      ...f, startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
+      levelMinutes: Number(f.levelMinutes), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
+      password: f.password === '' && f.id ? undefined : f.password,
+    });
+    setF(null);
+    if (r.applied === false) throw new Error('Salvo, mas há jogadores sentados: use "Reiniciar" para aplicar as novas regras.');
+  }, 'Mesa oficial salva.');
+  const tourn = f?.mode === 'tournament';
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Mesas oficiais ficam sempre abertas, mesmo vazias, e voltam sozinhas se o servidor reiniciar.</p>
+      {!f && <button className="px-4 py-2 rounded-lg text-sm font-semibold" style={btn('primary')} disabled={rooms.length === 0}
+        onClick={() => setF({ ...EMPTY, roomId: rooms[0]?.id || '' })}>{rooms.length === 0 ? 'Crie uma sala primeiro' : 'Nova mesa oficial'}</button>}
+      {f && (
+        <div className="rounded-xl p-4 grid gap-3 sm:grid-cols-2" style={panel}>
+          <label className="text-xs">Sala
+            <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} value={f.roomId} onChange={set('roomId')}>
+              {rooms.map((r) => <option key={r.id} value={r.id} style={{ color: '#111' }}>{r.name}</option>)}
+            </select></label>
+          <label className="text-xs">Nome
+            <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={30} value={f.name} onChange={set('name')} /></label>
+          <label className="text-xs">Tipo
+            <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} value={f.mode} onChange={set('mode')}>
+              <option value="cash" style={{ color: '#111' }}>Mesa livre (cash)</option>
+              <option value="tournament" style={{ color: '#111' }}>Torneio</option>
+            </select></label>
+          <label className="text-xs">Fichas iniciais / buy-in
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
+          <label className="text-xs">Small blind
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.smallBlind} onChange={set('smallBlind')} /></label>
+          <label className="text-xs">Big blind
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.bigBlind} onChange={set('bigBlind')} /></label>
+          {tourn && <>
+            <label className="text-xs">Início (data e hora)
+              <input type="datetime-local" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startAt} onChange={set('startAt')} /></label>
+            <label className="text-xs">Minutos por nível de blinds
+              <input type="number" min="1" max="60" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.levelMinutes} onChange={set('levelMinutes')} /></label>
+          </>}
+          <label className="text-xs">Senha da mesa {f.id && f.hasPassword ? '(deixe vazio para manter)' : '(opcional)'}
+            <input type="text" autoComplete="off" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={40} value={f.password} onChange={set('password')} /></label>
+          <label className="text-xs">Descrição
+            <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={120} value={f.description} onChange={set('description')} /></label>
+          <div className="flex gap-2 sm:col-span-2">
+            <button className="px-4 py-2 rounded-lg text-sm font-semibold" style={btn('primary')} disabled={f.name.trim().length < 2} onClick={save}>Salvar</button>
+            <button className="px-4 py-2 rounded-lg text-sm" style={btn('ghost')} onClick={() => setF(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {tables.length === 0 && !f && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhuma mesa oficial ainda.</p>}
+      {tables.map((t) => (
+        <div key={t.id} className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-2" style={panel}>
+          <div>
+            <span className="font-bold">{t.name}</span>
+            <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
+              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · blinds {t.smallBlind}/{t.bigBlind} · {t.startingChips} fichas
+              {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}
+              {t.open ? ` · aberta (${t.players || 0} jogando)` : ' · fechada'}
+            </span>
+          </div>
+          <div className="flex gap-2">
+            <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')} onClick={() => edit(t)}>Editar</button>
+            <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')}
+              onClick={() => window.confirm('Reiniciar a mesa? Quem estiver sentado sai e recebe as fichas de volta.') && run(() => api('official-reopen', { id: t.id }), 'Mesa reiniciada.')}>Reiniciar</button>
+            <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('danger')}
+              onClick={() => window.confirm(`Apagar a mesa "${t.name}"?`) && run(() => api('official-delete', { id: t.id }), 'Mesa apagada.')}>Apagar</button>
+          </div>
         </div>
       ))}
     </div>
