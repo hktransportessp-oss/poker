@@ -163,7 +163,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsConnecting(true);
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(`${protocol}://${host}:${WS_PORT}`);
+    const socket = new WebSocket(API_BASE.replace(/^http/, 'ws'));
     socket.onopen = () => {
       socket.send(JSON.stringify({ type: 'join', token }));
     };
