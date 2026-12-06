@@ -4,6 +4,7 @@ import Logo from './components/Logo.jsx';
 import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
+import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LedgerModal from './components/LedgerModal.jsx';
@@ -30,6 +31,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
+  const [myAvatar, setMyAvatar] = useState(null);
+  // Retrato da conta no cabeçalho; relê ao fechar a Aparência (a escolha pode ter mudado).
+  useEffect(() => {
+    if (showAppearance) return;
+    const token = localStorage.getItem('pokerToken');
+    if (!token) return;
+    fetch(`${API_BASE}/api/me`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      .then((r) => r.json()).then((d) => setMyAvatar(normalizeAvatarId(d.avatar))).catch(() => {});
+  }, [showAppearance]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingTour] = useState(() => { try { const v = JSON.parse(sessionStorage.getItem('pokerPendingTournament') || 'null'); sessionStorage.removeItem('pokerPendingTournament'); return v; } catch { return null; } });
   const [lobbyTab, setLobbyTab] = useState(pendingTour ? 'torneios' : 'mesas');
@@ -222,6 +232,9 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <p className="sr-only" style={{ color: 'var(--text-muted)' }}>{playerName}</p>
             </div>
           </div>
+            <button type="button" className="shrink-0 rounded-full" style={{ lineHeight: 0, border: '2px solid var(--ds-silver-line, #c9ced6)' }} onClick={() => setShowAppearance(true)} aria-label={`Seu retrato, ${playerName}. Abrir aparência`} data-testid="profile-avatar">
+              <Avatar kind={myAvatar || 'sombra'} size={36} />
+            </button>
             {chips != null && (
               <span className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold shrink-0"
                 style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}

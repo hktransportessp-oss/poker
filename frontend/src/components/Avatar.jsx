@@ -1,12 +1,12 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
 // Seis retratos originais do Submundo, em grafite e prata. Cada um tem silhueta própria
 // (chapéu, capuz, coque, barba, cabelo longo, óculos) para ser reconhecido em ~50px.
 // mood: 'idle' | 'turn' | 'win' | 'fold' | 'allin' (a animação vem do CSS .avatar--<mood>).
-export const AVATAR_IDS = ['estrategista', 'dama', 'veterano', 'sombra', 'blefadora', 'cartola'];
+export const AVATAR_IDS = ['estrategista', 'dama', 'veterano', 'sombra', 'blefadora', 'cartola', 'banqueiro', 'diplomata', 'apostador', 'ruiva', 'capitao', 'madame'];
 export const AVATAR_LABELS = {
-  estrategista: 'Estrategista', dama: 'Dama de Espadas', veterano: 'Veterano',
-  sombra: 'Sombra', blefadora: 'Blefadora', cartola: 'Cartola',
+  estrategista: 'Estrategista', dama: 'Dama', veterano: 'Veterano', sombra: 'Sombra', blefadora: 'Blefadora', cartola: 'Cartola',
+  banqueiro: 'Banqueiro', diplomata: 'Diplomata', apostador: 'Apostador', ruiva: 'Ruiva', capitao: 'Capitão', madame: 'Madame',
 };
 const LEGACY = { homem: 'estrategista', mulher: 'dama', neutro: 'sombra' };
 export const normalizeAvatarId = (v) => (AVATAR_IDS.includes(v) ? v : LEGACY[v] || 'sombra');
@@ -194,7 +194,25 @@ const PORTRAITS = {
 
 export default function Avatar({ kind = 'sombra', mood = 'idle', size = 40, delay = 0, className = '' }) {
   const id = normalizeAvatarId(kind);
-  const d = PORTRAITS[id];
+  // Arte semirrealista: um arquivo por retrato em /avatars, baixado só quando aparece (loading=lazy).
+  // Se o arquivo não carregar, usa o desenho vetorial embutido (os seis originais) ou o retrato padrão.
+  const [artFailed, setArtFailed] = useState(false);
+  useEffect(() => { setArtFailed(false); }, [id]);
+  const d = PORTRAITS[id] || PORTRAITS.sombra;
+  if (!artFailed) {
+    return (
+      <span
+        className={`avatar avatar--art avatar--${id} avatar--${mood} ${className}`}
+        style={{ width: size, height: size, '--av-delay': `${delay}s` }}
+        role="img"
+        aria-label={`Retrato: ${AVATAR_LABELS[id]}`}
+        data-avatar={id}
+        data-mood={mood}
+      >
+        <img src={`/avatars/${id}.svg`} alt="" width={size} height={size} loading="lazy" decoding="async" draggable="false" onError={() => setArtFailed(true)} />
+      </span>
+    );
+  }
   return (
     <span
       className={`avatar avatar--${id} avatar--${mood} ${className}`}

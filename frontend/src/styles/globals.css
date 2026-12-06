@@ -801,6 +801,11 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 
 /* ===== Personagens (Avatar) ===== */
 .avatar { display: inline-block; line-height: 0; flex: none; }
+.avatar--art { border-radius: 50%; overflow: hidden; background: #14161a; }
+.avatar--art img { width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; }
+.avatar--art.avatar--fold { filter: grayscale(.85) brightness(.75); }
+.avatar--art.avatar--win { box-shadow: 0 0 0 2px #e9c46a, 0 0 12px rgba(233, 196, 106, .6); }
+.avatar--art.avatar--allin { box-shadow: 0 0 0 2px #ef4444; }
 .avatar svg { overflow: visible; }
 .avatar .av-body { transform-box: fill-box; transform-origin: 50% 100%; animation: av-breathe 4.2s ease-in-out infinite; animation-delay: var(--av-delay, 0s); }
 .avatar .av-head { transform-box: fill-box; transform-origin: 50% 90%; transition: transform .35s ease; }

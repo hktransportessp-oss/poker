@@ -41,7 +41,7 @@ SEATS = """() => [...document.querySelectorAll('[data-testid^=seat-]')].map(s =>
 
 def login(c, n):
     pg = c.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e)))
-    pg.goto(FRONT); pg.wait_for_timeout(600)
+    pg.goto(FRONT); pg.wait_for_selector('[data-testid=arena-login]'); pg.click('[data-testid=arena-login]'); pg.wait_for_timeout(400)
     pg.fill('input[placeholder="Nome de usuário"]', n); pg.fill('input[type=password]', 'senha12345')
     pg.get_by_role('button', name='Entrar no salão').click(); pg.wait_for_timeout(1500)
     return pg

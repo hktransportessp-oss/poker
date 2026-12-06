@@ -62,7 +62,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
         <div className="grid grid-cols-3 gap-2">
           {CARD_BACK_OPTIONS.map((c) => (
             <button key={c.id} onClick={() => pickBack(c.id)} aria-pressed={back === c.id} data-testid={`back-${c.id}`}
-              className="flex flex-col items-center gap-1 rounded-lg py-2 text-xs" style={{ minHeight: 44, border: `1px solid ${back === c.id ? 'var(--accent)' : 'var(--panel-border)'}`, background: back === c.id ? 'var(--accent-soft)' : 'transparent' }}>
+              className="flex flex-col items-center gap-1 rounded-lg py-2 text-[10px]" style={{ minHeight: 44, border: `1px solid ${back === c.id ? 'var(--accent)' : 'var(--panel-border)'}`, background: back === c.id ? 'var(--accent-soft)' : 'transparent' }}>
               <Back id={c.id} /><span>{c.name}</span>
             </button>
           ))}
@@ -70,7 +70,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
         {avatar && (
           <>
             <div className="text-xs uppercase tracking-wider mb-2 mt-4" style={{ color: 'var(--text-muted)' }}>Retrato na mesa</div>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Retrato na mesa">
+            <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Retrato na mesa">
               {AVATAR_IDS.map((k) => (
                 <button key={k} role="radio" aria-checked={avatar === k} onClick={() => pickAvatar(k)} data-testid={`avatar-${k}`}
                   className="flex flex-col items-center gap-1 rounded-lg py-2 text-xs" style={{ minHeight: 44, border: `1px solid ${avatar === k ? 'var(--accent)' : 'var(--panel-border)'}`, background: avatar === k ? 'var(--accent-soft)' : 'transparent' }}>

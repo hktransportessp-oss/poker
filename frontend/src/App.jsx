@@ -212,7 +212,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
         {mode === 'register' && (
           <fieldset className="mb-3" style={{ border: 'none', padding: 0 }}>
             <legend className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>Seu retrato na mesa</legend>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Retrato na mesa">
+            <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Retrato na mesa">
               {AVATAR_IDS.map((k) => (
                 <button
                   key={k}
@@ -221,7 +221,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
                   aria-checked={(avatar || 'sombra') === k}
                   data-testid={`avatar-${k}`}
                   onClick={() => setAvatar(k)}
-                  className="flex flex-col items-center gap-1 py-2 rounded-xl text-xs font-semibold transition-colors"
+                  className="flex flex-col items-center gap-1 py-2 rounded-xl text-[10px] font-semibold transition-colors"
                   style={{
                     minHeight: 44,
                     background: 'rgba(255,255,255,.04)',
