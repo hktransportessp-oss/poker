@@ -24,6 +24,10 @@ const ERRORS = {
   room_has_tables: 'Feche as mesas desta sala antes de apagá-la.',
   not_found: 'Sala não encontrada.',
   too_many_requests: 'Muitas ações seguidas. Aguarde um instante.',
+  bots_need_heads_up_cash: 'Bots só podem ser permitidos em mesa livre (cash) de 2 lugares.',
+  invalid_value: 'Valor inválido.',
+  invalid_notice: 'Escreva o aviso antes de publicar.',
+  notice_too_long: 'O aviso pode ter até 280 caracteres.',
 };
 
 async function api(path, body = {}) {
@@ -83,6 +87,7 @@ const HINTS = {
   official: 'Como criar uma mesa oficial: escolha a sala, o tipo (mesa livre ou torneio), as fichas e os blinds, e salve. A mesa fica sempre aberta e volta sozinha se o servidor reiniciar.',
   tournaments: 'Como agendar um torneio: escolha a sala, o horário, o mínimo e o máximo de inscritos, as fichas iniciais e o blind inicial. Os jogadores se inscrevem na aba Torneios do lobby; a mesa abre 15 minutos antes e o torneio só começa se o mínimo sentar.',
   hands: 'Consulta de mãos jogadas: digite o ID (aparece no histórico da mesa como #123) ou busque por nome de jogador ou de mesa. Mostra as cartas reais, só para o administrador.',
+  settings: 'Regras gerais do clube. Toda alteração fica registrada com quem fez e quando.',
   ledger: 'Histórico de todas as movimentações de fichas de todos os jogadores. Não pode ser editado.',
 };
 
@@ -129,6 +134,111 @@ function SectionState({ sec, children }) {
   );
 }
 
+
+const fmtTime = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
+
+/** Estado dos bots de uma mesa oficial, em palavras simples. */
+function botLine(t) {
+  if (!t.allowBots) return t.botSeated ? { text: 'Bots: não permitidos · o bot sai ao fim da mão', tone: '#e6b84a' } : { text: 'Bots: não permitidos', tone: 'var(--text-muted)' };
+  if (!t.open) return { text: 'Bots: permitidos · mesa fechada', tone: 'var(--text-muted)' };
+  if (!t.botsEligible) return { text: 'Bots: permitidos · valem depois de reiniciar a mesa', tone: '#e6b84a' };
+  return t.botSeated ? { text: 'Bots: permitidos · 1 sentado', tone: '#5fd08a' } : { text: 'Bots: permitidos · nenhum sentado', tone: '#8fb4e8' };
+}
+
+function SummaryBar({ sec }) {
+  const s = sec.data;
+  const tiles = [
+    ['Humanos conectados', s?.humansConnected, s ? `${s.humansAtTables} em mesas` : ''],
+    ['Mesas ativas', s?.tablesActive, s ? `de ${s.tablesOpen} abertas` : ''],
+    ['Mãos em andamento', s?.handsInProgress, ''],
+    ['Bots em jogo', s?.botsSeated, s ? `${s.botsInHand} em mão · ${s.botTablesAuthorized} mesa(s) autorizada(s)` : ''],
+    ['Na fila de espera', s?.queued, ''],
+  ];
+  return (
+    <section aria-label="Resumo da operação" data-testid="admin-summary" className="mb-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+        {tiles.map(([label, value, hint]) => (
+          <div key={label} className="rounded-xl px-3 py-2" style={panel}>
+            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{label}</div>
+            <div className="text-2xl font-bold leading-tight" style={{ color: 'var(--accent)' }} data-testid={`sum-${label}`}>{value ?? '–'}</div>
+            <div className="text-[11px] min-h-[14px]" style={{ color: 'var(--text-muted)' }}>{hint}</div>
+          </div>
+        ))}
+      </div>
+      {sec.error && <p role="alert" className="mt-2 text-xs" style={{ color: '#e6b84a' }}>Resumo desatualizado: {sec.error}</p>}
+    </section>
+  );
+}
+
+const ACTION_LABEL = {
+  bots_enabled: 'Permitiu bots', bots_disabled: 'Desativou bots', manual_approval: 'Aprovação manual de cadastros',
+  notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby',
+};
+function auditText(e) {
+  const base = ACTION_LABEL[e.action] || e.action;
+  if (e.action === 'manual_approval') return `${base}: ${e.detail?.to ? 'ligada' : 'desligada'}`;
+  if (e.targetName && e.targetType === 'official_table') return `${base} na mesa "${e.targetName}"`;
+  return base;
+}
+
+function SettingsTab({ run }) {
+  const cfg = useSection('settings', (r) => r, 15000);
+  const audit = useSection('audit', (r) => r.entries, 15000);
+  const [text, setText] = useState('');
+  const c = cfg.data;
+  const refresh = () => { cfg.reload(); audit.reload(); };
+  return (
+    <SectionState sec={cfg}>
+      <div className="space-y-4">
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Cadastros novos</h3>
+          <label className="flex items-start gap-3 cursor-pointer" style={{ minHeight: 44 }}>
+            <input type="checkbox" className="mt-1" data-testid="manual-approval" checked={!!c?.manualApproval}
+              onChange={(e) => run(async () => { await api('settings-set', { manualApproval: e.target.checked }); refresh(); }, e.target.checked ? 'Aprovação manual ligada.' : 'Aprovação manual desligada.')} />
+            <span className="text-sm">
+              <strong>Exigir aprovação manual de novos cadastros</strong>
+              <span className="block text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                Desligada (padrão): a conta é liberada assim que cumpre as verificações do cadastro (idade e, se configurado, conferência cadastral). Ligada: todo cadastro novo espera na aba Pendentes. Contas atuais e pendências que já existem não mudam.
+              </span>
+            </span>
+          </label>
+          <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+            Verificação de maioridade em uso: <strong>{{ off: 'sem pergunta de idade', declared: 'data de nascimento (18+)', required: 'dados cadastrais completos' }[c?.registrationMode] || '—'}</strong>. Esta opção é definida no servidor e não muda ao alternar a aprovação manual.
+          </p>
+        </div>
+
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Aviso geral do lobby</h3>
+          {c?.notice
+            ? <p className="text-sm mb-3 px-3 py-2 rounded-lg" data-testid="notice-current" style={{ border: '1px solid var(--panel-border)' }}>No ar desde {fmtTime(c.notice.publishedAt)}: “{c.notice.text}”</p>
+            : <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Nenhum aviso no ar.</p>}
+          <textarea className="w-full rounded-lg px-3 py-2 text-sm" style={input} rows={2} maxLength={280} placeholder="Ex.: Manutenção hoje às 23h. As mesas fecham ao fim da mão."
+            value={text} onChange={(e) => setText(e.target.value)} data-testid="notice-text" />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={!text.trim()} data-testid="notice-publish"
+              onClick={() => run(async () => { await api('notice-publish', { text }); setText(''); refresh(); }, 'Aviso publicado no lobby.')}>Publicar aviso</button>
+            <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} disabled={!c?.notice} data-testid="notice-clear"
+              onClick={() => run(async () => { await api('notice-clear'); refresh(); }, 'Aviso retirado.')}>Retirar aviso</button>
+            <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>{text.length}/280</span>
+          </div>
+        </div>
+
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Alterações recentes</h3>
+          {audit.data && audit.data.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nenhuma alteração registrada ainda.</p>}
+          <ul className="space-y-1.5" data-testid="audit-list">
+            {(audit.data || []).slice(0, 15).map((e) => (
+              <li key={e.id} className="text-xs flex flex-wrap gap-x-2" style={{ color: 'var(--text-muted)' }}>
+                <span>{fmtTime(e.at)}</span><strong style={{ color: 'var(--text-primary)' }}>{e.adminName}</strong><span>{auditText(e)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </SectionState>
+  );
+}
+
 export default function AdminPanel({ onLogout }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState('pending');
@@ -138,6 +248,7 @@ export default function AdminPanel({ onLogout }) {
   const roomsSec = useSection('rooms', (r) => r.rooms);
   const officialSec = useSection('official-list', (r) => r.tables);
   const tournamentsSec = useSection('tournament-list', (r) => r.tournaments);
+  const summarySec = useSection('summary', (r) => r.summary, 5000);
   const users = usersSec.data || [];
   const rooms = roomsSec.data || [];
   const officialTables = officialSec.data || [];
@@ -149,7 +260,7 @@ export default function AdminPanel({ onLogout }) {
     if (!sticky) flashTimer.current = setTimeout(() => setMsg(null), 5000);
   }, []);
 
-  const reloadAll = () => { usersSec.reload(); roomsSec.reload(); officialSec.reload(); };
+  const reloadAll = () => { usersSec.reload(); roomsSec.reload(); officialSec.reload(); summarySec.reload(); };
 
   /** Executa uma ação: mostra "Processando…", trava os botões (sem duplo envio) e informa sucesso ou o motivo da falha. */
   const run = async (fn, okText) => {
@@ -200,8 +311,10 @@ export default function AdminPanel({ onLogout }) {
           <div role="status" className="mb-4 px-4 py-2 rounded-lg text-sm" style={{ color: msg.ok ? '#5fd08a' : '#ff8a8a', border: `1px solid ${msg.ok ? '#2f7a4d' : '#7a2f2f'}`, background: 'rgba(0,0,0,0.25)' }}>{msg.text}</div>
         )}
 
+        <SummaryBar sec={summarySec} />
+
         <div className="flex gap-1 mb-3 border-b overflow-x-auto whitespace-nowrap" role="tablist" style={{ borderColor: 'var(--panel-border)' }}>
-          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`], ['hands', 'Mãos'], ['ledger', 'Movimentações']].map(([id, label]) => (
+          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`], ['hands', 'Mãos'], ['ledger', 'Movimentações'], ['settings', 'Configurações']].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="px-4 text-sm font-semibold shrink-0" data-testid={`tab-${id}`}
               style={{ minHeight: 44, color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
           ))}
@@ -211,11 +324,12 @@ export default function AdminPanel({ onLogout }) {
         <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           {tab === 'pending' && <SectionState sec={usersSec}><PendingTab pending={pending} rooms={rooms} run={run} /></SectionState>}
           {tab === 'players' && <SectionState sec={usersSec}><PlayersTab players={players} rooms={rooms} run={run} /></SectionState>}
-          {tab === 'rooms' && <SectionState sec={roomsSec}><RoomsTab rooms={rooms} users={users} run={run} flash={flash} /></SectionState>}
+          {tab === 'rooms' && <SectionState sec={roomsSec}><RoomsTab rooms={rooms} users={users} tables={officialTables} run={run} flash={flash} /></SectionState>}
           {tab === 'official' && <SectionState sec={officialSec}><OfficialTab tables={officialTables} rooms={rooms} run={run} /></SectionState>}
           {tab === 'tournaments' && <SectionState sec={tournamentsSec}><TournamentsTab list={tournamentsSec.data || []} rooms={rooms} run={run} /></SectionState>}
           {tab === 'hands' && <HandsTab />}
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
+          {tab === 'settings' && <SettingsTab run={run} />}
         </fieldset>
       </div>
     </div>
@@ -308,7 +422,19 @@ function PlayersTab({ players, rooms, run }) {
   );
 }
 
-function RoomsTab({ rooms, users, run, flash }) {
+/** Liga/desliga "Permitir bots" de uma mesa oficial (vale na hora; o bot só entra e sai entre mãos). */
+function BotToggle({ t, run }) {
+  const can = t.mode === 'cash' && t.capacity === 2;
+  return (
+    <label className="inline-flex items-center gap-2 text-xs cursor-pointer" style={{ minHeight: 44, opacity: can ? 1 : 0.55 }} title={can ? '' : 'Bots só em mesa livre (cash) de 2 lugares'}>
+      <input type="checkbox" data-testid={`bots-toggle-${t.name}`} checked={!!t.allowBots} disabled={!can && !t.allowBots}
+        onChange={(e) => run(() => api('table-bots', { id: t.id, allow: e.target.checked }), e.target.checked ? `Bots permitidos em "${t.name}".` : `Bots desativados em "${t.name}": o bot sai ao fim da mão.`)} />
+      Permitir bots
+    </label>
+  );
+}
+
+function RoomsTab({ rooms, users, tables = [], run, flash }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [open, setOpen] = useState(null);
@@ -353,6 +479,23 @@ function RoomsTab({ rooms, users, run, flash }) {
                 onClick={() => window.confirm(`Apagar a sala "${r.name}"? Os jogadores perdem o acesso a ela.`) && run(() => api('room-delete', { roomId: r.id }), 'Sala apagada.')}>Apagar</button>
             </div>
           </div>
+          {(() => {
+            const mine = tables.filter((t) => t.roomId === r.id);
+            if (!mine.length) return null;
+            const authorized = mine.filter((t) => t.allowBots).length;
+            const seated = mine.filter((t) => t.botSeated).length;
+            return (
+              <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--panel-border)' }} data-testid={`room-tables-${r.name}`}>
+                <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Mesas da sala: {mine.length} · autorizadas a ter bots: {authorized} · bots sentados: {seated}</p>
+                {mine.map((t) => (
+                  <div key={t.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>{t.name} <span className="text-xs" style={{ color: botLine(t).tone }}>{botLine(t).text}</span></span>
+                    <BotToggle t={t} run={run} />
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
           {open === r.id && (
             <div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--panel-border)' }}>
               <div className="flex flex-wrap gap-2 mb-3">
@@ -386,15 +529,17 @@ const toLocalInput = (t) => {
   const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const EMPTY = { id: null, roomId: '', name: '', description: '', mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false };
+const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false };
 
 function OfficialTab({ tables, rooms, run }) {
   const [f, setF] = useState(null);
+  const [onlyBots, setOnlyBots] = useState(false);
+  const shown = onlyBots ? tables.filter((t) => t.allowBots) : tables;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt) });
   const save = () => run(async () => {
     const r = await api('official-save', {
-      ...f, startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
+      ...f, allowBots: !!f.allowBots && f.mode === 'cash' && Number(f.capacity) === 2, startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
       levelMinutes: Number(f.levelMinutes), capacity: Number(f.capacity), minBuy: Number(f.minBuy), maxBuy: Number(f.maxBuy), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
       password: f.password === '' && f.id ? undefined : f.password,
     });
@@ -432,6 +577,16 @@ function OfficialTab({ tables, rooms, run }) {
             <label className="text-xs">Fichas iniciais
               <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
           )}
+          <div className="sm:col-span-2 rounded-lg px-3 py-2" style={{ border: '1px solid var(--panel-border)' }}>
+            <label className="text-xs flex items-center gap-2" style={{ minHeight: 44, opacity: f.mode === 'cash' && Number(f.capacity) === 2 ? 1 : 0.55 }}>
+              <input type="checkbox" data-testid="form-allow-bots" checked={!!f.allowBots} disabled={!(f.mode === 'cash' && Number(f.capacity) === 2)}
+                onChange={(e) => setF({ ...f, allowBots: e.target.checked })} />
+              Permitir bots (mesa de treino com fichas de demonstração)
+            </label>
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Desligado por padrão. Só em mesa livre de 2 lugares: quando um humano senta e há vaga, 1 bot senta também. Se outro humano entrar na fila, o bot sai entre as mãos. As mãos de treino não entram no ranking.
+            </p>
+          </div>
           <label className="text-xs flex items-center gap-2 sm:col-span-2" style={{ minHeight: 44 }}>
             <input type="checkbox" checked={f.isPrivate} onChange={(e) => setF({ ...f, isPrivate: e.target.checked })} />
             Mesa privada (exige senha para entrar; mesa pública só exige acesso à sala)
@@ -456,9 +611,18 @@ function OfficialTab({ tables, rooms, run }) {
           </div>
         </div>
       )}
+      {tables.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtro de mesas">
+          {[[false, `Todas (${tables.length})`], [true, `Com bots autorizados (${tables.filter((t) => t.allowBots).length})`]].map(([v, label]) => (
+            <button key={String(v)} aria-pressed={onlyBots === v} data-testid={v ? 'filter-bots' : 'filter-all'} onClick={() => setOnlyBots(v)}
+              className="px-3 rounded-full text-xs font-semibold" style={{ minHeight: 44, ...(onlyBots === v ? btn('primary') : btn('ghost')) }}>{label}</button>
+          ))}
+        </div>
+      )}
       {tables.length === 0 && !f && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhuma mesa oficial ainda.</p>}
-      {tables.map((t) => (
-        <div key={t.id} className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-2" style={panel}>
+      {tables.length > 0 && shown.length === 0 && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhuma mesa com bots autorizados. Marque “Permitir bots” em uma mesa livre de 2 lugares.</p>}
+      {shown.map((t) => (
+        <div key={t.id} className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-2" style={panel} data-testid={`table-row-${t.name}`}>
           <div>
             <span className="font-bold">{t.name}</span>
             <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
@@ -466,8 +630,14 @@ function OfficialTab({ tables, rooms, run }) {
               {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}
               {t.closing ? ' · encerrando ao fim da mão' : t.open ? ` · aberta (${t.players || 0} no lobby)` : ' · fechada'}
             </span>
+            <div className="mt-1 text-xs flex flex-wrap gap-x-3" data-testid={`table-status-${t.name}`}>
+              {t.open && <span>Ocupação: <strong>{t.seated ?? 0}/{t.capacity}</strong>{t.handInProgress ? ' · mão em andamento' : ''}</span>}
+              {t.open && <span>Fila de espera: <strong>{t.queue ?? 0}</strong></span>}
+              <span style={{ color: botLine(t).tone }}>{botLine(t).text}</span>
+            </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <BotToggle t={t} run={run} />
             <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')} onClick={() => edit(t)}>Editar</button>
             {t.enabled && !t.closing && (
               <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')}

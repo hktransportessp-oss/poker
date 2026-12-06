@@ -4,6 +4,7 @@ import { db } from './db.js';
 import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
 import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP } from './registration.js';
 import { verifyIdentity } from './datavalid.js';
+import { manualApproval } from './settings.js';
 
 export const STARTING_CHIPS = 10000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -105,9 +106,14 @@ export async function register(a, b, c, deps = {}) {
     if (mode === 'required' && cpfInUse(cpfHash(data.cpf))) return { error: 'cpf_taken', field: 'cpf' };
   }
   const id = crypto.randomUUID();
+  // Aprovação manual desligada (padrão): a conta já nasce liberada e só entra depois de passar nas verificações do modo
+  // (a checagem de maioridade acima, e a conferência cadastral no modo "required", que continua bloqueando o login).
+  // Ligada: o cadastro novo vai para a fila do administrador. Contas atuais e pendências existentes não mudam.
+  const manual = deps.manualApproval !== undefined ? !!deps.manualApproval : manualApproval();
+  const status = manual ? 'pending' : 'approved';
   const verification = mode === 'off' ? 'legacy' : mode === 'declared' ? 'declared' : 'pending';
-  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, verification, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)")
-    .run(id, username, hashPassword(password), STARTING_CHIPS, normalizeAvatar(input.avatar), verification, Date.now());
+  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, verification, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, username, hashPassword(password), STARTING_CHIPS, status, normalizeAvatar(input.avatar), verification, Date.now());
   ledger(id, STARTING_CHIPS, 'welcome_bonus');
   if (data) {
     db.prepare('INSERT INTO user_identity (user_id, full_name, cpf, cpf_hash, birth_date, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -115,8 +121,8 @@ export async function register(a, b, c, deps = {}) {
   }
   let state = verification;
   if (mode === 'required') state = await runVerification(id, { cpf: data.cpf, name: data.fullName, birthDate: data.birthDate }, deps);
-  // Sem sessão: a conta só entra depois que o admin aprovar (e, no modo obrigatório, depois da verificação).
-  return { pending: true, username, verification: mode === 'off' ? null : state };
+  // Sem sessão: a pessoa entra pelo login (depois da aprovação do admin, se exigida, e da verificação, no modo obrigatório).
+  return { pending: true, approved: !manual, username, verification: mode === 'off' ? null : state };
 }
 
 /** Corrigir os dados quando a consulta apontou divergência (ou ficou pendente). Exige usuário e senha. */

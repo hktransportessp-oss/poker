@@ -58,6 +58,10 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'selectRoom', roomId }));
   };
   const [lobbies, setLobbies] = useState([]);
+  // Aviso geral publicado pelo administrador (chega pelo WebSocket ao entrar e quando muda).
+  const [notice, setNotice] = useState(null);
+  const [noticeSeen, setNoticeSeen] = useState(() => { try { return sessionStorage.getItem('pokerNoticeSeen'); } catch { return null; } });
+  const dismissNotice = () => { try { sessionStorage.setItem('pokerNoticeSeen', String(notice.publishedAt)); } catch {} setNoticeSeen(String(notice.publishedAt)); };
   const [onlinePlayers, setOnlinePlayers] = useState([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
@@ -131,6 +135,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
       } else if (data.type === 'lobbyList') {
         setLobbies(data.lobbies || []);
         refreshWallet();
+      } else if (data.type === 'notice') {
+        setNotice(data.notice || null);
       } else if (data.type === 'onlinePlayers') {
         setOnlinePlayers(data.players || []);
       } else if (data.type === 'chat' && data.sender !== 'SYSTEM') {
@@ -278,6 +284,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </button>
         )}
 
+        {notice && String(notice.publishedAt) !== noticeSeen && (
+          <div role="status" data-testid="lobby-notice" className="mb-5 rounded-xl px-4 py-3 flex items-start gap-3"
+            style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent)', color: 'var(--text-primary)' }}>
+            <span aria-hidden="true">📣</span>
+            <p className="text-sm flex-1" style={{ overflowWrap: 'anywhere' }}>{notice.text}</p>
+            <button type="button" onClick={dismissNotice} aria-label="Fechar aviso" className="px-2" style={{ minHeight: 44, minWidth: 44, color: 'var(--text-muted)' }}>✕</button>
+          </div>
+        )}
+
         {/* Salas */}
         {rooms.length > 0 && (
           <div className="mb-5">
@@ -383,6 +398,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <div className="lobby-card-body">
                 <h3 className="lobby-card-title">{lobby.name}{lobby.hasPassword && <span title="Protegida por senha" className="ml-2 inline-block align-middle" style={{ color: 'var(--accent)' }}><IconLock size={15} /></span>}</h3>
                 {lobby.official && <div className="lobby-card-official"><span aria-hidden="true">★</span> Oficial</div>}
+                {lobby.allowBots && lobby.botsEligible && <div className="lobby-card-official" data-testid="lobby-training"><span aria-hidden="true">🤖</span> Treino com bot · fichas de demonstração{lobby.queueCount > 0 ? ` · fila ${lobby.queueCount}` : ''}</div>}
                 {lobby.description && <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>}
                 <ul className="lobby-card-rows">
                   <li><IconUsers size={20} /><span>{lobby.seatedCount ?? lobby.playerCount}/{lobby.maxPlayers} jogadores</span></li>

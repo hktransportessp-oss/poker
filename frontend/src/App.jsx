@@ -96,13 +96,14 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
       } else if (data.pending) {
         setMode('login');
         setPassword('');
+        const wait = data.approved ? '' : ' Assim que o administrador aprovar, você poderá entrar.';
         setNotice(data.verification === 'verified'
-          ? 'Cadastro enviado e dados cadastrais conferidos! Assim que o administrador aprovar, você poderá entrar.'
+          ? (data.approved ? 'Cadastro concluído e dados cadastrais conferidos! Você já pode entrar.' : 'Cadastro enviado e dados cadastrais conferidos!' + wait)
           : data.verification === 'divergent'
             ? 'Cadastro enviado, mas os dados não conferem com o cadastro oficial. Entre com seu usuário e senha para corrigi-los.'
             : data.verification === 'pending'
-              ? 'Cadastro enviado. A conferência dos dados está pendente e será refeita; você também precisa da aprovação do administrador.'
-              : 'Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
+              ? 'Cadastro enviado. A conferência dos dados está pendente e será refeita.' + (data.approved ? '' : ' Você também precisa da aprovação do administrador.')
+              : data.approved ? 'Cadastro concluído! Você já pode entrar com este usuário e senha.' : 'Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
       } else onLogin(data.username, data.token);
     } catch {
       setError('Não foi possível conectar ao servidor. Verifique sua internet e tente de novo em instantes.');

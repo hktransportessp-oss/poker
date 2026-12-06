@@ -88,7 +88,9 @@ export class BroadcastScheduler {
         });
         if (msg) this.broadcastDealerMessage(lobbyId, msg);
 
-        const newAchievements = lobby.game.checkAchievements();
+        // Mão de treino (com bot): sem conquistas e fora do ranking competitivo.
+        const training = !!lobby.game.lastHandTraining;
+        const newAchievements = training ? [] : lobby.game.checkAchievements();
         for (const ach of newAchievements) {
           const key = `${lobbyId}-${ach.playerId || ach.playerName}-${ach.name}`;
           if (!this.broadcastedAchievementKeys.has(key)) {
@@ -103,8 +105,8 @@ export class BroadcastScheduler {
           }
         }
 
-        const handId = recordHand({ id: lobbyId, settings: lobby.settings }, state);
-        const historyEntry = `Mão${handId ? ' #' + handId : ''}: ${handNamePt(state.winner.handName)} - Vencedor: ${state.winner.names} (Pote: ${Number(state.winner.winnings).toLocaleString('pt-BR')})`;
+        const handId = recordHand({ id: lobbyId, settings: lobby.settings }, { ...state, training });
+        const historyEntry = `Mão${handId ? ' #' + handId : ''}${training ? ' (treino)' : ''}: ${handNamePt(state.winner.handName)} - Vencedor: ${state.winner.names} (Pote: ${Number(state.winner.winnings).toLocaleString('pt-BR')})`;
         this.lobbyManager.addHandHistory(lobbyId, historyEntry);
       }
 
