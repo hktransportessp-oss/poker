@@ -8,7 +8,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const adm=(await post('/login',{username:'Dono',password:'senhaAdmin1'})).token;
 let room=(await post('/admin/rooms',{token:adm})).rooms.find(r=>r.name==='Mobile');
 if(!room) room=(await post('/admin/room-create',{token:adm,name:'Mobile'})).room;
-async function mk(n){await post('/register',{username:n,password:'senha12345'});
+const AVS=['mulher','homem','neutro'];let avi=0;
+async function mk(n){await post('/register',{username:n,password:'senha12345',avatar:n.startsWith('Humano')?'homem':AVS[avi++%3]});
  const u=(await post('/admin/users',{token:adm})).users.find(x=>x.username===n);
  if(u.status==='pending')await post('/admin/approve',{token:adm,userId:u.id,roomIds:[room.id]});
  return (await post('/login',{username:n,password:'senha12345'})).token;}

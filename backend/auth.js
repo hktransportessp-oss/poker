@@ -35,7 +35,19 @@ export function ledger(userId, delta, reason) {
     .run(userId, delta, reason, Date.now(), bal);
 }
 
-export function register(username, password) {
+export const AVATARS = ['homem', 'mulher', 'neutro'];
+export function normalizeAvatar(v) { return AVATARS.includes(v) ? v : 'neutro'; }
+/** Personagem escolhido na conta (neutro se não houver). */
+export function avatarOf(userId) {
+  return normalizeAvatar(db.prepare('SELECT avatar FROM users WHERE id = ?').get(userId)?.avatar);
+}
+export function setAvatar(userId, avatar) {
+  const a = normalizeAvatar(avatar);
+  db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(a, userId);
+  return a;
+}
+
+export function register(username, password, avatar) {
   username = String(username || '').trim();
   password = String(password || '');
   if (!USERNAME_RE.test(username)) return { error: 'invalid_username' };
@@ -44,8 +56,8 @@ export function register(username, password) {
   // O nome do administrador é reservado: só a conta criada na partida do servidor pode usá-lo.
   if (isAdminName(username)) return { error: 'username_taken' };
   const id = crypto.randomUUID();
-  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)")
-    .run(id, username, hashPassword(password), STARTING_CHIPS, Date.now());
+  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
+    .run(id, username, hashPassword(password), STARTING_CHIPS, normalizeAvatar(avatar), Date.now());
   ledger(id, STARTING_CHIPS, 'welcome_bonus');
   // Sem sessão: a conta só entra depois que o admin aprovar.
   return { pending: true, username };

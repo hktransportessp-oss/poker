@@ -3,6 +3,7 @@ import * as wallet from './wallet.js';
 import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
+import { avatarOf } from './auth.js';
 import { addToWaitlist, promoteFromWaitlist } from './WaitlistManager.js';
 import { addHandHistory, getHandHistory } from './HandHistoryStore.js';
 import { addChatMessage, getChatMessages } from './LobbyChatStore.js';
@@ -187,6 +188,7 @@ export class LobbyManager {
 
     const player = new Player(playerId, playerName);
     player.chips = lobby.settings.startingChips;
+    player.avatar = avatarOf(playerId);
     player.isSpectator = true;
     player.ready = false;
     lobby.game.players.push(player);

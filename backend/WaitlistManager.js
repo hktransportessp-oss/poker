@@ -1,4 +1,5 @@
 import { Player } from './game/Player.js';
+import { avatarOf } from './auth.js';
 import { MAX_PLAYERS, DEFAULT_STARTING_CHIPS } from './constants.js';
 
 export function addToWaitlist(lobby, playerId, playerName) {
@@ -11,6 +12,7 @@ export function promoteFromWaitlist(lobby) {
     const next = lobby.waitingList.shift();
     const player = new Player(next.playerId, next.playerName);
     player.chips = lobby.settings.startingChips || DEFAULT_STARTING_CHIPS;
+    player.avatar = avatarOf(next.playerId);
     player.isSpectator = true;
     player.ready = false;
     lobby.game.players.push(player);

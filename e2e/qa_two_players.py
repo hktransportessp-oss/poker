@@ -25,7 +25,7 @@ adm = post('/login', {'username': 'Dono', 'password': 'senhaAdmin1'})['token']
 room = post('/admin/room-create', {'token': adm, 'name': 'QA' + SUF})['room']
 names = ['Ana' + SUF, 'Bia' + SUF]
 for n in names:
-    post('/register', {'username': n, 'password': 'senha12345'})
+    post('/register', {'username': n, 'password': 'senha12345', 'avatar': 'mulher' if n.startswith('Ana') else 'homem'})
     u = [x for x in post('/admin/users', {'token': adm})['users'] if x['username'] == n][0]
     post('/admin/approve', {'token': adm, 'userId': u['id'], 'roomIds': [room['id']]})
 tok = {n: post('/login', {'username': n, 'password': 'senha12345'})['token'] for n in names}
@@ -81,7 +81,7 @@ with sync_playwright() as p:
         leaks = [h['name'] for m in gs for h in m['holes'] if h['name'] != n and not h['revealed'] and any(c != '?' for c in h['cards'])]
         results[n] = {'conexoes': log['opens'], 'onde_abriu': [u[1] for u in log['urls']], 'fechamentos': log['closes'], 'gameStates': len(gs),
                       'maior_lacuna_ms': max(gaps) if gaps else None, 'vazou_cartas_alheias': sorted(set(leaks)), 'erros_js': pg.errors}
-    a.screenshot(path='docs/screenshots/submundo-estilo/dois_jogadores_a.png'); bb.screenshot(path='docs/screenshots/submundo-estilo/dois_jogadores_b.png')
+    a.screenshot(path='docs/screenshots/submundo-estilo/personagens_dois_jogadores_a.png'); bb.screenshot(path='docs/screenshots/submundo-estilo/personagens_dois_jogadores_b.png')
     b.close()
 
 bal1 = {n: post('/me', {'token': tok[n]})['chips'] for n in names}

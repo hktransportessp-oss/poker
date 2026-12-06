@@ -4,6 +4,7 @@ import HandInfo from './HandInfo.jsx';
 import TimerRing from './TimerRing.jsx';
 import GameContext from '../context/GameContext';
 import { IconCrown, IconX } from './icons.jsx';
+import Avatar from './Avatar.jsx';
 
 function formatChips(amount) {
   if (amount >= 1000000) return (amount / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -115,6 +116,14 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
           data-testid={`seat-${p.id}`}
         >
           <div className="seat2-chair" aria-hidden="true" />
+          <span className="seat2-avatar">
+            <Avatar
+              kind={p.avatar}
+              size={layout?.mobile ? 58 : 72}
+              mood={isWinner ? 'win' : p.folded ? 'fold' : p.isAllIn ? 'allin' : (isActive && gameState?.handInProgress && !gameState?.winner) ? 'turn' : 'idle'}
+              delay={(String(p.id).charCodeAt(0) % 7) * 0.6}
+            />
+          </span>
           {/* Cartas: aparecem acima da placa; as do jogador local ficam maiores */}
           <div
             className={`seat2-cards ${isSelf ? 'seat2-cards--self' : ''}`}
