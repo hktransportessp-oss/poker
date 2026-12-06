@@ -56,7 +56,7 @@ export function useGameActions(
 
   const handleRevealCards = () => sendWs({ type: 'reveal' });
   const toggleReady = () => sendWs({ type: 'ready' });
-  const sitIn = () => sendWs({ type: 'sitIn' });
+  const sitIn = (amount) => sendWs(amount ? { type: 'sitIn', amount } : { type: 'sitIn' });
 
   const resetLobby = () => {
     sendWs({ type: 'resetLobby' });

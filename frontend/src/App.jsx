@@ -247,7 +247,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           navigate('/');
         }
         if (data.code === 'lobby_not_found') {
-          notify('Esta mesa foi encerrada. Você voltou para o salão.', 'error');
+          notify(data.message || 'Esta mesa foi encerrada. Você voltou para o salão.', 'error');
           navigate('/lobby');
         } else if (data.message) {
           notify(data.message, 'error');
