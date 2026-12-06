@@ -1,5 +1,5 @@
 import { BRAND_NAME } from './brand.js';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE } from './constants.js';
 import { SuitSpade, IconLogout } from './components/icons.jsx';
@@ -47,30 +47,86 @@ function Badge({ status }) {
   return <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold" style={{ color, border: `1px solid ${color}` }}>{label}</span>;
 }
 
+const HINTS = {
+  pending: 'Como aprovar um cadastro: abra a pessoa, marque as salas em que ela pode jogar e toque em Aprovar. Sem sala marcada ela entra, mas não vê mesas.',
+  players: 'Aqui você bloqueia ou libera jogadores, muda as salas deles e ajusta fichas. Todo ajuste fica registrado em Movimentações.',
+  rooms: 'Como liberar uma sala: crie a sala, toque em Jogadores e escolha quem pode entrar. Só quem está liberado enxerga as mesas dela.',
+  official: 'Como criar uma mesa oficial: escolha a sala, o tipo (mesa livre ou torneio), as fichas e os blinds, e salve. A mesa fica sempre aberta e volta sozinha se o servidor reiniciar.',
+  ledger: 'Histórico de todas as movimentações de fichas de todos os jogadores. Não pode ser editado.',
+};
+
+/** Carrega uma seção por conta própria: erro e "carregando" isolados, sem requisições sobrepostas, pausa com a aba oculta. */
+function useSection(path, pick, intervalMs = 10000) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const inflight = useRef(false);
+  const alive = useRef(true);
+  const reload = useCallback(async () => {
+    if (inflight.current) return;
+    inflight.current = true;
+    try {
+      const r = await api(path);
+      if (alive.current) { setData(pick(r)); setError(null); }
+    } catch (e) { if (alive.current) setError(e.message); }
+    finally { inflight.current = false; if (alive.current) setLoading(false); }
+  }, [path]);
+  useEffect(() => {
+    alive.current = true;
+    reload();
+    const t = setInterval(() => { if (!document.hidden) reload(); }, intervalMs);
+    return () => { alive.current = false; clearInterval(t); };
+  }, [reload, intervalMs]);
+  return { data, error, loading, reload };
+}
+
+function SectionState({ sec, children }) {
+  if (sec.loading && sec.data == null) return <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
+  if (sec.error && sec.data == null) {
+    return (
+      <div role="alert" className="rounded-xl p-4" style={{ border: '1px solid #7a2f2f', background: 'rgba(0,0,0,0.25)', color: '#ff8a8a' }}>
+        <p className="text-sm mb-3">{sec.error}</p>
+        <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} onClick={sec.reload}>Tentar de novo</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {sec.error && <p role="alert" className="mb-3 text-xs" style={{ color: '#e6b84a' }}>Não foi possível atualizar agora ({sec.error}). Mostrando os últimos dados.</p>}
+      {children}
+    </>
+  );
+}
+
 export default function AdminPanel({ onLogout }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState('pending');
-  const [users, setUsers] = useState([]);
-  const [rooms, setRooms] = useState([]);
-  const [officialTables, setOfficialTables] = useState([]);
   const [msg, setMsg] = useState(null); // { ok, text }
-  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const usersSec = useSection('users', (r) => r.users);
+  const roomsSec = useSection('rooms', (r) => r.rooms);
+  const officialSec = useSection('official-list', (r) => r.tables);
+  const users = usersSec.data || [];
+  const rooms = roomsSec.data || [];
+  const officialTables = officialSec.data || [];
 
-  const flash = (text, ok = true) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 4000); };
-
-  const reload = useCallback(async () => {
-    try {
-      const [u, r, o] = await Promise.all([api('users'), api('rooms'), api('official-list')]);
-      setUsers(u.users); setRooms(r.rooms); setOfficialTables(o.tables);
-    } catch (e) { flash(e.message, false); }
-    finally { setLoading(false); }
+  const flashTimer = useRef(null);
+  const flash = useCallback((text, ok = true, sticky = false) => {
+    clearTimeout(flashTimer.current);
+    setMsg({ ok, text });
+    if (!sticky) flashTimer.current = setTimeout(() => setMsg(null), 5000);
   }, []);
 
-  useEffect(() => { reload(); const t = setInterval(reload, 10000); return () => clearInterval(t); }, [reload]);
+  const reloadAll = () => { usersSec.reload(); roomsSec.reload(); officialSec.reload(); };
 
+  /** Executa uma ação: mostra "Processando…", trava os botões (sem duplo envio) e informa sucesso ou o motivo da falha. */
   const run = async (fn, okText) => {
-    try { await fn(); if (okText) flash(okText); await reload(); }
+    if (busy) return;
+    setBusy(true);
+    flash('Processando…', true, true);
+    try { await fn(); flash(okText || 'Pronto.'); }
     catch (e) { flash(e.message, false); }
+    finally { setBusy(false); reloadAll(); }
   };
 
   const downloadBackup = async () => {
@@ -80,7 +136,7 @@ export default function AdminPanel({ onLogout }) {
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `strategy-poker-club-backup-${new Date().toISOString().slice(0, 10)}.db`;
+      a.download = `submundo-poker-backup-${new Date().toISOString().slice(0, 10)}.db`;
       a.click();
       URL.revokeObjectURL(a.href);
       flash('Backup baixado. Guarde o arquivo em local seguro.');
@@ -91,7 +147,7 @@ export default function AdminPanel({ onLogout }) {
   const players = users.filter((u) => u.status !== 'pending');
 
   return (
-    <div className="min-h-screen p-4 md:p-8" style={{ background: 'var(--bg-gradient)', color: 'var(--text-primary)' }}>
+    <div className="min-h-screen p-4 md:p-8 admin-root" style={{ background: 'var(--bg-gradient)', color: 'var(--text-primary)' }}>
       <div className="max-w-5xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
@@ -112,22 +168,21 @@ export default function AdminPanel({ onLogout }) {
           <div role="status" className="mb-4 px-4 py-2 rounded-lg text-sm" style={{ color: msg.ok ? '#5fd08a' : '#ff8a8a', border: `1px solid ${msg.ok ? '#2f7a4d' : '#7a2f2f'}`, background: 'rgba(0,0,0,0.25)' }}>{msg.text}</div>
         )}
 
-        <div className="flex gap-1 mb-4 border-b" style={{ borderColor: 'var(--panel-border)' }}>
+        <div className="flex gap-1 mb-3 border-b overflow-x-auto whitespace-nowrap" role="tablist" style={{ borderColor: 'var(--panel-border)' }}>
           {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['ledger', 'Movimentações']].map(([id, label]) => (
-            <button key={id} onClick={() => setTab(id)} className="px-4 py-2 text-sm font-semibold"
-              style={{ color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="px-4 text-sm font-semibold shrink-0" data-testid={`tab-${id}`}
+              style={{ minHeight: 44, color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
           ))}
         </div>
 
-        {loading ? <p style={{ color: 'var(--text-muted)' }}>Carregando…</p> : (
-          <>
-            {tab === 'pending' && <PendingTab pending={pending} rooms={rooms} run={run} />}
-            {tab === 'players' && <PlayersTab players={players} rooms={rooms} run={run} />}
-            {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
-            {tab === 'official' && <OfficialTab tables={officialTables} rooms={rooms} run={run} />}
-            {tab === 'rooms' && <RoomsTab rooms={rooms} users={users} run={run} flash={flash} />}
-          </>
-        )}
+        <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>{HINTS[tab]}</p>
+        <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          {tab === 'pending' && <SectionState sec={usersSec}><PendingTab pending={pending} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'players' && <SectionState sec={usersSec}><PlayersTab players={players} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'rooms' && <SectionState sec={roomsSec}><RoomsTab rooms={rooms} users={users} run={run} flash={flash} /></SectionState>}
+          {tab === 'official' && <SectionState sec={officialSec}><OfficialTab tables={officialTables} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
+        </fieldset>
       </div>
     </div>
   );
