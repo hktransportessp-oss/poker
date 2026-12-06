@@ -100,17 +100,20 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
   const canSit = seat && seat.isSpectator && !lobby.game.handInProgress;
   if (isCash && canSit) {
     const buyIn = lobby.settings.startingChips;
-    if (!wallet.debit(client.userId, buyIn, 'cash_buy_in')) {
+    const bought = wallet.buyIn(client.userId, client.lobbyId, buyIn);
+    if (bought === 'already_seated') {
+      ws.send(JSON.stringify({ type: 'error', code: 'already_seated', message: 'Você já está sentado em uma mesa Cash.' }));
+      return;
+    }
+    if (bought !== 'ok') {
       ws.send(JSON.stringify({ type: 'error', code: 'insufficient_funds', message: `Saldo insuficiente: o buy-in desta mesa é de ${buyIn.toLocaleString('pt-BR')} fichas.` }));
       return;
     }
-    wallet.setStake(client.userId, client.lobbyId, buyIn);
   }
   const result = lobby.game.sitIn(client.playerId);
   if (!result.success && isCash && canSit) {
     // sitIn refused after we charged: give the buy-in back.
-    wallet.clearStake(client.userId);
-    wallet.credit(client.userId, lobby.settings.startingChips, 'cash_buy_in_refund');
+    wallet.refundStake(client.userId, 'cash_buy_in_refund');
   }
   if (result.success) {
     const player = lobby.game.players.find(p => p.id === client.playerId);
@@ -133,7 +136,7 @@ export function handleToggleBeginner(msg, ws, clients, broadcastSystemMessage) {
 
 export function handleChat(msg, ws, clients, broadcastChat) {
   const client = clients.get(ws);
-  if (client && client.lobbyId && msg.message && msg.message.trim()) {
+  if (client && client.lobbyId && typeof msg.message === 'string' && msg.message.trim()) {
     broadcastChat(client.lobbyId, client.name, msg.message.substring(0, 200));
   }
 }
@@ -174,11 +177,31 @@ export function handleReveal(msg, ws, clients, lobbyManager, broadcastGameState)
   }
 }
 
+export function handleStartTournament(msg, ws, clients, lobbyManager, broadcastGameState, broadcastLobbyList) {
+  const client = clients.get(ws);
+  if (!client || !client.lobbyId) return;
+  const lobby = lobbyManager.getLobby(client.lobbyId);
+  if (!lobby) return;
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) {
+    ws.send(JSON.stringify({ type: 'error', message: 'Só o dono da mesa pode iniciar o torneio.' }));
+    return;
+  }
+  const r = lobby.game.startTournament();
+  if (!r.success) {
+    ws.send(JSON.stringify({ type: 'error', message: r.message }));
+    return;
+  }
+  broadcastGameState(client.lobbyId, 'O torneio começou! Boa sorte a todos.');
+  broadcastLobbyList();
+}
+
 export function handlePause(msg, ws, clients, lobbyManager, broadcastGameState, broadcastSystemMessage, clearAllTimers) {
   const client = clients.get(ws);
   if (!client || !client.lobbyId) return;
   const lobby = lobbyManager.getLobby(client.lobbyId);
   if (!lobby || lobby.game.paused) return;
+  // Só o dono da mesa (ou o administrador do clube) pausa; antes qualquer jogador podia.
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) return;
   lobby.game.pause();
   clearAllTimers(client.lobbyId, clients);
   const dealerMsg = getDealerMessage('pause', { name: client.name });
@@ -190,6 +213,7 @@ export function handleResume(msg, ws, clients, lobbyManager, broadcastGameState,
   if (!client || !client.lobbyId) return;
   const lobby = lobbyManager.getLobby(client.lobbyId);
   if (!lobby || !lobby.game.paused) return;
+  if (!lobbyManager.isAdmin(client.lobbyId, client.playerId) && !client.isAdmin) return;
   lobby.game.resume();
   const dealerMsg = getDealerMessage('resume', { name: client.name });
   broadcastGameState(client.lobbyId, dealerMsg);

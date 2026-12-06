@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import * as wallet from './wallet.js';
 import { Game } from './game/Game.js';
+import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
 import { addToWaitlist, promoteFromWaitlist } from './WaitlistManager.js';
 import { addHandHistory, getHandHistory } from './HandHistoryStore.js';
@@ -35,7 +36,8 @@ export class LobbyManager {
       game,
       adminId,
       settings: {
-        name: settings.name || 'New Table',
+        roomId: settings.roomId || null,
+        name: settings.name || 'Nova mesa',
         description: settings.description || '',
         password: settings.password || null,
         startingChips: clampInt(settings.startingChips, 100, MAX_STARTING_CHIPS, DEFAULT_STARTING_CHIPS),
@@ -52,6 +54,19 @@ export class LobbyManager {
     lobby.game.bigBlind = lobby.settings.bigBlind;
     lobby.game.startingChips = lobby.settings.startingChips;
     lobby.game.mode = lobby.settings.mode;
+    if (lobby.settings.mode === 'tournament') {
+      const now = Date.now();
+      let startAt = Number(settings.startAt);
+      // Horário de início: no futuro e em até 14 dias; fora disso, ignora (início manual/todos prontos).
+      if (!Number.isFinite(startAt) || startAt < now - 60_000 || startAt > now + 14 * 86_400_000) startAt = null;
+      lobby.game.tournament = new Tournament({
+        startAt,
+        levelMinutes: clampInt(settings.levelMinutes, 1, 60, 5),
+        baseSmallBlind: smallBlind,
+      });
+      lobby.settings.startAt = startAt;
+      lobby.settings.levelMinutes = clampInt(settings.levelMinutes, 1, 60, 5);
+    }
     lobby.game.adminId = adminId;
     // Cash tables: a player who loses every chip is stood up (can re-buy via Sit In).
     lobby.game.onBust = (p) => wallet.clearStake(p.id);
@@ -73,6 +88,11 @@ export class LobbyManager {
     return this.lobbies.get(lobbyId);
   }
 
+  roomHasTables(roomId) {
+    for (const lobby of this.lobbies.values()) if (lobby.settings.roomId === roomId && !lobby.official) return true;
+    return false;
+  }
+
   getLobbyList() {
     const list = [];
     for (const [id, lobby] of this.lobbies.entries()) {
@@ -80,6 +100,7 @@ export class LobbyManager {
       const state = game.getState();
       list.push({
         id,
+        roomId: lobby.settings.roomId,
         name: lobby.settings.name,
         description: lobby.settings.description,
         playerCount: lobby.players.size,
@@ -95,6 +116,8 @@ export class LobbyManager {
         currentRound: game.currentRound,
         handInProgress: game.handInProgress,
         activePlayerCount: game.getActivePlayers().length,
+        official: lobby.official || null,
+        tournament: game.tournament ? { status: game.tournament.status, startAt: game.tournament.startAt, level: game.tournament.level + 1, registered: game.getActivePlayers().length } : null,
       });
     }
     return list;
@@ -139,9 +162,56 @@ export class LobbyManager {
     return { success: true, playerObj: player };
   }
 
+  /**
+   * Conexão caiu: guarda o assento por `graceMs`. Retorna true se guardou
+   * (só quem está sentado); false → o chamador deve simplesmente sair da mesa.
+   */
+  holdSeat(lobbyId, playerId, graceMs, onExpire) {
+    const lobby = this.lobbies.get(lobbyId);
+    const player = lobby?.players.get(playerId);
+    if (!lobby || !player || player.isSpectator) return false;
+    if (!lobby.held) lobby.held = new Map();
+    this.releaseHold(lobby, playerId);
+    player.disconnected = true;
+    const timer = setTimeout(() => {
+      lobby.held?.delete(playerId);
+      onExpire();
+    }, graceMs);
+    timer.unref?.();
+    lobby.held.set(playerId, { timer, actionTimer: null, since: Date.now() });
+    return true;
+  }
+
+  releaseHold(lobby, playerId) {
+    const h = lobby.held?.get(playerId);
+    if (!h) return false;
+    clearTimeout(h.timer);
+    clearTimeout(h.actionTimer);
+    lobby.held.delete(playerId);
+    const p = lobby.players.get(playerId);
+    if (p) p.disconnected = false;
+    return true;
+  }
+
+  /** Jogador voltou: devolve o id da mesa onde o assento estava guardado (ou null). */
+  resumeSeat(playerId) {
+    for (const [lobbyId, lobby] of this.lobbies.entries()) {
+      if (lobby.held?.has(playerId)) {
+        this.releaseHold(lobby, playerId);
+        return lobbyId;
+      }
+    }
+    return null;
+  }
+
+  isHeld(lobbyId, playerId) {
+    return !!this.lobbies.get(lobbyId)?.held?.has(playerId);
+  }
+
   leaveLobby(lobbyId, playerId) {
     const lobby = this.lobbies.get(lobbyId);
     if (!lobby) return;
+    this.releaseHold(lobby, playerId);
     const player = lobby.players.get(playerId);
     if (player) {
       this.cashOut(lobby, player);
@@ -151,7 +221,7 @@ export class LobbyManager {
     } else {
       lobby.waitingList = lobby.waitingList.filter(w => w.playerId !== playerId);
     }
-    if (lobby.players.size === 0 && lobby.waitingList.length === 0) {
+    if (lobby.players.size === 0 && lobby.waitingList.length === 0 && !lobby.official) {
       this.removeLobby(lobbyId);
     }
   }
@@ -161,11 +231,10 @@ export class LobbyManager {
     if (lobby.settings.mode !== 'cash') return 0;
     if (player.isSpectator) return 0;
     const amount = Number.isFinite(player.chips) ? Math.floor(player.chips) : 0;
-    wallet.clearStake(player.id);
     // Keep isSpectator untouched: removePlayer() may still need to fold this player.
     player.chips = 0;
-    if (amount > 0) wallet.credit(player.id, amount, 'cash_out');
-    return amount;
+    // Devolve o saldo e encerra o escrow numa só transação; repetir não paga duas vezes.
+    return wallet.settleStake(player.id, amount, 'cash_out');
   }
 
   kickPlayer(lobbyId, targetPlayerId, requesterId) {

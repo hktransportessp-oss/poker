@@ -1,6 +1,10 @@
 import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
+import { BRAND_NAME } from './brand.js';
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import LedgerModal from './components/LedgerModal.jsx';
+import HelpModal from './components/HelpModal.jsx';
 import CreateLobbyModal from './CreateLobbyModal.jsx';
 import {
   IconUsers,
@@ -19,7 +23,19 @@ function formatChips(amount) {
   return amount.toString();
 }
 
-export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, onLogout }) {
+export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJoinLobby, onLogout }) {
+  const navigate = useNavigate();
+  const [showLedger, setShowLedger] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [rooms, setRooms] = useState([]);
+  const [roomsLoaded, setRoomsLoaded] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState(null);
+  const selectedRef = useRef(null);
+  useEffect(() => { selectedRef.current = selectedRoom; }, [selectedRoom]);
+
+  const chooseRoom = (roomId) => {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'selectRoom', roomId }));
+  };
   const [lobbies, setLobbies] = useState([]);
   const [onlinePlayers, setOnlinePlayers] = useState([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -71,7 +87,27 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
 
     const handleMessages = (event) => {
       const data = JSON.parse(event.data);
-      if (data.type === 'lobbyList') {
+      if (data.type === 'rooms') {
+        const list = data.rooms || [];
+        setRooms(list);
+        setRoomsLoaded(true);
+        const has = (id) => id && list.some((r) => r.id === id);
+        if (data.current !== undefined) {
+          // Resposta ao pedido feito ao abrir o salão: volta para a última sala usada.
+          const stored = localStorage.getItem('pokerRoomId');
+          const target = has(data.current) ? data.current : has(stored) ? stored : list.length === 1 ? list[0].id : null;
+          if (target) chooseRoom(target); else setSelectedRoom(null);
+        } else if (selectedRef.current && !has(selectedRef.current)) {
+          setSelectedRoom(null);
+        } else if (!selectedRef.current && list.length === 1) {
+          chooseRoom(list[0].id);
+        }
+      } else if (data.type === 'roomSelected') {
+        setSelectedRoom(data.roomId);
+        if (data.roomId) localStorage.setItem('pokerRoomId', data.roomId); else localStorage.removeItem('pokerRoomId');
+        setChatMessages([]);
+        if (!data.roomId) { setLobbies([]); setOnlinePlayers([]); }
+      } else if (data.type === 'lobbyList') {
         setLobbies(data.lobbies || []);
         refreshWallet();
       } else if (data.type === 'onlinePlayers') {
@@ -88,6 +124,7 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
 
     const requestLobbyList = () => {
       if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'getRooms' }));
         ws.send(JSON.stringify({ type: 'listLobbies' }));
       }
     };
@@ -149,7 +186,7 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
                 className="text-2xl font-bold tracking-wide"
                 style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}
               >
-                Strategy Poker Club
+                {BRAND_NAME}
               </h1>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Salão de mesas</p>
             </div>
@@ -180,6 +217,30 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
               {bonusMsg || (Date.now() < bonusReadyAt ? 'Bônus coletado' : '🎁 Bônus diário')}
             </button>
             <button
+              onClick={() => setShowHelp(true)}
+              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+            >
+              Regras e ajuda
+            </button>
+            <button
+              onClick={() => setShowLedger(true)}
+              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+              title="Histórico das suas fichas"
+            >
+              Extrato
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => navigate('/admin')}
+                className="px-3 py-2 rounded-lg text-sm font-semibold transition-all hover:brightness-125"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+              >
+                ⚙ Painel admin
+              </button>
+            )}
+            <button
               onClick={onLogout}
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
               style={{
@@ -192,7 +253,9 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
             </button>
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg font-semibold transition-all hover:brightness-110"
+              disabled={!selectedRoom}
+              title={selectedRoom ? undefined : 'Escolha uma sala primeiro'}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg font-semibold transition-all hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
                 background: 'var(--button-primary)',
                 color: '#10131c',
@@ -203,6 +266,36 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
             </button>
           </div>
         </div>
+
+        {/* Salas */}
+        {rooms.length > 0 && (
+          <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Salas">
+            {rooms.map((r) => (
+              <button
+                key={r.id}
+                role="tab"
+                aria-selected={selectedRoom === r.id}
+                onClick={() => chooseRoom(r.id)}
+                title={r.description || undefined}
+                className="px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+                style={selectedRoom === r.id
+                  ? { background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 4px 14px var(--accent-soft)' }
+                  : { background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}
+              >
+                {r.name}
+              </button>
+            ))}
+          </div>
+        )}
+        {roomsLoaded && rooms.length === 0 && (
+          <div className="rounded-xl p-6 mb-8 text-center" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-muted)' }}>
+            <p className="font-semibold mb-1" style={{ color: 'var(--text-primary)' }}>Você ainda não foi liberado para nenhuma sala.</p>
+            <p className="text-sm">{isAdmin ? 'Crie uma sala no Painel admin.' : 'Peça ao administrador para liberar o seu acesso.'}</p>
+          </div>
+        )}
+        {rooms.length > 0 && !selectedRoom && (
+          <p className="text-center mb-8" style={{ color: 'var(--text-muted)' }}>Escolha uma sala acima para ver as mesas.</p>
+        )}
 
         {/* Table cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
@@ -219,7 +312,7 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
             >
               <div className="flex justify-between items-start mb-3">
                 <div>
-                  <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{lobby.name}</h3>
+                  <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{lobby.name}{lobby.official ? <span title="Mesa oficial do clube" className="ml-2 text-xs" style={{ color: 'var(--accent)' }}>★ oficial</span> : null}</h3>
                   {lobby.description && (
                     <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>
                   )}
@@ -267,6 +360,7 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
                   style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
                 >
                   {lobby.mode === 'cash' ? 'Cash' : 'Torneio'}
+                  {lobby.tournament ? ({ registration: lobby.tournament.startAt ? ` · ${new Date(lobby.tournament.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ' · inscrições', running: ` · nível ${lobby.tournament.level}`, finished: ' · encerrado' }[lobby.tournament.status] || '') : ''}
                 </span>
               </div>
 
@@ -280,7 +374,7 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
           ))}
           {lobbies.length === 0 && (
             <div className="col-span-full text-center py-12" style={{ color: 'var(--text-muted)' }}>
-              Nenhuma mesa disponível. Crie uma!
+              {selectedRoom ? 'Nenhuma mesa disponível nesta sala. Crie uma!' : ''}
             </div>
           )}
         </div>
@@ -349,6 +443,8 @@ export default function LobbyList({ ws, playerName, onCreateLobby, onJoinLobby, 
           onCreate={handleCreate}
         />
       )}
+      {showLedger && <LedgerModal onClose={() => setShowLedger(false)} />}
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>
   );
 }

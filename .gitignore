@@ -43,3 +43,14 @@ desktop.ini
 *.pem
 *.key
 *.crtbackend/data/
+
+backend/.env
+
+# Banco de dados local (contas e fichas) — nunca versionar
+backend/data/
+backend/.env
+*.db
+*.db-shm
+*.db-wal
+backend/node_modules
+frontend/node_modules

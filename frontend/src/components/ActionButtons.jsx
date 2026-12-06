@@ -8,6 +8,8 @@ function formatAmount(value) {
 }
 
 export default function ActionButtons({
+  layout,
+  safe,
   onFold,
   onCheck,
   onCall,
@@ -25,6 +27,10 @@ export default function ActionButtons({
   const [raiseAmountStr, setRaiseAmountStr] = useState(String(minRaiseAmount));
   const [raiseOpen, setRaiseOpen] = useState(false);
 
+  const mobile = !!layout?.mobile;
+  const wrapStyle = mobile
+    ? { left: 8 + (safe?.left || 0), right: 8 + (safe?.right || 0), bottom: (safe?.bottom || 0) + 8, alignItems: 'stretch' }
+    : { right: 16, bottom: 16 };
   const showCall = toCall > 0;
   const showCheck = toCall === 0;
   const canRaise = playerChips >= minRaiseAmount;
@@ -33,7 +39,7 @@ export default function ActionButtons({
 
   if (canReveal) {
     return (
-      <div className="fixed bottom-4 right-4 z-50">
+      <div className="absolute z-50" style={wrapStyle}>
         <button className="action-btn action-btn--reveal" onClick={onReveal}>
           <IconEye size={15} /> Mostrar cartas
         </button>
@@ -74,7 +80,7 @@ export default function ActionButtons({
   const sliderStep = Math.max(1, minRaise);
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2">
+    <div className="absolute z-50 flex flex-col items-end gap-2" style={wrapStyle}>
       {raiseOpen && (
         <div className="raise-panel animate-fadeIn">
           <div className="raise-panel-header">

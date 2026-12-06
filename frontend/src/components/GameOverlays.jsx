@@ -79,39 +79,39 @@ const GameOverlays = React.memo(function GameOverlays({
 
       {winningHandName && (
         <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
-          <div className="winner-themed text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-wider whitespace-nowrap">
+          <div className="winner-themed text-xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-wider whitespace-nowrap">
             {handNamePt(winningHandName)}
           </div>
         </div>
       )}
 
       {systemMessage && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-yellow-600 text-black font-bold px-6 py-2 rounded-full shadow-lg animate-bounce">
+        <div className="ov-top fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-yellow-600 text-black font-bold px-6 py-2 rounded-full shadow-lg animate-bounce">
           {systemMessage}
         </div>
       )}
 
       {displayedDealerMsg && (
-        <div className="fixed top-2 left-1/2 -translate-x-1/2 z-50 bg-amber-700/90 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-fadeIn">
+        <div className="ov-top fixed top-2 left-1/2 -translate-x-1/2 z-50 bg-amber-700/90 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-fadeIn">
           {displayedDealerMsg}
         </div>
       )}
 
       {sideBetWin && !sideBetWin.refunded && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-purple-800 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-pulse">
+        <div className="ov-top ov-top2 fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-purple-800 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-pulse">
           {sideBetWin.bettorName} ganhou {sideBetWin.total} fichas na aposta paralela em {sideBetWin.targetName}!
         </div>
       )}
 
       {sideBetWin && sideBetWin.refunded && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-gray-700 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-pulse">
+        <div className="ov-top ov-top2 fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-gray-700 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-pulse">
           {sideBetWin.targetName} desistiu – sua aposta paralela de {formatChips(sideBetWin.amount)} foi devolvida.
         </div>
       )}
 
       {achievementToast && (
         <div
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-2xl animate-fadeInSlideDown flex items-center gap-3"
+          className="ov-toast fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-2xl animate-fadeInSlideDown flex items-center gap-3"
           style={{
             background: 'linear-gradient(90deg, #e8c96a 0%, #c9962e 100%)',
             color: '#171204',
@@ -139,7 +139,7 @@ const GameOverlays = React.memo(function GameOverlays({
 
       {currentPlayer && currentPlayer.isSpectator && !gameState?.winner && (
         <div
-          className="fixed bottom-4 right-4 z-30 backdrop-blur-md rounded-xl p-4 text-center"
+          className="ov-spectator fixed bottom-4 right-4 z-30 backdrop-blur-md rounded-xl p-4 text-center"
           style={{ background: 'var(--seat-bg)', border: '1px solid var(--panel-border)' }}
         >
           <div className="font-bold mb-2 text-sm" style={{ color: 'var(--accent)' }}>Modo espectador</div>

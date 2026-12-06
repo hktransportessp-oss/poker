@@ -17,6 +17,7 @@ export function createMessageRouter(deps) {
     broadcastAllInSound,
     setupLobbyCallbacks,
     generalChat,
+    getRoomChat,
     timerUtils,
     broadcastDealerMessage,
   } = deps;
@@ -25,6 +26,10 @@ export function createMessageRouter(deps) {
     const { type } = msg;
     if (type === 'join') {
       lobbyHandlers.handleJoin(msg, ws, clientRegistry, broadcastLobbyList, broadcastOnlinePlayers, generalChat);
+    } else if (type === 'getRooms') {
+      lobbyHandlers.handleGetRooms(ws, clientRegistry);
+    } else if (type === 'selectRoom') {
+      lobbyHandlers.handleSelectRoom(msg, ws, clientRegistry, getRoomChat, broadcastLobbyList, broadcastOnlinePlayers);
     } else if (type === 'createLobby') {
       lobbyHandlers.handleCreateLobby(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastSystemMessage, broadcastLobbyList, broadcastOnlinePlayers, setupLobbyCallbacks);
     } else if (type === 'joinLobby') {
@@ -61,6 +66,8 @@ export function createMessageRouter(deps) {
       lobbyHandlers.handleKickPlayer(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastSystemMessage, broadcastLobbyList, broadcastOnlinePlayers);
     } else if (type === 'setPassword') {
       lobbyHandlers.handleSetPassword(msg, ws, clientRegistry, lobbyManager);
+    } else if (type === 'startTournament') {
+      gameHandlers.handleStartTournament(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastLobbyList);
     } else if (type === 'getHandHistory') {
       lobbyHandlers.handleGetHandHistory(msg, ws, clientRegistry, lobbyManager);
     } else if (type === 'privateMessage') {

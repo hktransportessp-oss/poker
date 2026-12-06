@@ -1,9 +1,18 @@
 #!/bin/bash
-echo "Iniciando o Strategy Poker Club..."
+echo "Iniciando o Strateg Poker Club..."
 
 if ! command -v node &> /dev/null; then
     echo "Node.js não está instalado. Instale o Node.js 22.5 ou superior e tente de novo."
     exit 1
+fi
+
+if [ ! -f "backend/.env" ]; then
+    echo "Primeira vez: vamos criar a conta do administrador."
+    read -p "Nome de usuário do administrador (3 a 15 letras ou números): " ADMIN_USER
+    read -s -p "Senha do administrador (mínimo 8 caracteres): " ADMIN_PASS
+    echo
+    printf 'ADMIN_USERNAME=%s\nADMIN_PASSWORD=%s\n' "$ADMIN_USER" "$ADMIN_PASS" > backend/.env
+    echo "Conta salva em backend/.env"
 fi
 
 if [ ! -d "backend/node_modules" ]; then

@@ -88,7 +88,7 @@ function CardBack({ cardBack }) {
   const id = `cardback-${cardBack}`;
   return (
     <div
-      className="relative w-14 h-20 rounded-lg shadow-md flex items-center justify-center"
+      className="card-size relative rounded-lg shadow-md flex items-center justify-center"
       style={{
         background: `linear-gradient(150deg, ${def.borderOuter} 0%, ${def.bg} 50%, ${def.borderOuter} 100%)`,
         padding: '2px',
@@ -107,7 +107,7 @@ function CardBack({ cardBack }) {
         </svg>
         {/* Center medallion */}
         <div
-          className="absolute flex items-center justify-center rounded-full"
+          className="card-medallion absolute flex items-center justify-center rounded-full"
           style={{
             width: 22,
             height: 22,
@@ -127,14 +127,14 @@ function CardFace({ rank, suit, isRed, isCommunity, isSelf, revealAnim }) {
   const Suit = getSuitIcon(suit);
   const corner = (
     <>
-      <span className="text-[11px] font-bold leading-none">{rank}</span>
+      <span className="card-idx text-[11px] font-bold leading-none">{rank}</span>
       {Suit && <Suit size={9} />}
     </>
   );
 
   return (
     <div
-      className={`relative w-14 h-20 rounded-lg shadow-md select-none overflow-hidden
+      className={`card-size relative rounded-lg shadow-md select-none overflow-hidden
         ${isCommunity ? 'community-card hover:scale-150 hover:z-20 hover:shadow-2xl' : ''}
         ${isSelf ? 'self-card' : ''}
         ${revealAnim ? 'card-reveal-all' : ''}
@@ -154,7 +154,7 @@ function CardFace({ rank, suit, isRed, isCommunity, isSelf, revealAnim }) {
         {corner}
       </div>
       {/* center pip */}
-      <div className={`absolute inset-0 flex items-center justify-center ${isRed ? 'suit-red' : 'suit-black'}`}>
+      <div className={`card-pip absolute inset-0 flex items-center justify-center ${isRed ? 'suit-red' : 'suit-black'}`}>
         {Suit && <Suit size={26} />}
       </div>
     </div>
@@ -178,7 +178,7 @@ export default function Card({
 
   return (
     <div
-      className="card w-14 h-20 rounded-lg cursor-pointer"
+      className="card card-size rounded-lg cursor-pointer"
       style={{ backgroundColor: 'var(--card-bg)', color: 'var(--card-text)' }}
     >
       <CardFace rank={rank} suit={suit} isRed={isRed} isCommunity={isCommunity} isSelf={isSelf} revealAnim={revealAnim} />

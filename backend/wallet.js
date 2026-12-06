@@ -16,9 +16,18 @@ function tx(fn) {
   }
 }
 
-function record(userId, delta, reason) {
-  db.prepare('INSERT INTO chip_ledger (user_id, delta, reason, created_at) VALUES (?, ?, ?, ?)')
-    .run(userId, delta, reason, Date.now());
+// Grava a movimentação. Sempre chamada dentro de uma transação, depois de alterar o saldo.
+function record(userId, delta, reason, ref = null) {
+  const bal = db.prepare('SELECT chips FROM users WHERE id = ?').get(userId)?.chips ?? null;
+  db.prepare('INSERT INTO chip_ledger (user_id, delta, reason, created_at, ref, balance_after) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(userId, delta, reason, Date.now(), ref, bal);
+}
+
+/** Extrato do jogador (mais recente primeiro). */
+export function listLedger(userId, limit = 100) {
+  limit = Math.min(Math.max(Math.floor(limit) || 100, 1), 500);
+  return db.prepare('SELECT id, delta, reason, ref, balance_after AS balance, created_at AS at FROM chip_ledger WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+    .all(userId, limit);
 }
 
 export function getBalance(userId) {
@@ -27,47 +36,84 @@ export function getBalance(userId) {
 }
 
 /** Atomically remove chips. Returns false if the balance is insufficient. */
-export function debit(userId, amount, reason) {
+export function debit(userId, amount, reason, ref = null) {
   amount = Math.floor(amount);
   if (!(amount > 0)) return false;
   return tx(() => {
     const r = db.prepare('UPDATE users SET chips = chips - ? WHERE id = ? AND chips >= ?').run(amount, userId, amount);
     if (Number(r.changes) !== 1) return false;
-    record(userId, -amount, reason);
+    record(userId, -amount, reason, ref);
     return true;
   });
 }
 
-export function credit(userId, amount, reason) {
+export function credit(userId, amount, reason, ref = null) {
   amount = Math.floor(amount);
   if (!(amount > 0)) return false;
   return tx(() => {
     const r = db.prepare('UPDATE users SET chips = chips + ? WHERE id = ?').run(amount, userId);
     if (Number(r.changes) !== 1) return false;
-    record(userId, amount, reason);
+    record(userId, amount, reason, ref);
     return true;
   });
 }
 
-// ---- Escrow: buy-in recorded while the player is seated at a cash table ----
-export function setStake(userId, lobbyId, amount) {
-  db.prepare(`INSERT INTO table_stakes (user_id, lobby_id, amount, created_at) VALUES (?, ?, ?, ?)
-              ON CONFLICT(user_id) DO UPDATE SET lobby_id = excluded.lobby_id, amount = excluded.amount, created_at = excluded.created_at`)
-    .run(userId, lobbyId, Math.floor(amount), Date.now());
+// ---- Escrow: buy-in guardado enquanto o jogador está sentado numa mesa Cash ----
+
+/**
+ * Entrada na mesa: desconta o buy-in e registra o escrow na MESMA transação.
+ * Retorna 'ok', 'insufficient' ou 'already_seated'. Repetir a chamada não cobra duas vezes.
+ */
+export function buyIn(userId, lobbyId, amount) {
+  amount = Math.floor(amount);
+  if (!(amount > 0)) return 'insufficient';
+  return tx(() => {
+    if (db.prepare('SELECT 1 FROM table_stakes WHERE user_id = ?').get(userId)) return 'already_seated';
+    const r = db.prepare('UPDATE users SET chips = chips - ? WHERE id = ? AND chips >= ?').run(amount, userId, amount);
+    if (Number(r.changes) !== 1) return 'insufficient';
+    record(userId, -amount, 'cash_buy_in', lobbyId);
+    db.prepare('INSERT INTO table_stakes (user_id, lobby_id, amount, created_at) VALUES (?, ?, ?, ?)')
+      .run(userId, lobbyId, amount, Date.now());
+    return 'ok';
+  });
 }
 
+/**
+ * Encerra o escrow e devolve `amount` à carteira, tudo numa transação.
+ * Só age se existir escrow: chamadas repetidas (saída + queda de conexão + reinício) devolvem uma única vez.
+ * Retorna quantas fichas foram creditadas.
+ */
+export function settleStake(userId, amount, reason) {
+  return tx(() => {
+    const st = db.prepare('SELECT lobby_id, amount FROM table_stakes WHERE user_id = ?').get(userId);
+    if (!st) return 0;
+    db.prepare('DELETE FROM table_stakes WHERE user_id = ?').run(userId);
+    amount = Number.isFinite(amount) ? Math.max(0, Math.floor(amount)) : 0;
+    if (amount > 0) {
+      db.prepare('UPDATE users SET chips = chips + ? WHERE id = ?').run(amount, userId);
+      record(userId, amount, reason, st.lobby_id);
+    }
+    return amount;
+  });
+}
+
+/** Devolve o buy-in original (usado quando o sentar falha). */
+export function refundStake(userId, reason) {
+  const st = db.prepare('SELECT amount FROM table_stakes WHERE user_id = ?').get(userId);
+  return st ? settleStake(userId, st.amount, reason) : 0;
+}
+
+/** Jogador zerou as fichas: o escrow acaba sem devolução (as fichas ficaram na mesa). */
 export function clearStake(userId) {
   db.prepare('DELETE FROM table_stakes WHERE user_id = ?').run(userId);
 }
 
-/** On server start: players seated when the server stopped get their buy-in back. */
+/** Ao iniciar o servidor: quem estava sentado quando ele parou recebe o buy-in de volta, uma única vez. */
 export function refundOrphanedStakes() {
-  const rows = db.prepare('SELECT user_id, amount FROM table_stakes').all();
-  for (const r of rows) {
-    credit(r.user_id, r.amount, 'refund_server_restart');
-    clearStake(r.user_id);
-  }
-  return rows.length;
+  const rows = db.prepare('SELECT user_id FROM table_stakes').all();
+  let n = 0;
+  for (const r of rows) if (refundStake(r.user_id, 'refund_server_restart') > 0) n++;
+  return n;
 }
 
 // ---- Daily bonus ----

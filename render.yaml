@@ -1,0 +1,39 @@
+# Blueprint do Render para o Strateg Poker Club.
+# Atenção: o serviço "gratuito" NÃO guarda arquivos entre reinícios/deploys (veja docs/RENDER.md).
+services:
+  - type: web
+    name: strateg-poker-beckend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    plan: free            # troque por "starter" para poder usar disco persistente
+    envVars:
+      - key: ADMIN_USERNAME
+        sync: false       # preencha no painel do Render (não vai para o GitHub)
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false       # ex.: https://SEU-SITE.onrender.com
+      - key: NODE_VERSION
+        value: 22.12.0
+      # Com disco persistente (plano pago): descomente o bloco "disk" abaixo e a linha DB_PATH.
+      # - key: DB_PATH
+      #   value: /var/data/poker.db
+    # disk:
+    #   name: dados
+    #   mountPath: /var/data
+    #   sizeGB: 1
+
+  - type: web
+    name: strateg-poker-club
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      # Necessário para links de convite (/convite/...) e recarregar a página (F5) funcionarem.
+      - type: rewrite
+        source: /*
+        destination: /index.html
