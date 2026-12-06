@@ -2,6 +2,7 @@ import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
 import Logo from './components/Logo.jsx';
 import { BRAND_NAME } from './brand.js';
+import AppearanceModal from './components/AppearanceModal.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LedgerModal from './components/LedgerModal.jsx';
@@ -24,9 +25,10 @@ function formatChips(amount) {
   return amount.toString();
 }
 
-export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJoinLobby, onLogout }) {
+export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChange, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [lobbyTab, setLobbyTab] = useState('mesas');
   const [tours, setTours] = useState(null);
@@ -230,6 +232,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                       isAdmin && { label: '⚙ Painel admin', run: () => navigate('/admin'), strong: true },
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Extrato', run: () => setShowLedger(true) },
+                      { label: '🎨 Aparência', run: () => setShowAppearance(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
                     ].filter(Boolean).map((it) => (
@@ -507,6 +510,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
         />
       )}
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} />}
+      {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>
   );

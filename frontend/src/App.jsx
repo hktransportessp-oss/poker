@@ -401,6 +401,8 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
             ws={ws}
             playerName={playerName}
             isAdmin={isSiteAdmin}
+            theme={theme}
+            onThemeChange={onThemeChange}
             onCreateLobby={handleCreateLobby}
             onJoinLobby={handleJoinLobby}
             onLogout={handleLogout}
