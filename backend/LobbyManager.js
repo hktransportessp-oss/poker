@@ -4,6 +4,7 @@ import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
 import { avatarOf } from './auth.js';
+import { botsEligible, seatedBot, seatedHumans } from './bots/policy.js';
 import { addToWaitlist, promoteFromWaitlist } from './WaitlistManager.js';
 import { addHandHistory, getHandHistory } from './HandHistoryStore.js';
 import { addChatMessage, getChatMessages } from './LobbyChatStore.js';
@@ -51,9 +52,12 @@ export class LobbyManager {
         minBuyIn: null,
         maxBuyIn: null,
         isPrivate: !!settings.isPrivate,
+        allowBots: !!settings.allowBots,
       },
       players: new Map(),
       waitingList: [],
+      seatQueue: [], // humanos que querem a vaga ocupada por um bot (troca entre mãos)
+      trainingMode: false,
       handHistory: [],
       createdAt: Date.now(),
     };
@@ -96,6 +100,7 @@ export class LobbyManager {
   removeLobby(lobbyId) {
     const lobby = this.lobbies.get(lobbyId);
     if (lobby) {
+      this.onRemove?.(lobbyId); // cancela o que estiver agendado para a mesa (ex.: jogada do bot)
       if (lobby.game._nextHandTimer) clearTimeout(lobby.game._nextHandTimer);
       this.lobbies.delete(lobbyId);
       this.lobbyChat.delete(lobbyId);
@@ -151,6 +156,12 @@ export class LobbyManager {
         handInProgress: game.handInProgress,
         activePlayerCount: game.getActivePlayers().length,
         official: lobby.official || null,
+        allowBots: !!lobby.settings.allowBots,
+        botsEligible: botsEligible(lobby),
+        botsSeated: seatedBot(game) ? 1 : 0,
+        training: !!lobby.trainingMode,
+        humansSeated: seatedHumans(game).length,
+        queueCount: lobby.seatQueue.length + lobby.waitingList.length,
         tournament: game.tournament ? { status: game.tournament.status, startAt: game.tournament.startAt, level: game.tournament.level + 1, registered: game.getActivePlayers().length } : null,
       });
     }
@@ -256,6 +267,7 @@ export class LobbyManager {
     } else {
       lobby.waitingList = lobby.waitingList.filter(w => w.playerId !== playerId);
     }
+    lobby.seatQueue = lobby.seatQueue.filter((id) => id !== playerId);
     if (lobby.players.size === 0 && lobby.waitingList.length === 0 && !lobby.official) {
       this.removeLobby(lobbyId);
     }

@@ -5,6 +5,7 @@ export function startHand(game) {
   if (activePlayers.length < 2) return;
   console.log('===== NEW HAND START =====');
   game.handInProgress = true;
+  game.handNumber = (game.handNumber || 0) + 1;
   game.deck = new Deck();
   game.communityCards = [];
   game.pot = 0;

@@ -636,12 +636,14 @@ export default function GameTable({
         />
         {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
         {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onCardBackChange={handleCardBackChange} onClose={() => setShowAppearance(false)} />}
-        <Leaderboard
-          layout={layout}
-          safe={viewport.safe}
-          players={gameState.players}
-          currentRound={gameState.currentRound}
-        />
+        {gameState.training
+          ? <div className="training-badge" data-testid="training-badge" role="status">Treino · fichas de demonstração · sem ranking</div>
+          : <Leaderboard
+              layout={layout}
+              safe={viewport.safe}
+              players={gameState.players}
+              currentRound={gameState.currentRound}
+            />}
 
         <Table
           layout={layout}

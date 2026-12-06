@@ -9,6 +9,7 @@ import * as wallet from './wallet.js';
 import * as official from './official.js';
 import * as tournaments from './tournaments.js';
 import * as handLog from './handLog.js';
+import * as settings from './settings.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -30,6 +31,9 @@ export function createAdminRouter(hooks = {}) {
 
   const ok = (res, body = {}) => res.json({ ok: true, ...body });
   const fail = (res, error, status = 400) => res.status(status).json({ error });
+  const auditBots = (admin, tableId, tableName, allow, via) => settings.logAudit(admin, allow ? 'bots_enabled' : 'bots_disabled', {
+    targetType: 'official_table', targetId: tableId, targetName: tableName, detail: { allowBots: allow, via },
+  });
   const targetUser = (id) => db.prepare('SELECT id, username, status FROM users WHERE id = ?').get(String(id || ''));
 
   router.post('/users', (req, res) => {
@@ -137,8 +141,13 @@ export function createAdminRouter(hooks = {}) {
     const n = official.normalize(req.body);
     if (n.error) return fail(res, n.error);
     const id = req.body.id ? String(req.body.id) : null;
+    const before = id ? official.getOfficialRaw(id) : null;
     const r = official.saveOfficial(id, n.data);
     if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    const wasAllowed = !!before?.allow_bots;
+    if (n.data.allowBots !== wasAllowed) auditBots(req.admin, r.id, n.data.name, n.data.allowBots, 'formulario');
+    // A permissão de bots vale na hora, mesmo com gente sentada (não depende de reiniciar a mesa).
+    hooks.botSettingChanged?.(r.id);
     // Mesa nova abre na hora; ao editar, reabre (mesa vazia) para aplicar as novas regras.
     let applied = true;
     if (id) applied = hooks.closeOfficial?.(id) !== false;
@@ -171,6 +180,58 @@ export function createAdminRouter(hooks = {}) {
     official.deleteOfficial(id);
     ok(res);
   });
+
+  // ---- Bots por mesa (liga/desliga sem reiniciar a mesa) ----
+  router.post('/table-bots', (req, res) => {
+    const id = String(req.body.id || '');
+    const allow = req.body.allow === true;
+    if (typeof req.body.allow !== 'boolean') return fail(res, 'invalid_value');
+    const before = official.getOfficialRaw(id);
+    if (!before) return fail(res, 'not_found', 404);
+    const r = official.setAllowBots(id, allow);
+    if (r.error) return fail(res, r.error);
+    if (!!before.allow_bots !== allow) auditBots(req.admin, id, r.name, allow, 'lista');
+    hooks.botSettingChanged?.(id);
+    ok(res, { allowBots: allow });
+  });
+
+  // ---- Resumo, configurações, aviso do lobby e registro de alterações ----
+  router.post('/summary', (req, res) => res.json({ summary: hooks.summary?.() || {} }));
+
+  router.post('/settings', (req, res) => res.json({
+    manualApproval: settings.manualApproval(),
+    registrationMode: registrationMode(), // só leitura aqui: a maioridade continua vindo do servidor (REGISTRATION_MODE)
+    notice: settings.getNotice(),
+  }));
+
+  router.post('/settings-set', (req, res) => {
+    if (typeof req.body.manualApproval !== 'boolean') return fail(res, 'invalid_value');
+    const was = settings.manualApproval();
+    const now = req.body.manualApproval;
+    if (was !== now) {
+      settings.setSetting('manual_approval', now ? '1' : '0', req.admin.username);
+      settings.logAudit(req.admin, 'manual_approval', { targetType: 'setting', targetId: 'manual_approval', targetName: 'Aprovação manual de novos cadastros', detail: { from: was, to: now } });
+    }
+    ok(res, { manualApproval: now });
+  });
+
+  router.post('/notice-publish', (req, res) => {
+    const r = settings.publishNotice(req.body.text, req.admin.username);
+    if (r.error) return fail(res, r.error);
+    settings.logAudit(req.admin, 'notice_published', { targetType: 'setting', targetId: 'lobby_notice', targetName: 'Aviso do lobby', detail: { text: r.notice.text } });
+    hooks.noticeChanged?.();
+    ok(res, { notice: r.notice });
+  });
+  router.post('/notice-clear', (req, res) => {
+    if (settings.getNotice()) {
+      settings.clearNotice();
+      settings.logAudit(req.admin, 'notice_cleared', { targetType: 'setting', targetId: 'lobby_notice', targetName: 'Aviso do lobby' });
+      hooks.noticeChanged?.();
+    }
+    ok(res);
+  });
+
+  router.post('/audit', (req, res) => res.json({ entries: settings.listAudit(req.body.limit) }));
 
   // ---- Torneios agendados ----
   router.post('/tournament-list', (req, res) => {

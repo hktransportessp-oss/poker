@@ -888,3 +888,8 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 
 .seat2--mobile .seat2-avatar--self { top: -58px; }
 .seat2-avatar--self { top: -66px; }
+
+/* Mesa de treino (bots): selo no lugar do placar e etiqueta BOT no assento */
+.training-badge { position: absolute; bottom: 28px; left: 10px; z-index: 20; max-width: calc(100vw - 190px); padding: 6px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.25;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--panel-border); }
+.seat-bot-tag { font-size: 9px; font-weight: 700; letter-spacing: .04em; padding: 1px 4px; border-radius: 4px; margin-left: 2px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--panel-border); vertical-align: middle; }

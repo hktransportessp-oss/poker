@@ -21,6 +21,7 @@ export class Player {
     };
     this.achievements = [];
     this.revealed = false;
+    this.isBot = false; // jogador automático das mesas de treino
   }
 
   resetForNewHand() {

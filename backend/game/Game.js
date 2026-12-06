@@ -382,6 +382,8 @@ export class Game {
   }
 
   endHand() {
+    // Mão com bot na mesa é treino: fica fora do ranking competitivo (marcado antes de o bot poder sair).
+    this.lastHandTraining = this.players.some((p) => p.isBot && !p.isSpectator);
     this.waitingForAction = false;
     this.handInProgress = false;
     console.log('Hand ended.');
@@ -431,6 +433,7 @@ export class Game {
         lastAction: p.lastAction,
         revealed: p.revealed,
         disconnected: !!p.disconnected,
+        isBot: !!p.isBot,
         stats: {
           ...p.stats,
           winRate: p.stats.handsPlayed > 0 ? Math.round((p.stats.potsWon / p.stats.handsPlayed) * 100) : 0
@@ -459,6 +462,7 @@ export class Game {
       maxBuyIn: this.maxBuyIn ?? this.startingChips,
       maxSeats: this.maxSeats || 10,
       closing: !!this.closing,
+      training: !!this.training,
     };
   }
 }

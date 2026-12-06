@@ -2,6 +2,7 @@
 import { getDealerMessage } from '../game/dealerMessages.js';
 import * as wallet from '../wallet.js';
 import * as tournaments from '../tournaments.js';
+import { syncTrainingMode, seatedBot } from '../bots/policy.js';
 
 const VALID_ACTIONS = new Set(['fold', 'check', 'call', 'raise', 'allin']);
 function safeAmount(v) {
@@ -33,45 +34,56 @@ export function handleResetLobby(msg, ws, clients, lobbyManager, broadcastGameSt
   }
 }
 
-export function handleAction(msg, ws, clients, lobbyManager, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer) {
-  const client = clients.get(ws);
-  if (!client || !client.lobbyId) return;
-  const lobby = lobbyManager.getLobby(client.lobbyId);
+/**
+ * Caminho ÚNICO de uma jogada: humano (pela conexão) e bot (pelo servidor) passam por aqui,
+ * e o motor (game.playerAction → validateAction) decide se ela vale.
+ */
+export function applyPlayerAction(lobbyManager, lobbyId, playerId, name, action, amount, deps) {
+  const { clients, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer } = deps;
+  const lobby = lobbyManager.getLobby(lobbyId);
   if (!lobby || lobby.game.paused) return;
-  const { action } = msg;
   if (!VALID_ACTIONS.has(action)) return;
-  const amount = safeAmount(msg.amount);
+  amount = safeAmount(amount);
   if (action === 'raise' && amount === 0) return;
-  lobby.game.playerAction(client.playerId, action, amount);
+  lobby.game.playerAction(playerId, action, amount);
 
   let dealerMsg = null;
   switch (action) {
     case 'fold':
-      dealerMsg = getDealerMessage('fold', { name: client.name });
+      dealerMsg = getDealerMessage('fold', { name });
       break;
     case 'check':
-      dealerMsg = getDealerMessage('check', { name: client.name });
+      dealerMsg = getDealerMessage('check', { name });
       break;
     case 'call':
-      dealerMsg = getDealerMessage('call', { name: client.name, amount: amount || 0 });
+      dealerMsg = getDealerMessage('call', { name, amount: amount || 0 });
       break;
     case 'raise':
-      dealerMsg = getDealerMessage('raise', { name: client.name, amount: amount || 0 });
+      dealerMsg = getDealerMessage('raise', { name, amount: amount || 0 });
       break;
     case 'allin':
-      dealerMsg = getDealerMessage('allin', { name: client.name, amount: lobby.game.players.find(p => p.id === client.playerId)?.chips + (lobby.game.currentBet || 0) });
+      dealerMsg = getDealerMessage('allin', { name, amount: lobby.game.players.find(p => p.id === playerId)?.chips + (lobby.game.currentBet || 0) });
       break;
   }
 
   if (action === 'allin') {
-    broadcastAllInSound(client.lobbyId);
+    broadcastAllInSound(lobbyId);
   }
-  broadcastGameState(client.lobbyId, dealerMsg);
+  broadcastGameState(lobbyId, dealerMsg);
   if (!lobby.game.handInProgress || lobby.game.winner) {
-    stopTurnTimerBroadcast(client.lobbyId);
+    stopTurnTimerBroadcast(lobbyId);
   } else {
-    ensureTurnTimer(client.lobbyId, lobbyManager, clients, broadcastGameState);
+    ensureTurnTimer(lobbyId, lobbyManager, clients, broadcastGameState);
   }
+}
+
+export function handleAction(msg, ws, clients, lobbyManager, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer) {
+  const client = clients.get(ws);
+  if (!client || !client.lobbyId) return;
+  const { action } = msg;
+  applyPlayerAction(lobbyManager, client.lobbyId, client.playerId, client.name, action, msg.amount, {
+    clients, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer,
+  });
 }
 
 export function handleReady(msg, ws, clients, lobbyManager, broadcastGameState, broadcastSystemMessage) {
@@ -100,6 +112,14 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
   if (lobby.closing) return err('table_closing', 'Esta mesa está sendo encerrada: não é possível sentar.');
   const isCash = lobby.settings.mode === 'cash';
   const seat = lobby.game.players.find(p => p.id === client.playerId);
+  const training = syncTrainingMode(lobby); // mesa de treino: fichas de demonstração, sem carteira
+  // Vaga ocupada por um bot: o humano entra na fila e assume a vaga quando a mão acabar.
+  if (seat && seat.isSpectator && training && seatedBot(lobby.game)
+      && lobby.game.players.filter(p => !p.isSpectator).length >= lobby.settings.maxPlayers) {
+    if (!lobby.seatQueue.includes(client.playerId)) lobby.seatQueue.push(client.playerId);
+    ws.send(JSON.stringify({ type: 'seatQueued', position: lobby.seatQueue.indexOf(client.playerId) + 1, message: 'O bot sai ao fim da mão e você assume a vaga.' }));
+    return;
+  }
   const canSit = seat && seat.isSpectator && !lobby.game.handInProgress;
   // Torneio agendado: só inscritos sentam.
   if (lobby.tournamentId && seat && seat.isSpectator && !tournaments.isRegistered(lobby.tournamentId, client.userId)) {
@@ -114,12 +134,14 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
     if (buyIn < minBuyIn || buyIn > maxBuyIn) {
       return err('buyin_range', `A entrada nesta mesa é de ${minBuyIn.toLocaleString('pt-BR')} a ${maxBuyIn.toLocaleString('pt-BR')} fichas.`);
     }
-    const bought = wallet.buyIn(client.userId, client.lobbyId, buyIn);
-    if (bought === 'already_seated') return err('already_seated', 'Você já está sentado em uma mesa Cash.');
-    if (bought !== 'ok') return err('insufficient_funds', `Saldo insuficiente: a entrada escolhida é de ${buyIn.toLocaleString('pt-BR')} fichas.`);
+    if (!training) {
+      const bought = wallet.buyIn(client.userId, client.lobbyId, buyIn);
+      if (bought === 'already_seated') return err('already_seated', 'Você já está sentado em uma mesa Cash.');
+      if (bought !== 'ok') return err('insufficient_funds', `Saldo insuficiente: a entrada escolhida é de ${buyIn.toLocaleString('pt-BR')} fichas.`);
+    }
   }
   const result = lobby.game.sitIn(client.playerId);
-  if (!result.success && isCash && canSit) {
+  if (!result.success && isCash && canSit && !training) {
     // sitIn refused after we charged: give the buy-in back.
     wallet.refundStake(client.userId, 'cash_buy_in_refund');
   }

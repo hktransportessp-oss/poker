@@ -156,4 +156,27 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_hands_ended ON hands(ended_at);
 `);
-db.exec('PRAGMA user_version = 5;');
+// ---- v6: bots por mesa, configurações do painel, auditoria das ações do admin e mãos de treino ----
+addColumn('official_tables', 'allow_bots', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('hands', 'training', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS app_settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT
+  );
+  CREATE TABLE IF NOT EXISTS admin_audit (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          INTEGER NOT NULL,
+    admin_id    TEXT,
+    admin_name  TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    target_type TEXT,
+    target_id   TEXT,
+    target_name TEXT,
+    detail      TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_audit_at ON admin_audit(at);
+`);
+db.exec('PRAGMA user_version = 6;');

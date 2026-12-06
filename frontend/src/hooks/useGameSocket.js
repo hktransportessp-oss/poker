@@ -119,6 +119,9 @@ export function useGameSocket(ws, soundEnabledRef) {
       } else if (data.type === 'sitInSuccess') {
         setSystemMessage('Você entrou na partida!');
         setTimeout(() => setSystemMessage(null), 2000);
+      } else if (data.type === 'seatQueued') {
+        setSystemMessage(`Você está na fila (${data.position}º). ${data.message || ''}`.trim());
+        setTimeout(() => setSystemMessage(null), 4000);
       }
     };
 

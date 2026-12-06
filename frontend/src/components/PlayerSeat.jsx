@@ -152,7 +152,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
               <TimerRing remainingSec={turnRemainingSec} width={cardSize.width + 6} height={cardSize.height + 6} />
             )}
             <div className="seat2-name-row">
-              <span className="seat-name seat2-name" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
+              <span className="seat-name seat2-name" style={{ color: 'var(--text-primary)' }}>{p.name}{p.isBot && <span className="seat-bot-tag" data-testid="seat-bot-tag" title="Jogador automático da mesa de treino"> BOT</span>}</span>
               {gameState?.adminId === p.id && (
                 <span className="shrink-0" title="Admin" style={{ color: 'var(--accent)', display: 'flex' }}><IconCrown size={11} /></span>
               )}

@@ -25,6 +25,10 @@ import * as wallet from './wallet.js';
 import { ADMIN_USERNAME } from './config.js';
 import { db } from './db.js';
 import { roomsForUser } from './rooms.js';
+import { BotManager } from './bots/BotManager.js';
+import { botsEligible, seatedBot, seatedHumans } from './bots/policy.js';
+import * as gameHandlers from './handlers/gameHandlers.js';
+import * as settings from './settings.js';
 
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
@@ -325,6 +329,61 @@ function tournamentTick() {
 const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) { console.error('[torneios]', e.message); } }, 2000);
 tournamentTimer.unref?.();
 
+// ---- Aviso geral do lobby (publicado pelo painel; vai para todos os conectados e para quem entrar depois) ----
+function sendNotice(ws) {
+  if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'notice', notice: settings.getNotice() }));
+}
+function broadcastNotice() {
+  clientRegistry.forEach((ws) => sendNotice(ws));
+}
+
+function notifyUser(userId, msg) {
+  clientRegistry.forEach((ws, client) => {
+    if (client.userId === userId && ws.readyState === 1) ws.send(JSON.stringify(msg));
+  });
+}
+
+// ---- Bots das mesas de treino: jogam pelo mesmo caminho do humano e só entram/saem entre mãos ----
+const botManager = new BotManager({
+  lobbyManager,
+  applyAction: (lobbyId, playerId, name, action, amount) => gameHandlers.applyPlayerAction(lobbyManager, lobbyId, playerId, name, action, amount, {
+    clients: clientRegistry, broadcastGameState, broadcastAllInSound,
+    stopTurnTimerBroadcast: timerUtils.stopTurnTimerBroadcast, ensureTurnTimer: timerUtils.ensureTurnTimer,
+  }),
+  broadcastGameState: (id) => broadcastGameState(id),
+  broadcastLobbyList: () => broadcastLobbyList(),
+  say: (lobbyId, text) => broadcastDealerMessage(lobbyId, text),
+  notifyUser,
+});
+lobbyManager.onRemove = (lobbyId) => botManager.cancel(lobbyId);
+botManager.start();
+
+/** Números reais do servidor para o resumo do painel. */
+function adminSummary() {
+  const users = new Set();
+  const atTables = new Set();
+  clientRegistry.forEach((ws, client) => {
+    if (ws.readyState !== 1) return;
+    users.add(client.userId);
+    if (client.lobbyId) atTables.add(client.userId);
+  });
+  let activeTables = 0, handsInProgress = 0, botsSeated = 0, botsInHand = 0, queued = 0, tables = 0;
+  for (const lobby of lobbyManager.lobbies.values()) {
+    tables++;
+    const g = lobby.game;
+    const humans = seatedHumans(g).length;
+    if (humans > 0 || g.handInProgress) activeTables++;
+    if (g.handInProgress) handsInProgress++;
+    if (seatedBot(g)) { botsSeated++; if (g.handInProgress) botsInHand++; }
+    queued += lobby.seatQueue.length + lobby.waitingList.length;
+  }
+  const authorized = db.prepare('SELECT COUNT(*) AS n FROM official_tables WHERE allow_bots = 1 AND enabled = 1').get().n;
+  return {
+    humansConnected: users.size, humansAtTables: atTables.size, tablesOpen: tables, tablesActive: activeTables,
+    handsInProgress, botsSeated, botsInHand, queued, botTablesAuthorized: Number(authorized), at: Date.now(),
+  };
+}
+
 const adminHooks = {
   // O jogador trocou de retrato: atualiza o assento (se estiver sentado) e avisa a mesa.
   avatarChanged(userId, avatar) {
@@ -347,8 +406,27 @@ const adminHooks = {
     return {
       open: true, lobbyId, players: lobby.players.size,
       tournament: lobby.game.tournament ? lobby.game.tournament.status : null,
+      seated: lobby.game.players.filter((p) => !p.isSpectator).length,
+      capacity: lobby.settings.maxPlayers,
+      queue: lobby.seatQueue.length + lobby.waitingList.length,
+      handInProgress: !!lobby.game.handInProgress,
+      botSeated: !!seatedBot(lobby.game),
+      botsEligible: botsEligible(lobby),
+      training: !!lobby.trainingMode,
     };
   },
+  /** A permissão de bots mudou no banco: aplica na mesa aberta na hora (sem reiniciar). Quem está jogando termina a mão; o bot sai/entra entre mãos. */
+  botSettingChanged(id) {
+    const lobbyId = officialLobbies.get(id);
+    const lobby = lobbyId && lobbyManager.getLobby(lobbyId);
+    if (lobby) {
+      lobby.settings.allowBots = !!official.getOfficialRaw(id)?.allow_bots;
+      botManager.service(lobbyId, lobby);
+    }
+    broadcastLobbyList();
+  },
+  summary: adminSummary,
+  noticeChanged: broadcastNotice,
   onUserBlocked(userId) {
     clientRegistry.forEach((ws, client) => {
       if (client.userId === userId) ws.close(4001, 'blocked');
@@ -472,7 +550,8 @@ wss.on('connection', (ws) => {
     }
     try {
       messageRouter(msg, ws);
-      if (msg.type === 'join') resumeIfHeld(ws);
+      if (msg.type === 'join') { resumeIfHeld(ws); if (clientRegistry.get(ws)) sendNotice(ws); }
+      else if (msg.type === 'getRooms') sendNotice(ws);
     } catch (err) {
       console.error('Erro ao tratar mensagem', msg.type, err.message);
     }

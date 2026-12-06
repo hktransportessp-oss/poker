@@ -132,6 +132,7 @@ test('modo obrigatório: dados conferidos e aprovação do admin são duas coisa
   const prov = await fakeProvider(); const srv = await startServer({ env: baseEnv('required', prov) });
   try {
     const adm = await adminLogin(srv);
+    await srv.api('/admin/settings-set', { token: adm, manualApproval: true }); // este teste cobre o fluxo com fila de aprovação
     prov.state.mode = 'down'; // provedor fora do ar
     const r = await srv.api('/register', withIdentity('Pendente'));
     assert.equal(r.pending, true); assert.equal(r.verification, 'pending', 'falha do provedor deixa PENDENTE, nunca declarado');

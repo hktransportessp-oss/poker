@@ -146,23 +146,26 @@ const GameOverlays = React.memo(function GameOverlays({
           style={{ background: 'var(--seat-bg)', border: '1px solid var(--panel-border)' }}
         >
           <div className="font-bold mb-2 text-sm" style={{ color: 'var(--accent)' }}>Modo espectador</div>
-          {gameState.mode === 'cash' && wallet != null && (
+ {gameState.training && <div className="text-xs mb-2" data-testid="training-note" style={{ color: 'var(--text-muted)' }}>Mesa de treino · fichas de demonstração</div>}
+          {gameState.mode === 'cash' && !gameState.training && wallet != null && (
             <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Carteira: <b style={{ color: 'var(--accent)' }}>{formatChips(wallet)}</b></div>
           )}
           <button className="action-btn action-btn--call" disabled={gameState.closing} onClick={() => {
             if (gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn) setShowBuyIn(true); else sitIn();
           }}>
-            {gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn
+            {gameState.training && gameState.players.some((p) => p.isBot && !p.isSpectator) && gameState.players.filter((p) => !p.isSpectator).length >= (gameState.maxSeats || 2)
+              ? 'Entrar na fila'
+              : gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn
               ? `Sentar · ${formatChips(gameState.minBuyIn)}–${formatChips(gameState.maxBuyIn)}`
               : `Sentar · ${formatChips(gameState.mode === 'cash' ? gameState.minBuyIn : gameState.startingChips || 1000)}`}
           </button>
           {gameState.closing && <div className="text-xs mt-2" style={{ color: '#e6b84a' }}>Mesa em encerramento</div>}
-          <div className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Aguarde a mão atual terminar</div>
+          <div className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>{gameState.training && gameState.players.some((p) => p.isBot && !p.isSpectator) ? 'O bot sai ao fim da mão e você assume a vaga' : 'Aguarde a mão atual terminar'}</div>
         </div>
       )}
 
       {showBuyIn && (
-        <BuyInModal min={gameState.minBuyIn} max={gameState.maxBuyIn} wallet={wallet}
+        <BuyInModal min={gameState.minBuyIn} max={gameState.maxBuyIn} wallet={wallet} training={!!gameState.training}
           onClose={() => setShowBuyIn(false)} onConfirm={(n) => { setShowBuyIn(false); sitIn(n); }} />
       )}
 
