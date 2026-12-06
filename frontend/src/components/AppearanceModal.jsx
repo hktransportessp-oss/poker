@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { patternDefs } from './Card.jsx';
+import MiniTable from './MiniTable.jsx';
 
 export const THEME_OPTIONS = [
   { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
@@ -22,27 +23,24 @@ function Back({ id, w = 36, h = 52 }) {
 }
 
 /** Aparência: escolha de tema e verso da carta, com prévia ao vivo (a escolha é salva no navegador). */
-export default function AppearanceModal({ theme, onThemeChange, onClose }) {
+export default function AppearanceModal({ theme, onThemeChange, onCardBackChange, onClose }) {
   const [back, setBack] = useState(() => localStorage.getItem('pokerCardBack') || 'classic');
-  const pickBack = (id) => { setBack(id); try { localStorage.setItem('pokerCardBack', id); } catch { /* ignora */ } };
+  const pickBack = (id) => { setBack(id); try { localStorage.setItem('pokerCardBack', id); } catch { /* ignora */ } onCardBackChange?.(id); };
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Aparência">
+    <div className="fixed inset-0 flex items-end sm:items-center justify-center p-3" style={{ zIndex: 100, background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Aparência">
       <div className="w-full rounded-xl p-4 overflow-y-auto" style={{ maxWidth: 420, maxHeight: '90vh', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)' }}>Aparência</h3>
           <button onClick={onClose} aria-label="Fechar" className="rounded-lg" style={{ minHeight: 44, minWidth: 44, border: '1px solid var(--panel-border)' }}>✕</button>
         </div>
-        <div className="rounded-xl mb-4 flex items-center justify-center gap-3" data-testid="appearance-preview"
-          style={{ height: 110, background: 'var(--table-felt)', border: '3px solid var(--rail-border, var(--panel-border))' }}>
-          <Back id={back} /><Back id={back} /><div className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: 'rgba(0,0,0,.45)', color: 'var(--accent)' }}>Pote 1.200</div>
-        </div>
+        <div className="mb-4" data-testid="appearance-preview"><MiniTable height={170} backDef={patternDefs[back]} /></div>
         <div className="text-xs uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Tema</div>
-        <div className="grid grid-cols-1 gap-2 mb-4">
+        <div className="grid grid-cols-2 gap-2 mb-4">
           {THEME_OPTIONS.map((t) => (
             <button key={t.id} onClick={() => onThemeChange(t.id)} aria-pressed={theme === t.id} data-testid={`theme-${t.id}`}
-              className="flex items-center gap-3 rounded-lg px-3 text-left text-sm" style={{ minHeight: 44, border: `1px solid ${theme === t.id ? 'var(--accent)' : 'var(--panel-border)'}`, background: theme === t.id ? 'var(--accent-soft)' : 'transparent' }}>
-              <span className="rounded-full shrink-0" style={{ width: 26, height: 26, background: t.swatch, border: '1px solid rgba(255,255,255,.3)' }} />
-              <span className="flex-1">{t.name}</span>{theme === t.id && <span style={{ color: 'var(--accent)' }}>✓</span>}
+              className="rounded-lg p-1.5 text-left text-xs" style={{ minHeight: 44, border: `1px solid ${theme === t.id ? 'var(--ds-turn)' : 'var(--panel-border)'}`, background: theme === t.id ? 'var(--accent-soft)' : 'transparent' }}>
+              <MiniTable theme={t.id} height={64} />
+              <div className="mt-1 px-0.5 flex items-center justify-between gap-1"><span className="truncate">{t.name}</span>{theme === t.id && <span style={{ color: 'var(--ds-turn)' }}>✓</span>}</div>
             </button>
           ))}
         </div>

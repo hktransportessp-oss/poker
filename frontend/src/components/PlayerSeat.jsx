@@ -155,7 +155,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
               )}
             </div>
             <div className="seat2-chips-row">
-              <span className="seat-chips seat2-chips" style={{ color: '#5fd08a' }}>{formatChips(p.chips)}</span>
+              <span className="seat-chips seat2-chips" style={{ color: 'var(--ds-chips-text)' }}>{formatChips(p.chips)}</span>
               {p.folded ? (
                 <span className="seat-tag seat2-status" style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}>DESISTIU</span>
               ) : p.isAllIn ? (

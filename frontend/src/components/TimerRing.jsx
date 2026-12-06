@@ -18,8 +18,8 @@ export default function TimerRing({ remainingSec, width, height }) {
   const dashOffset = perimeter * (1 - progress);
 
   const color = useMemo(() => {
-    if (remainingSec > 15) return '#3b82f6';
-    if (remainingSec > 10) return '#22c55e';
+    // Verde discreto enquanto há tempo (token --ds-turn), âmbar no aviso, vermelho no fim.
+    if (remainingSec > 10) return '#7ee2a8';
     if (remainingSec > 5) return '#f7b731';
     return '#dc2626';
   }, [remainingSec]);

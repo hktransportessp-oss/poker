@@ -1,0 +1,156 @@
+# DESIGN.md — Submundo Poker
+
+Sistema visual do Submundo Poker (Texas Hold'em com fichas virtuais, sem dinheiro real). Segue a estrutura de nove seções do [Awesome DESIGN.md](https://github.com/VoltAgent/awesome-design-md) e usa o PokerTH Web Client como referência funcional (assentos que não pulam durante a mão e prévia de temas).
+
+**Fonte da verdade no código:** as variáveis CSS de `frontend/src/styles/themes.css` (tema `submundo`, padrão) e os tokens `--ds-*` no topo do mesmo arquivo. Se este documento e o código divergirem, o código vale e este arquivo deve ser corrigido.
+**Referência visual:** print "Mesa de poker Submundo em ação" (mesa oval vertical, 6 lugares, jogador local embaixo, ações em 2 colunas). Os nomes, cartas e valores do print são só exemplos.
+
+---
+
+## 1. Visual Theme & Atmosphere
+
+- **Clima:** clube fechado, noturno, sóbrio. Preto grafite com prata; nada de dourado ou neon no tema padrão.
+- **Densidade:** média-alta. A informação da mão (assentos, pote, cartas, ações) cabe numa tela de celular em retrato sem rolar.
+- **Princípios:**
+  1. A mesa é o protagonista; menus, chat e configurações ficam fora da área de jogada.
+  2. Contraste forte onde se decide (cartas, valores, botões); matizes discretos no resto.
+  3. Uma única cor de "estado": o verde discreto marca de quem é a vez. Vermelho só para risco (Desistir, tempo acabando); âmbar só para aviso.
+  4. Os assentos não mudam de lugar durante a mão. O jogador local fica embaixo.
+- **Temas:** `submundo` (padrão), `midnight`, `emerald`, `crimson`, `frost`, `neon`, `aurora`. Todos preenchem as mesmas variáveis; só o `submundo` é normativo neste documento.
+
+## 2. Color Palette & Roles
+
+Tema `submundo` (variáveis em `themes.css`). Razões de contraste calculadas pela fórmula WCAG 2.x, usando o trecho **mais claro** de cada degradê (pior caso). Os botões de ação foram escurecidos nesta entrega: antes, Pagar tinha 2,6:1 e All-in 2,1:1 com texto branco.
+
+| Papel | Variável | Valor | Uso | Contraste |
+|---|---|---|---|---|
+| Fundo | `--bg-solid` / `--bg-gradient` | `#060708` → `#0d0f12` → `#1b1e23` | Tela inteira | — |
+| Texto principal | `--text-primary` | `#f1f2f4` | Nomes, valores, títulos | 17,1:1 sobre `#0d0f12` |
+| Texto apagado | `--text-muted` | `#8d949e` | Rótulos, blinds, dicas | 6,3:1 |
+| Prata (acento) | `--accent` | `#c9ced6` | Ícones, links, foco | 12,1:1 |
+| Prata suave | `--accent-soft` | `rgba(201,206,214,.14)` | Fundo de chips/abas ativas | — |
+| Feltro | `--table-felt` | `#3a3e45 → #2b2e34 → #1d1f24` | Superfície da mesa | texto principal 12,2:1 |
+| Borda da mesa | `--table-rim` | gradiente prata escovado `#e9ecef … #7a808a … #b9bec6` | Aro da mesa | 8,8:1 (UI, mín. 3:1) |
+| Placa do assento | `--seat-bg` sobre `--ds-plate` | `rgba(10,11,14,.88)` sobre `#0e0f12` | Nome + fichas | texto apagado 6,3:1 |
+| Borda do assento | `--seat-border` | `rgba(201,206,214,.26)` | Contorno | — |
+| Carta (face) | `--card-bg` | `#f6f6f4` | Cartas | — |
+| Carta (tinta preta) | `--card-suit-black` / `--card-text` | `#15181d` | Naipes ♠ ♣ e valores | 16,4:1 |
+| Carta (tinta vermelha) | `--card-suit-red` | `#b3261e` | Naipes ♥ ♦ | 6,0:1 (era 5,0:1) |
+| **Vez do jogador** | `--ds-turn` | `#7ee2a8` | Contorno do assento, relógio, "Sua vez", anel do cronômetro | 12,2:1 sobre a placa |
+| Texto sobre o verde | `--ds-turn-ink` | `#06311c` | "Sua vez" | 9,1:1 |
+| Fichas (valor) | `--ds-chips-text` | `#5fd08a` | Saldo do assento | 9,9:1 |
+| Botão primário (prata) | `--button-primary` | `#d5d9df` + texto `#10131c` | Confirmar, Entrar | 13,1:1 |
+| Pagar | `.action-btn--call` | degradê verde `#1c8548 → #125a31` + texto branco | Ação segura | ≥ 4,6:1 |
+| Passar | `.action-btn--check` | degradê cinza-aço `#5f6b7e → #303848` + texto branco | Ação neutra | ≥ 5,4:1 |
+| Desistir | `.action-btn--fold` | degradê vermelho `#c3343d → #861f23` + texto branco | Ação de saída | ≥ 5,4:1 |
+| Aumentar | `.action-btn--raise` | degradê azul `#3a72c4 → #234c92` + texto branco | Ação ativa | ≥ 4,8:1 |
+| All-in | `.action-btn--allin` | degradê âmbar escuro `#b05d0c → #7f4107` + texto branco | Ação máxima | ≥ 4,6:1 |
+| Alerta de tempo | `TimerRing` | `#7ee2a8` (> 10 s) → `#f7b731` (5–10 s) → `#dc2626` (< 5 s) | Anel do cronômetro | — |
+
+Fichas por valor (`ChipStack`): 1 azul · 5 vermelho · 25 verde · 100 preto · 500 magenta · 1K dourado · 5K roxo · 25K ciano · 100K platina. **Sempre** com o número impresso na ficha de cima (a cor nunca é a única pista).
+
+**Regras de contraste:** texto ≥ 4,5:1; texto grande e componentes de interface (bordas, ícones) ≥ 3:1; o estado "vez" nunca depende só da cor (há contorno, relógio numérico e o texto "Sua vez").
+
+## 3. Typography Rules
+
+| Papel | Família | Tamanho/peso | Uso |
+|---|---|---|---|
+| Marca/títulos | `--font-display` (Cinzel, Georgia, serif) | 17–20 px · 700 · caixa alta · espaçamento 0,08em | "SUBMUNDO POKER", modais |
+| Interface | `--font-body` (Outfit, Segoe UI, system-ui) | 11–16 px | Todo o resto |
+| Nome no assento | body | 11 px (celular) / 12,8 px (desktop) · 700 | Truncar com reticências |
+| Fichas no assento | monoespaçada | 10 px (celular) / 12,5 px · 600 | Alinha dígitos |
+| Pote | body | 15 px · "Pote" 400 + valor 800 | Centro da mesa |
+| Botões de ação | body | 14,4 px (celular) · 800 · caixa alta | Alvos de 48 px |
+| Campos numéricos | body | **16 px mínimo** | Evita o zoom automático do iPhone |
+| Cartas | body | índice 9–18 px conforme `--card-w` | Cartas pequenas ainda legíveis |
+
+Valores grandes são abreviados (1,2K · 3M) nos assentos e escritos por extenso no pote.
+
+## 4. Component Stylings
+
+**Assento** (`.seat2`, `PlayerSeat.jsx`): cadeira escura (`--ds-chair-*`) → cartas em leque levemente giradas (±4°) saindo por trás → placa (`.seat2-plate`) com nome e fichas. Marcadores no canto superior direito da placa: **D** (prata), **SB** (azul), **BB** (vermelho).
+- *Repouso:* borda `--seat-border`.
+- *Vez:* borda e anel `--ds-turn` + brilho `--ds-turn-glow`, relógio numérico `Ns` à direita e anel de tempo. No jogador local, selo **Sua vez** abaixo da placa.
+- *Desistiu:* opacidade 55 % e escala de cinza, etiqueta DESISTIU.
+- *All-in:* etiqueta ALL-IN pulsante, anel vermelho.
+- *Vencedor:* anel dourado e faixa com nome, combinação e "+N fichas".
+- *Jogador local:* cartas 30 % maiores, face visível; adversários mostram o verso do baralho escolhido.
+
+**Cartas comunitárias:** sempre cinco lugares reservados; vazios têm contorno tracejado (`.comm-slot`). Cartas viradas com `--card-bg`, tinta de alto contraste.
+
+**Pote** (`.pot-pill`): pílula com ficha + "Pote N". **Apostas** (`.bet-marker`): pílula pequena com ficha prata + valor, entre o assento e o centro.
+
+**Botões de ação** (`.action-btn`): altura `--ds-touch` (48 px), raio `--ds-radius-md`, texto 800 em caixa alta. Estados: repouso · `:hover` (brilho +) · `:active` (afunda 1 px) · `:disabled` (opacidade 40 %, sem sombra) · foco (anel `--accent` de 2 px). O valor aparece dentro do botão (Pagar 20, All-in 1000).
+
+**Painel Aumentar** (`.raise-panel`): campo numérico (16 px), controle deslizante, atalhos Mín · 25 % · 50 % · Pote · Máx e botão Confirmar. Mantém-se inteiro dentro da área visível mesmo com o teclado aberto (`--vvh`).
+
+**Barra de espera** (`.wait-bar`): quando não é a vez, ocupa o lugar dos botões com "Vez de <nome>" para a mesa não pular.
+
+**Cabeçalho da partida (celular):** marca (46 px) + linha com voltar · nome da mesa · blinds · chat · engrenagem (todos ≥ 44 px).
+
+**Prévia de temas** (`AppearanceModal` + `MiniTable`): miniatura de mesa com 6 lugares, cinco cartas e pote, renderizada com as variáveis do próprio tema (classe `theme-<id>`); uma miniatura por tema e uma grande para o tema ativo, mais o verso da carta. Aberta no lobby (☰ → Aparência) e na partida (engrenagem → Aparência). A escolha é salva no navegador.
+
+## 5. Layout Principles
+
+- **Escala de espaçamento:** `--ds-space-1…6` = 4 · 8 · 12 · 16 · 24 · 32 px.
+- **Raios:** `--ds-radius-sm` 8 · `md` 12 · `lg` 18 · `pill` 999.
+- **Retrato (celular):** `computeStageLayout` em `hooks/useViewport.js` divide a tela em: cabeçalho (100 px + área segura superior) · mesa · controles (142 px + área segura inferior). Mesa oval vertical; assentos numa elipse com o jogador local embaixo; o tamanho do assento diminui até nenhum par se sobrepor.
+- **Composição principal:** 6 lugares (topo, dois à esquerda, dois à direita, local embaixo). De 2 a 10 lugares usa a mesma elipse; se algum assento fica na altura das cartas, as cinco comunitárias usam só o vão entre eles.
+- **Desktop:** mesa horizontal larga, assentos fora do aro, barra de ações compacta no canto inferior direito (nunca sobre o assento local), classificação à esquerda.
+- **Fora da área de jogada:** chat e configurações no cabeçalho (celular) ou nos cantos (desktop); a classificação vira só ícone em telas ≤ 480 px.
+- **Ordem de empilhamento:** felt < apostas < assentos < mensagens do dealer (z 35) < ações e painel Aumentar (z 50) < modais.
+
+## 6. Depth & Elevation
+
+| Nível | Uso | Sombra |
+|---|---|---|
+| 0 | Fundo | — |
+| 1 | Placa do assento | `--ds-elev-seat` |
+| 2 | Cadeira | `--ds-elev-chair` |
+| 3 | Mesa | `0 20px 60px rgba(0,0,0,.6)` + brilho do tema |
+| 4 | Barra de ações, painéis | `--ds-elev-panel` + desfoque 14 px |
+| 5 | Modais | fundo `rgba(0,0,0,.7)` |
+
+Desfoque (`backdrop-filter`) só em painéis; o modo desempenho remove efeitos pesados.
+
+## 7. Do's and Don'ts
+
+**Fazer**
+- Usar variáveis (`--ds-*`, `--seat-*`, `--card-*`) em vez de cores soltas.
+- Mostrar o valor a pagar dentro do botão Pagar.
+- Reservar sempre os cinco lugares de cartas comunitárias.
+- Manter alvos de toque ≥ 44 px (botões de ação 48 px).
+- Respeitar `env(safe-area-inset-*)` e a altura visível (`--vvh`).
+
+**Evitar**
+- Verde fora do estado "vez" e do saldo; vermelho fora de risco.
+- Informação só por cor (sempre cor + texto/forma/número).
+- Campos com fonte < 16 px no celular.
+- Mensagens fixas cobrindo pote ou cartas; mensagens do dealer são temporárias e ficam abaixo dos controles.
+- Mostrar cartas privadas de outros jogadores, em tela, DOM ou logs.
+
+## 8. Responsive Behavior
+
+| Largura | Comportamento |
+|---|---|
+| 320 px | Assento mínimo ~64–80 px; nomes truncados; classificação só ícone; 10 jogadores ficam densos mas sem sobreposição |
+| 375 / 390 px | Composição principal; cabeçalho completo |
+| 430 px | Assentos e cartas maiores |
+| ≥ 768 px (e ≥ 520 px de altura) | Layout de desktop |
+| Paisagem em celular | Cabeçalho de uma linha, ações em linha, reserva menor |
+
+- Ações em **duas colunas** no celular (grade 2×2); em desktop, uma linha compacta.
+- Teclado aberto: a mesa não se reorganiza (usa a altura estável); o painel Aumentar rola dentro de `--vvh` e mantém campo e Confirmar visíveis.
+- Alvos de toque: 44 px mínimo, 48 px nas ações.
+
+## 9. Agent Prompt Guide
+
+**Cores rápidas (tema padrão):** fundo `#0d0f12` · feltro `#2b2e34` · prata `#c9ced6` · texto `#f1f2f4` · apagado `#8d949e` · carta `#f6f6f4` / tinta `#15181d` / vermelho `#b3261e` · vez `#7ee2a8` · saldo `#5fd08a`.
+
+**Prompts prontos**
+- "Crie um componente de assento do Submundo Poker: cadeira escura, duas cartas em leque atrás de uma placa com nome (11 px, 700) e fichas em verde `--ds-chips-text`; no estado de vez, contorno `--ds-turn` e relógio numérico."
+- "Adicione um botão de ação de 48 px com rótulo em caixa alta 800 e o valor dentro do botão; use `--ds-radius-md`, estados hover/active/disabled/foco."
+- "Ajuste o layout para 320 px sem sobreposição entre assentos e sem rolagem horizontal; mantenha as cinco cartas comunitárias visíveis."
+- "Antes de entregar, rode `python3 e2e/qa_mobile.py 2,6,10 320x640,375x667,390x844,430x932` e confira cortes, 5 comunitárias e barra × jogador local."
+
+**Checklist de revisão:** contraste ≥ 4,5:1 · alvos ≥ 44 px · sem rolagem horizontal · sem cartas alheias no DOM · cor nunca é a única pista · variáveis em vez de valores soltos.
