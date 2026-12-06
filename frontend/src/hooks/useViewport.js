@@ -88,27 +88,34 @@ export function computeStageLayout(vp, seatCount) {
   const mobile = W < 768 || (H < 520 && W < 1000);
   if (!mobile) return { mobile: false };
 
-  const topReserve = Math.max(vp.safe.top, 0) + 52;
-  const bottomReserve = Math.max(vp.safe.bottom, 0) + 78;
+  const landscape = W > H;
+  // Retrato: cabeçalho (logo + barra) em cima e grade 2x2 de ações embaixo.
+  // Paisagem (celular deitado): reserva menor, ações em uma linha.
+  const headerH = landscape ? 48 : 100;
+  const controlsH = landscape ? 70 : 142;
+  const topReserve = Math.max(vp.safe.top, 0) + headerH;
+  const bottomReserve = Math.max(vp.safe.bottom, 0) + controlsH;
   const padX = 4 + Math.max(vp.safe.left, vp.safe.right, 0);
-  const areaH = Math.max(H - topReserve - bottomReserve, 180);
+  const areaH = Math.max(H - topReserve - bottomReserve, 200);
   const areaW = W - padX * 2;
   const cx = W / 2;
   const cy = topReserve + areaH / 2;
 
-  const landscape = W > H;
   const n = Math.max(seatCount, 2);
-  // Assento: começa grande e diminui até que nenhum par de assentos se sobreponha.
-  const baseSeatW = landscape ? 96 : n > 6 ? 84 : n > 4 ? 90 : 96;
+  // Assento = cartas (parte atrás da placa) + placa com nome e fichas.
+  const baseSeatW = landscape ? 96 : n > 6 ? 84 : n > 4 ? 94 : 100;
   const dims = (sw) => {
-    const cw = Math.max(18, Math.round((sw - 16) / 2));
+    const cw = Math.max(18, Math.round((sw - 18) / 2));
     const ch = Math.round(cw * 1.4);
-    return { cw, ch, sh: ch + 40 };
+    return { cw, ch, sh: Math.round(ch * 0.72) + 44 };
   };
+  // Cartas do jogador local: maiores, num leque acima da placa.
+  const selfScale = landscape ? 1 : 1.3;
   const place = (sw) => {
     const d = dims(sw);
-    const rx = Math.max(areaW / 2 - sw / 2, 40);
-    const ry = Math.max(areaH / 2 - d.sh / 2, 40);
+    const selfExtra = Math.round(d.ch * selfScale * 0.72) + 44 - d.sh;
+    const rx = Math.max(areaW / 2 - sw / 2 - 2, 40);
+    const ry = Math.max(areaH / 2 - (d.sh + selfExtra) / 2, 40);
     const pts = [];
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * 2 * Math.PI + Math.PI / 2;
@@ -123,19 +130,24 @@ export function computeStageLayout(vp, seatCount) {
         if (Math.abs(pts[i][0] - pts[j][0]) < sw + 2 && Math.abs(pts[i][1] - pts[j][1]) < d.sh + 2) return false;
     return true;
   };
-  let seatW = Math.round(Math.min(baseSeatW, Math.max(56, areaW * 0.28)));
+  let seatW = Math.round(Math.min(baseSeatW, Math.max(56, areaW * 0.3)));
   while (seatW > 54 && !fits(seatW)) seatW -= 2;
-  const { d, rx, ry } = place(seatW);
+  const { d, rx, ry, pts } = place(seatW);
   const cardW = d.cw;
   const cardH = d.ch;
   const seatH = d.sh;
 
-  const a = rx * 0.78;
-  const b = ry * 0.74;
+  // Mesa oval vertical: a borda passa por baixo das placas dos assentos.
+  const a = Math.min(rx + seatW * 0.32, areaW / 2);
+  const b = ry;
 
+  // Cinco cartas comunitárias sempre cabem dentro do oval.
   const commGap = 3;
-  const commW = Math.max(22, Math.min(40, Math.floor((a * 2 * 0.92 - commGap * 4) / 5)));
+  // Se algum assento fica na altura das cartas (laterais), as cinco cartas usam só o vão entre eles.
+  const sideSeat = pts.some(([x, y]) => Math.abs(y) < ry * 0.45 && Math.abs(x) > rx * 0.5);
+  const inner = sideSeat ? areaW - 2 * seatW - 8 : a * 2 * 0.86;
+  const commW = Math.max(18, Math.min(46, Math.floor((inner - commGap * 4) / 5)));
   const commH = Math.round(commW * 1.4);
 
-  return { mobile: true, W, H, cx, cy, rx, ry, a, b, seatW, seatH, cardW, cardH, commW, commH, commGap, topReserve, bottomReserve, landscape };
+  return { mobile: true, W, H, cx, cy, rx, ry, a, b, seatW, seatH, cardW, cardH, selfScale, commW, commH, commGap, topReserve, bottomReserve, headerH, controlsH, landscape };
 }

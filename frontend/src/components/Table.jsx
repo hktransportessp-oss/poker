@@ -46,7 +46,7 @@ export default function Table({
             }}
           />
           <SuitSpade
-            size={layout?.mobile ? 60 : 110}
+            size={layout?.mobile ? Math.round(layout.a * 0.5) : 110}
             style={{
               position: 'absolute',
               opacity: 'var(--table-emblem-opacity, 0.06)',
@@ -59,29 +59,29 @@ export default function Table({
             className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 z-10 ${layout?.mobile ? 'compact-cards' : ''}`}
             style={layout?.mobile ? { '--card-w': `${layout.commW}px`, '--card-h': `${layout.commH}px` } : undefined}
           >
-            <div className="pot-chip-stack" style={layout?.mobile ? { transform: 'scale(0.85)', marginBottom: 0 } : undefined}>
-              <ChipStack amount={gameState.totalPot} />
-            </div>
+            {/* Cinco lugares reservados para as cartas comunitárias */}
             <div
-              className={`flex rounded-2xl backdrop-blur-sm ${layout?.mobile ? '' : 'gap-2.5 p-3'}`}
-              style={{
-                ...(layout?.mobile ? { gap: layout.commGap, padding: 4 } : {}),
-                background: 'var(--pot-bg)',
-                border: '1px solid var(--panel-border)',
-              }}
+              className={`flex ${layout?.mobile ? '' : 'gap-2.5 p-2'}`}
+              style={layout?.mobile ? { gap: layout.commGap } : undefined}
+              data-testid="community-cards"
             >
-              {gameState.communityCards.map((card, i) => (
-                <div key={i} className={newCardIndices.includes(i) ? 'card-reveal-spin' : ''}
-                  style={{ animationDelay: newCardIndices.includes(i) ? `${(i - (prevCommunityLengthRef.current - newCardIndices.length)) * 0.15}s` : '0s' }}>
-                  <Card rank={card.rank} suit={card.suit} isCommunity={true} />
-                </div>
-              ))}
-              {gameState.communityCards.length === 0 && (
-                <div className={`tracking-[0.3em] uppercase ${layout?.mobile ? 'text-[9px] py-2 px-1' : 'text-xs py-3 px-2'}`} style={{ color: 'var(--text-muted)' }}>
-                  {gameState.handInProgress ? 'Pré-flop' : 'Aguardando mão'}
-                </div>
-              )}
+              {[0, 1, 2, 3, 4].map((i) => {
+                const card = gameState.communityCards[i];
+                return card ? (
+                  <div key={i} className={newCardIndices.includes(i) ? 'card-reveal-spin' : ''}
+                    style={{ animationDelay: newCardIndices.includes(i) ? `${(i - (prevCommunityLengthRef.current - newCardIndices.length)) * 0.15}s` : '0s' }}>
+                    <Card rank={card.rank} suit={card.suit} isCommunity={true} />
+                  </div>
+                ) : (
+                  <div key={i} className="comm-slot" aria-hidden="true" />
+                );
+              })}
             </div>
+            <div className="pot-pill" data-testid="pot">
+              <ChipStack amount={gameState.totalPot} compact />
+              <span className="pot-pill-text">Pote <b>{Number(gameState.totalPot || 0).toLocaleString('pt-BR')}</b></span>
+            </div>
+            <div className="table-phase" aria-hidden="true">{gameState.handInProgress ? '' : 'Aguardando mão'}</div>
           </div>
         </div>
       </div>

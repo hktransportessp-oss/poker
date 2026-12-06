@@ -86,13 +86,6 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
       className="absolute transition-all duration-300 flex items-center"
       style={{ left: pos.x, top: pos.y, transform: 'translate(-50%, -50%)' }}
     >
-      {isTimerActive && (
-        <TimerRing
-          remainingSec={turnRemainingSec}
-          width={cardSize.width}
-          height={cardSize.height}
-        />
-      )}
       <div className="relative">
         {isWinner && (
           <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap z-30 pointer-events-none">
@@ -117,103 +110,73 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
             </div>
           ))}
         <div
-          ref={cardRef}
-          className={`relative rounded-xl shadow-xl backdrop-blur-sm transition-all duration-300 ${layout?.mobile ? 'seat--compact compact-cards' : 'w-44 p-2'}
-          ${p.folded ? 'opacity-60 grayscale' : ''}
-          ${p.isAllIn ? 'ring-2 ring-red-500' : ''}
-          ${isWinner ? 'ring-4 ring-yellow-400 shadow-lg shadow-yellow-500/50' : ''}
-          ${isReady ? 'ready-glow ring-2' : ''}`}
-          style={{
-            backgroundColor: 'var(--seat-bg)',
-            border: '1px solid var(--seat-border)',
-            ...(layout?.mobile ? { '--seat-w': `${layout.seatW}px`, '--card-w': `${layout.cardW}px`, '--card-h': `${layout.cardH}px` } : {}),
-          }}
+          className={`seat2 ${layout?.mobile ? 'seat2--mobile compact-cards' : ''} ${p.folded ? 'seat2--folded' : ''}`}
+          style={layout?.mobile ? { '--seat-w': `${layout.seatW}px`, '--card-w': `${layout.cardW}px`, '--card-h': `${layout.cardH}px` } : undefined}
+          data-testid={`seat-${p.id}`}
         >
-          {/* Name row */}
-          <div className="flex items-center justify-center gap-1 px-0.5">
-            {!layout?.mobile && <span className="text-[9px] font-bold shrink-0" style={{ color: 'var(--text-muted)' }}>#{idx + 1}</span>}
-            <span className="seat-name text-sm font-bold truncate max-w-[88px]" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
-            {gameState?.adminId === p.id && (
-              <span className="shrink-0" title="Admin" style={{ color: 'var(--accent)', display: 'flex' }}>
-                <IconCrown size={12} />
-              </span>
-            )}
-            {isSB && (
-              <span
-                className="seat-tag text-[9px] font-bold px-1 py-px rounded-full shrink-0"
-                style={{ background: 'rgba(96,165,250,0.18)', color: '#93c5fd', border: '1px solid rgba(96,165,250,0.4)' }}
-              >
-                SB
-              </span>
-            )}
-            {isBB && (
-              <span
-                className="seat-tag text-[9px] font-bold px-1 py-px rounded-full shrink-0"
-                style={{ background: 'rgba(248,113,113,0.16)', color: '#fca5a5', border: '1px solid rgba(248,113,113,0.4)' }}
-              >
-                BB
-              </span>
-            )}
-            {isAdmin && !isSelf && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (window.confirm(`Expulsar ${p.name} da mesa?`)) {
-                    sendWs({ type: 'kickPlayer', targetId: p.id });
-                  }
-                }}
-                className="text-red-400 hover:text-red-300 shrink-0"
-                title="Expulsar jogador"
-              >
-                <IconX size={11} />
-              </button>
-            )}
-          </div>
-          {/* Chips + action row */}
-          <div className="seat-row flex items-center justify-between px-1.5 mt-0.5 h-5">
-            <span className="seat-chips text-xs font-mono font-semibold" style={{ color: '#5fd08a' }}>{formatChips(p.chips)}</span>
-            {p.folded ? (
-              <span
-                className="seat-tag text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider"
-                style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}
-              >
-                DESISTIU
-              </span>
-            ) : p.isAllIn ? (
-              <span
-                className="seat-tag text-[9px] font-bold px-1.5 py-px rounded-full tracking-wider animate-pulse"
-                style={{ background: 'rgba(240,130,40,0.18)', color: '#f5a860', border: '1px solid rgba(240,130,40,0.45)' }}
-              >
-                ALL IN
-              </span>
-            ) : actionLabel ? (
-              <span className="seat-tag text-[10px] font-bold tracking-wide" style={{ color: actionColor }}>
-                {actionLabel}
-              </span>
-            ) : null}
-          </div>
-          {/* Cards */}
-          <div className="seat-cards flex justify-center gap-1.5 mt-1">
+          <div className="seat2-chair" aria-hidden="true" />
+          {/* Cartas: aparecem acima da placa; as do jogador local ficam maiores */}
+          <div
+            className={`seat2-cards ${isSelf ? 'seat2-cards--self' : ''}`}
+            style={isSelf && layout?.mobile ? { '--card-w': `${Math.round(layout.cardW * (layout.selfScale || 1))}px`, '--card-h': `${Math.round(layout.cardH * (layout.selfScale || 1))}px` } : undefined}
+          >
             {p.holeCards?.map((card, ci) => (
-              <Card
-                key={ci}
-                rank={isSelf || p.revealed ? card.rank : '?'}
-                suit={isSelf || p.revealed ? card.suit : '?'}
-                hidden={!(isSelf || p.revealed)}
-                cardBack={cardBack}
-                isSelf={isSelf}
-                revealAnim={p.revealed && !isSelf}
-              />
+              <div key={ci} className="seat2-card">
+                <Card
+                  rank={isSelf || p.revealed ? card.rank : '?'}
+                  suit={isSelf || p.revealed ? card.suit : '?'}
+                  hidden={!(isSelf || p.revealed)}
+                  cardBack={cardBack}
+                  isSelf={isSelf}
+                  revealAnim={p.revealed && !isSelf}
+                />
+              </div>
             ))}
           </div>
-          {(gameState?.handInProgress || gameState?.firstHandStarted) && gameState?.dealerIndex === p.id && (
-            <div
-              className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] px-2.5 py-px rounded-full shadow font-bold tracking-widest"
-              style={{ background: 'var(--button-primary)', color: '#10131c' }}
-            >
-              DEALER
+          {/* Placa: nome, fichas, marcadores e situação */}
+          <div
+            ref={cardRef}
+            className={`seat2-plate ${isActive && gameState?.handInProgress && !gameState?.winner ? 'is-active' : ''} ${isSelf ? 'is-self' : ''}
+              ${p.isAllIn ? 'ring-2 ring-red-500' : ''} ${isWinner ? 'ring-4 ring-yellow-400' : ''} ${isReady ? 'ready-glow ring-2' : ''}`}
+          >
+            {isTimerActive && (
+              <TimerRing remainingSec={turnRemainingSec} width={cardSize.width + 6} height={cardSize.height + 6} />
+            )}
+            <div className="seat2-name-row">
+              <span className="seat-name seat2-name" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
+              {gameState?.adminId === p.id && (
+                <span className="shrink-0" title="Admin" style={{ color: 'var(--accent)', display: 'flex' }}><IconCrown size={11} /></span>
+              )}
+              {isAdmin && !isSelf && (
+                <button
+                  onClick={(e) => { e.stopPropagation(); if (window.confirm(`Expulsar ${p.name} da mesa?`)) sendWs({ type: 'kickPlayer', targetId: p.id }); }}
+                  className="text-red-400 hover:text-red-300 shrink-0" title="Expulsar jogador"
+                ><IconX size={11} /></button>
+              )}
             </div>
-          )}
+            <div className="seat2-chips-row">
+              <span className="seat-chips seat2-chips" style={{ color: '#5fd08a' }}>{formatChips(p.chips)}</span>
+              {p.folded ? (
+                <span className="seat-tag seat2-status" style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}>DESISTIU</span>
+              ) : p.isAllIn ? (
+                <span className="seat-tag seat2-status animate-pulse" style={{ background: 'rgba(240,130,40,0.18)', color: '#f5a860', border: '1px solid rgba(240,130,40,0.45)' }}>ALL-IN</span>
+              ) : actionLabel ? (
+                <span className="seat-tag seat2-status" style={{ color: actionColor }}>{actionLabel}</span>
+              ) : null}
+            </div>
+            {isTimerActive && <span className="seat2-clock" aria-label={`${Math.ceil(turnRemainingSec)} segundos`}>{Math.ceil(turnRemainingSec)}s</span>}
+            {/* Marcadores */}
+            <div className="seat2-markers">
+              {(gameState?.handInProgress || gameState?.firstHandStarted) && gameState?.dealerIndex === p.id && (
+                <span className="seat2-marker seat2-marker--dealer" title="Dealer" aria-label="Dealer">D</span>
+              )}
+              {isSB && <span className="seat2-marker seat2-marker--sb" title="Small blind" aria-label="Small blind">SB</span>}
+              {isBB && <span className="seat2-marker seat2-marker--bb" title="Big blind" aria-label="Big blind">BB</span>}
+            </div>
+            {isSelf && isActive && gameState?.handInProgress && gameState?.waitingForAction && !gameState?.winner && !p.folded && !p.isAllIn && (
+              <span className="seat2-turn" data-testid="sua-vez">Sua vez</span>
+            )}
+          </div>
           {showdownActive && !p.isSpectator && (
             <HandInfo
               holeCards={p.holeCards}

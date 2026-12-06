@@ -79,6 +79,7 @@ export class LobbyManager {
       lobby.settings.maxBuyIn = Math.max(lobby.settings.minBuyIn, clampInt(settings.maxBuyIn, 1, MAX_STARTING_CHIPS, lobby.settings.minBuyIn));
     }
     if (settings.tournamentId) lobby.tournamentId = settings.tournamentId;
+    lobby.game.tableName = lobby.settings.name;
     lobby.game.maxSeats = lobby.settings.maxPlayers;
     lobby.game.minBuyIn = lobby.settings.minBuyIn;
     lobby.game.maxBuyIn = lobby.settings.maxBuyIn;

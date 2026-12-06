@@ -1,7 +1,7 @@
 # Desktop 1280x800: mesa de 6 com mão em andamento, painel Aumentar e modal Aparência. Raiz do repo; backend :3000 e vite :5173.
 import subprocess,time,os
 from playwright.sync_api import sync_playwright
-suf='E6'; go='/tmp/go'+suf
+suf='F6'; go='/tmp/go'+suf
 if os.path.exists(go): os.remove(go)
 bots=subprocess.Popen(['node','e2e/qa_setup.mjs','6','3000',suf],stdout=subprocess.PIPE,text=True)
 t=time.time()
@@ -14,7 +14,7 @@ with sync_playwright() as p:
   pg.get_by_role('button',name='Entrar no salão').click(); pg.wait_for_timeout(1000)
   pg.get_by_test_id('menu-button').click(); pg.get_by_role('menuitem',name='🎨 Aparência').click(); pg.wait_for_timeout(400)
   pg.get_by_test_id('theme-midnight').click(); pg.wait_for_timeout(300)
-  pg.screenshot(path='docs/screenshots/pr1/aparencia_desktop.png')
+  pg.screenshot(path='docs/screenshots/pr-mesa/aparencia_desktop.png')
   pg.get_by_test_id('theme-submundo').click(); pg.get_by_role('button',name='Fechar').click(); pg.wait_for_timeout(200)
   pg.get_by_role('tab',name='Mobile').click(); pg.wait_for_timeout(300)
   pg.get_by_text('Mesa Mobile'+suf,exact=True).first.click(); pg.wait_for_timeout(1000)
@@ -23,8 +23,8 @@ with sync_playwright() as p:
   for _ in range(50):
     if pg.locator('.action-bar').count(): break
     pg.wait_for_timeout(400)
-  pg.wait_for_timeout(400); pg.screenshot(path='docs/screenshots/pr1/mao_6j_desktop.png')
+  pg.wait_for_timeout(400); pg.screenshot(path='docs/screenshots/pr-mesa/mao_6j_desktop.png')
   pg.get_by_role('button',name='Aumentar').click(); pg.wait_for_timeout(300)
-  pg.screenshot(path='docs/screenshots/pr1/aumentar_6j_desktop.png')
+  pg.screenshot(path='docs/screenshots/pr-mesa/aumentar_6j_desktop.png')
   print('erros JS:',errs); b.close()
 bots.kill()
