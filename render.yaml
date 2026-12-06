@@ -1,4 +1,4 @@
-# Blueprint do Render para o Strateg Poker Club.
+# Blueprint do Render para o Submundo Poker.
 # Atenção: o serviço "gratuito" NÃO guarda arquivos entre reinícios/deploys (veja docs/RENDER.md).
 services:
   - type: web

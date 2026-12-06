@@ -1,5 +1,5 @@
 /* ==========================================================================
-   STRATEGY POKER CLUB — SISTEMA DE TEMAS
+   SUBMUNDO POKER — SISTEMA DE TEMAS
    Six hand-crafted professional themes driven by CSS custom properties.
    Theme ids must be single words (\w+) — App.jsx swaps `theme-*` classes.
 
@@ -127,6 +127,57 @@
 
   --scrollbar-track: rgba(255, 255, 255, 0.04);
   --scrollbar-thumb: rgba(201, 162, 39, 0.55);
+}
+
+/* --------------------------------------------------------------------------
+   SUBMUNDO (padrão) — feltro grafite fosco, borda prata escovada
+   -------------------------------------------------------------------------- */
+.theme-submundo {
+  --bg-gradient: radial-gradient(ellipse at 50% -10%, #1b1e23 0%, #0d0f12 50%, #060708 100%);
+  --bg-solid: #060708;
+  --accent: #c9ced6;
+  --accent-soft: rgba(201, 206, 214, 0.14);
+  --text-primary: #f1f2f4;
+  --text-muted: #8d949e;
+
+  --table-bg: rgba(18, 20, 24, 0.9);
+  --table-border: #aab0b9;
+  --table-felt: radial-gradient(ellipse at center, #3a3e45 0%, #2b2e34 55%, #1d1f24 100%);
+  --table-rim: linear-gradient(150deg, #e9ecef 0%, #8c929b 22%, #d3d7dc 45%, #7a808a 68%, #b9bec6 100%);
+  --table-glow: 0 0 50px rgba(201, 206, 214, 0.1), inset 0 0 80px rgba(0, 0, 0, 0.5);
+  --table-emblem-opacity: 0.11;
+
+  --card-bg: #f6f6f4;
+  --card-text: #15181d;
+  --card-suit-red: #c0392b;
+  --card-suit-black: #15181d;
+
+  --button-primary: #d5d9df;
+  --button-secondary: #3a3f48;
+
+  --pot-bg: rgba(6, 7, 9, 0.82);
+  --winner-text: #eef0f3;
+  --winner-font: var(--font-display);
+
+  --sidebet-bg: rgba(10, 11, 14, 0.9);
+  --sidebet-border: rgba(201, 206, 214, 0.4);
+  --sidebet-text: #dfe2e6;
+
+  --handinfo-bg: rgba(8, 9, 12, 0.9);
+  --handinfo-border: rgba(201, 206, 214, 0.3);
+
+  --seat-bg: rgba(10, 11, 14, 0.88);
+  --seat-border: rgba(201, 206, 214, 0.26);
+
+  --panel-bg: rgba(12, 13, 16, 0.94);
+  --panel-border: rgba(201, 206, 214, 0.22);
+
+  --action-bar-bg: rgba(8, 9, 12, 0.86);
+  --action-bar-border: rgba(201, 206, 214, 0.28);
+  --raise-panel-bg: rgba(8, 9, 12, 0.96);
+
+  --scrollbar-track: rgba(255, 255, 255, 0.04);
+  --scrollbar-thumb: rgba(201, 206, 214, 0.45);
 }
 
 /* --------------------------------------------------------------------------

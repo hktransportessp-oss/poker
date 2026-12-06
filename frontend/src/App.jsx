@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navi
 import GameTable from './GameTable.jsx';
 import LobbyList from './LobbyList.jsx';
 import AdminPanel from './AdminPanel.jsx';
-import { SuitSpade } from './components/icons.jsx';
+import Logo from './components/Logo.jsx';
 import { WS_PORT, API_BASE } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 
@@ -80,17 +80,7 @@ function LoginPage({ onLogin, invite = false }) {
         }}
       >
         <div className="flex flex-col items-center mb-6">
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
-            style={{
-              background: 'linear-gradient(150deg, rgba(212,175,55,0.28), rgba(212,175,55,0.06))',
-              border: '1px solid var(--accent-soft)',
-              color: 'var(--accent)',
-              boxShadow: '0 0 40px var(--accent-soft)',
-            }}
-          >
-            <SuitSpade size={34} />
-          </div>
+          <Logo size={72} className="mb-4" style={{ boxShadow: '0 0 40px rgba(200,205,212,0.18)' }} />
           <h1 className="text-2xl font-bold tracking-[0.12em] uppercase text-center leading-tight" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
             {BRAND_NAME}
           </h1>
@@ -193,13 +183,14 @@ function ProtectedRoute({ isConnected, isConnecting, playerName, reconnect, onLo
   return children;
 }
 
-const THEMES = ['midnight', 'emerald', 'crimson', 'frost', 'neon', 'aurora'];
+const THEMES = ['submundo', 'midnight', 'emerald', 'crimson', 'frost', 'neon', 'aurora'];
 
 function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs, theme, onThemeChange }) {
   const navigate = useNavigate();
   const location = useLocation();
   const reconnectAttempted = useRef(false);
-  const [isConnecting, setIsConnecting] = useState(false);
+  // Com sessão salva, começa "conectando" para não perder a rota ao recarregar (F5 ou aba recarregada pelo Safari).
+  const [isConnecting, setIsConnecting] = useState(() => !!(localStorage.getItem('pokerToken') && localStorage.getItem('pokerPlayerName')));
   const [isSiteAdmin, setIsSiteAdmin] = useState(false);
   const [reconnect, setReconnect] = useState({ status: 'online', attempt: 0 });
   const [banner, setBanner] = useState(null); // { text, kind }
@@ -548,11 +539,11 @@ function GamePage({ ws, playerId, playerName, theme, onThemeChange, handleReturn
 
 export default function App() {
   const [playerId, setPlayerId] = useState(null);
-  const [playerName, setPlayerName] = useState('');
+  const [playerName, setPlayerName] = useState(() => (localStorage.getItem('pokerToken') && localStorage.getItem('pokerPlayerName')) || '');
   const [ws, setWs] = useState(null);
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('pokerTheme');
-    return THEMES.includes(saved) ? saved : 'midnight';
+    return THEMES.includes(saved) ? saved : 'submundo';
   });
 
   const onThemeChange = useCallback((t) => {

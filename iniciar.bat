@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
-title Strateg Poker Club
-echo Iniciando o Strateg Poker Club...
+title Submundo Poker
+echo Iniciando o Submundo Poker...
 
 where node >nul 2>nul
 if %errorlevel% neq 0 (
@@ -34,12 +34,12 @@ if not exist "frontend\node_modules" (
 )
 
 echo Iniciando o servidor...
-start "Strateg Poker Club - Servidor" cmd /k "cd backend && npm start"
+start "Submundo Poker - Servidor" cmd /k "cd backend && npm start"
 
 timeout /t 2 /nobreak >nul
 
 echo Iniciando o site...
-start "Strateg Poker Club - Site" cmd /k "cd frontend && npm run dev"
+start "Submundo Poker - Site" cmd /k "cd frontend && npm run dev"
 
 echo Tudo iniciado. Aguarde alguns segundos e abra http://localhost:5173
 pause

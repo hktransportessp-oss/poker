@@ -16,7 +16,7 @@ const users = chk.prepare('SELECT COUNT(*) c FROM users').get().c;
 chk.close();
 if (integrity !== 'ok') { console.error('Backup corrompido:', integrity); process.exit(1); }
 for (const t of ['users', 'sessions', 'chip_ledger']) {
-  if (!tables.includes(t)) { console.error('Arquivo não parece um backup do Strategy Poker Club (falta a tabela ' + t + ').'); process.exit(1); }
+  if (!tables.includes(t)) { console.error('Arquivo não parece um backup do Submundo Poker (falta a tabela ' + t + ').'); process.exit(1); }
 }
 fs.mkdirSync(path.dirname(target), { recursive: true });
 if (fs.existsSync(target)) {

@@ -8,10 +8,12 @@ const fmtClock = (ms) => {
 const ORD = (n) => `${n}º`;
 
 /** Faixa do torneio: inscrição/horário, nível de blinds e classificação final. */
-export default function TournamentPanel({ tournament: t, isOwner, onStart, safeTop = 0 }) {
+export default function TournamentPanel({ tournament: t, isOwner, onStart, safeTop = 0, safeRight = 0 }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const status = t?.status;
+  useEffect(() => { if (status === 'finished') setOpen(true); }, [status]);
   if (!t) return null;
 
   let line;
@@ -25,15 +27,23 @@ export default function TournamentPanel({ tournament: t, isOwner, onStart, safeT
     line = `Torneio encerrado${t.standings[0] ? ` · campeão: ${t.standings[0].name}` : ''}`;
   }
 
+  const short = t.status === 'registration'
+    ? (t.startAt && t.startAt > now ? fmtClock(t.startAt - now) : 'Aberto')
+    : t.status === 'running'
+      ? `N${t.level}${t.nextLevelAt ? ` ${fmtClock(t.nextLevelAt - now)}` : ''}`
+      : 'Fim';
+
   return (
-    <div className="absolute left-1/2 z-30" style={{ top: safeTop + 6, transform: 'translateX(-50%)', maxWidth: 'calc(100% - 120px)' }}>
+    <div className="absolute z-30" style={{ top: safeTop + 8, right: safeRight + 58, maxWidth: 'calc(100% - 140px)' }}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
-        className="px-3 rounded-full text-xs font-semibold truncate max-w-full"
-        style={{ minHeight: 32, background: 'rgba(0,0,0,0.6)', border: '1px solid var(--accent-soft)', color: 'var(--accent)' }}>
-        🏆 {line}
+        title={line} aria-label={line} data-testid="tournament-pill"
+        className="px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+        style={{ minHeight: 44, background: 'rgba(0,0,0,0.6)', border: '1px solid var(--accent-soft)', color: 'var(--accent)' }}>
+        🏆 {short}
       </button>
-      {(open || t.status === 'finished') && (
-        <div className="mt-2 rounded-xl p-3 text-xs" style={{ background: 'rgba(8,10,14,0.92)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)', maxHeight: '45vh', overflowY: 'auto', minWidth: 220 }}>
+      <div className="sr-only" role="status">{line}</div>
+      {open && (
+        <div className="mt-2 rounded-xl p-3 text-xs ml-auto" style={{ background: 'rgba(8,10,14,0.92)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)', maxHeight: '45vh', overflowY: 'auto', width: 'min(280px, calc(100vw - 24px))', position: 'absolute', right: 0 }}>
           {t.status === 'registration' && (
             <>
               <div className="font-bold mb-1">Inscritos ({t.registered.length})</div>

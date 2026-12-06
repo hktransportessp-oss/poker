@@ -1,4 +1,4 @@
-# ♠️ Strateg Poker Club
+# ♠️ Submundo Poker
 
 Plataforma de Texas Hold'em online, em tempo real, para 2 a 10 jogadores. Todo o jogo é em português e usa **fichas virtuais** (sem valor em dinheiro).
 
@@ -71,6 +71,10 @@ Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Fa
 ## Publicação, dados e backup
 
 Veja [docs/RENDER.md](docs/RENDER.md): configuração exata do Render, o que depende de disco persistente, backup e restauração.
+
+## Testes de navegador (Playwright)
+
+Roteiros em `e2e/` (veja `.claude/skills/poker-qa/SKILL.md`): matriz de celular (320/375/390/430 px com 2, 6 e 10 jogadores), partida entre duas sessões, reconexão e recarga da página no meio da mão, painel admin, aparência. Capturas de referência em `docs/screenshots/`.
 
 ## Testes
 

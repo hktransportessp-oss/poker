@@ -140,6 +140,8 @@ export default function SettingsPanel({
         <div style={sectionBorder}>
           <div
             className="px-4 py-3 flex justify-between items-center cursor-pointer transition-colors hover:bg-white/5"
+            style={{ minHeight: 44 }} role="button" tabIndex={0} aria-expanded={themeExpanded} aria-label="Tema"
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setThemeExpanded(!themeExpanded)}
             onClick={() => setThemeExpanded(!themeExpanded)}
           >
             <SectionHeader icon={IconPalette}>Tema</SectionHeader>
@@ -170,6 +172,8 @@ export default function SettingsPanel({
         <div style={sectionBorder}>
           <div
             className="px-4 py-3 flex justify-between items-center cursor-pointer transition-colors hover:bg-white/5"
+            style={{ minHeight: 44 }} role="button" tabIndex={0} aria-expanded={cardBackExpanded} aria-label="Verso da carta"
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setCardBackExpanded(!cardBackExpanded)}
             onClick={() => setCardBackExpanded(!cardBackExpanded)}
           >
             <SectionHeader icon={IconCards}>Verso da carta</SectionHeader>

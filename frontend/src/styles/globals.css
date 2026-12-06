@@ -590,3 +590,11 @@ body {
   .chat-panel .h-48 { height: 7.5rem; }
   .chat-panel input { font-size: 16px; min-height: 40px; }
 }
+
+
+/* Painel admin e lobby no celular: alvos de toque >= 44px, sem estourar a largura */
+@media (max-width: 767px) {
+  .admin-root button, .admin-root select, .admin-root input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }
+  .admin-root input, .admin-root select, .admin-root textarea { font-size: 16px; }
+}
+html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }

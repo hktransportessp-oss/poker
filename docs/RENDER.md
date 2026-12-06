@@ -1,6 +1,6 @@
 # Publicar no Render, guardar dados e fazer backup
 
-Este guia vale para o **Strateg Poker Club** (fichas virtuais, sem dinheiro real).
+Este guia vale para o **Submundo Poker** (fichas virtuais, sem dinheiro real).
 
 ## 1. Dois serviços
 

@@ -49,7 +49,7 @@ export default function Table({
             size={layout?.mobile ? 60 : 110}
             style={{
               position: 'absolute',
-              opacity: 0.06,
+              opacity: 'var(--table-emblem-opacity, 0.06)',
               color: '#ffffff',
               pointerEvents: 'none',
             }}

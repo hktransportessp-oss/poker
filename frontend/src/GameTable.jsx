@@ -132,6 +132,7 @@ export default function GameTable({
   );
 
   const themes = [
+    { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
     { id: 'midnight', name: 'Meia-noite Dourada', swatch: 'linear-gradient(135deg, #0b0f1c 0%, #c9a227 100%)' },
     { id: 'emerald', name: 'Esmeralda Real', swatch: 'linear-gradient(135deg, #051d13 0%, #b08d3e 100%)' },
     { id: 'crimson', name: 'Dinastia Carmesim', swatch: 'linear-gradient(135deg, #17060b 0%, #caa04a 100%)' },
@@ -620,6 +621,7 @@ export default function GameTable({
           tournament={gameState.tournament}
           isOwner={isAdmin}
           safeTop={viewport.safe?.top || 0}
+          safeRight={viewport.safe?.right || 0}
           onStart={() => sendWs({ type: 'startTournament' })}
         />
         {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}

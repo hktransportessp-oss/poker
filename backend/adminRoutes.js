@@ -105,7 +105,7 @@ export function createAdminRouter(hooks = {}) {
     try {
       db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      res.download(file, `strategy-poker-club-backup-${stamp}.db`, () => fs.rm(file, { force: true }, () => {}));
+      res.download(file, `submundo-poker-backup-${stamp}.db`, () => fs.rm(file, { force: true }, () => {}));
     } catch (e) {
       console.error('backup falhou:', e.message);
       fs.rm(file, { force: true }, () => {});
