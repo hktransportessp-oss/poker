@@ -29,7 +29,7 @@ with sync_playwright() as p:
       pg.goto('http://localhost:5173'); pg.wait_for_timeout(500)
       pg.fill('input[placeholder="Nome de usuário"]','Humano'+suf); pg.fill('input[type=password]','senha12345')
       pg.get_by_role('button',name='Entrar no salão').click(); pg.wait_for_timeout(1000)
-      pg.get_by_role('tab',name='Mobile').click(); pg.wait_for_timeout(300)
+      (pg.locator('[data-testid=room-select]').select_option(label='Mobile') if pg.locator('[data-testid=room-select]').count() else None); pg.wait_for_timeout(300)
       pg.get_by_text('Mesa Mobile'+suf,exact=True).first.click(); pg.wait_for_timeout(1000)
       pg.get_by_role('button',name='Sentar').click(); pg.wait_for_timeout(600)
       pg.get_by_role('button',name='Pronto').click(); pg.wait_for_timeout(300)

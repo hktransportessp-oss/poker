@@ -1,6 +1,7 @@
 import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
 import Logo from './components/Logo.jsx';
+import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
 import React, { useState, useEffect, useRef } from 'react';
@@ -31,6 +32,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const [showAppearance, setShowAppearance] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [lobbyTab, setLobbyTab] = useState('mesas');
+  const [chatOpen, setChatOpen] = useState(false);
   const [tours, setTours] = useState(null);
   const [tourErr, setTourErr] = useState(null);
   const [tourBusy, setTourBusy] = useState(null);
@@ -209,20 +211,27 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
     <div className="min-h-screen p-4 md:p-6" style={{ background: 'var(--bg-gradient)' }}>
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 mb-6 lobby-header">
+        <div className="flex items-center gap-2 mb-5 lobby-header">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <Logo size={40} />
             <div className="min-w-0">
               <h1 className="text-lg sm:text-2xl font-bold tracking-wide truncate" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
                 {BRAND_NAME}
               </h1>
-              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{playerName}</p>
+              <p className="sr-only" style={{ color: 'var(--text-muted)' }}>{playerName}</p>
             </div>
           </div>
-          <div className="relative sm:order-last">
+            {chips != null && (
+              <span className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold shrink-0"
+                style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
+                title="Seu saldo de fichas virtuais" data-testid="balance">
+                <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
+              </span>
+            )}
+          <div className="relative shrink-0">
               <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Menu"
-                className="rounded-lg text-lg" data-testid="menu-button"
-                style={{ minHeight: 44, minWidth: 44, background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}>☰</button>
+                className="rounded-lg text-lg flex items-center justify-center" data-testid="menu-button"
+                style={{ minHeight: 44, minWidth: 44, background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
               {menuOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
@@ -247,21 +256,6 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                 </>
               )}
           </div>
-          <div className="order-last sm:order-none flex gap-2 items-center w-full sm:w-auto">
-            {chips != null && (
-              <span className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold"
-                style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
-                title="Seu saldo de fichas virtuais" data-testid="balance">
-                <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
-              </span>
-            )}
-            <button onClick={() => setShowCreateModal(true)} disabled={!selectedRoom}
-              title={selectedRoom ? undefined : 'Escolha uma sala primeiro'}
-              className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 sm:px-4 rounded-lg font-semibold transition-all hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
-              style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 4px 14px var(--accent-soft)' }}>
-              <IconPlus /> <span>Criar mesa</span>
-            </button>
-          </div>
         </div>
         {isAdmin && (
           <button onClick={() => navigate('/admin')} className="w-full mb-4 rounded-lg text-sm font-semibold"
@@ -272,22 +266,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
 
         {/* Salas */}
         {rooms.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Salas">
-            {rooms.map((r) => (
-              <button
-                key={r.id}
-                role="tab"
-                aria-selected={selectedRoom === r.id}
-                onClick={() => chooseRoom(r.id)}
-                title={r.description || undefined}
-                className="px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-                style={selectedRoom === r.id
-                  ? { background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 4px 14px var(--accent-soft)' }
-                  : { background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}
-              >
-                {r.name}
-              </button>
-            ))}
+          <div className="mb-5">
+            {rooms.length === 1 ? (
+              <div className="lobby-select lobby-select--static" data-testid="room-current">{rooms[0].name}</div>
+            ) : (
+              <select className="lobby-select" aria-label="Sala" data-testid="room-select" value={selectedRoom || ''} onChange={(e) => e.target.value && chooseRoom(e.target.value)}>
+                {!selectedRoom && <option value="">Escolha uma sala</option>}
+                {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            )}
           </div>
         )}
         {roomsLoaded && rooms.length === 0 && (
@@ -301,10 +288,10 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         )}
 
         {/* Abas Mesas / Torneios */}
-        <div className="flex gap-1 mb-4 border-b" role="tablist" aria-label="Mesas e torneios" style={{ borderColor: 'var(--panel-border)' }}>
+        <div className="lobby-seg mb-5" role="tablist" aria-label="Mesas e torneios">
           {[['mesas', 'Mesas'], ['torneios', `Torneios${tours && tours.length ? ` (${tours.length})` : ''}`]].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={lobbyTab === id} onClick={() => setLobbyTab(id)} data-testid={`lobby-tab-${id}`}
-              className="px-5 text-sm font-semibold" style={{ minHeight: 44, color: lobbyTab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${lobbyTab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
+              className={`lobby-seg-btn ${lobbyTab === id ? 'is-on' : ''}`}>{label}</button>
           ))}
         </div>
 
@@ -356,85 +343,62 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </div>
         )}
 
+        {lobbyTab === 'mesas' && (
+          <div className="flex items-center justify-between gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--panel-border)' }}>
+            <h2 className="lobby-h2">Mesas disponíveis</h2>
+            <button onClick={() => setShowCreateModal(true)} disabled={!selectedRoom} title={selectedRoom ? undefined : 'Escolha uma sala primeiro'}
+              className="lobby-outline-btn" data-testid="create-table"><IconPlus /> <span>Criar mesa</span></button>
+          </div>
+        )}
+
         {/* Table cards */}
         <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 ${lobbyTab === 'mesas' ? '' : 'hidden'}`}>
           {lobbies.filter((l) => !l.tournamentId).map(lobby => (
             <div
               key={lobby.id}
-              className="rounded-xl p-5 transition-all duration-200 cursor-pointer hover:-translate-y-0.5"
-              style={{
-                background: 'var(--panel-bg)',
-                border: '1px solid var(--panel-border)',
-                boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-              }}
+              className="lobby-card"
+              data-testid="lobby-card"
               onClick={() => handleJoin(lobby)}
             >
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>{lobby.name}{lobby.official ? <span title="Mesa oficial do clube" className="ml-2 text-xs" style={{ color: 'var(--accent)' }}>★ oficial</span> : null}</h3>
-                  {lobby.description && (
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>
-                  )}
-                </div>
-                {lobby.hasPassword && (
-                  <span title="Protegida por senha" style={{ color: 'var(--accent)' }}>
-                    <IconLock size={16} />
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-                <div className="flex items-center gap-1.5">
-                  <IconUsers size={13} />
-                  <span>Jogadores:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.seatedCount ?? lobby.playerCount}/{lobby.maxPlayers}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <IconCards size={13} />
-                  <span>Ativos:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.activePlayerCount}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <IconCoins size={13} />
-                  <span>Blinds:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.smallBlind}/{lobby.bigBlind}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <IconCoins size={13} />
-                  <span>Entrada:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.mode === 'cash' && lobby.maxBuyIn > lobby.minBuyIn ? `${formatChips(lobby.minBuyIn)}–${formatChips(lobby.maxBuyIn)}` : formatChips(lobby.mode === 'cash' ? lobby.minBuyIn : lobby.startingChips)}</span>
-                </div>
-                <div className="col-span-2 flex items-center gap-1.5" data-testid="seats-free">
-                  <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? '#5fd08a' : '#e07a7a' }} className="font-semibold">
+              <TableArt className="lobby-card-art" seats={lobby.maxPlayers} taken={lobby.seatedCount ?? lobby.playerCount} />
+              <div className="lobby-card-body">
+                <h3 className="lobby-card-title">{lobby.name}{lobby.hasPassword && <span title="Protegida por senha" className="ml-2 inline-block align-middle" style={{ color: 'var(--accent)' }}><IconLock size={15} /></span>}</h3>
+                {lobby.official && <div className="lobby-card-official"><span aria-hidden="true">★</span> Oficial</div>}
+                {lobby.description && <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>}
+                <ul className="lobby-card-rows">
+                  <li><IconUsers size={20} /><span>{lobby.seatedCount ?? lobby.playerCount}/{lobby.maxPlayers} jogadores</span></li>
+                  <li><IconCoins size={20} /><span>Blinds {lobby.smallBlind}/{lobby.bigBlind}</span></li>
+                  <li><IconCards size={20} /><span>Entrada <b className="font-semibold">{lobby.mode === 'cash' && lobby.maxBuyIn > lobby.minBuyIn ? `${formatChips(lobby.minBuyIn)}–${formatChips(lobby.maxBuyIn)}` : formatChips(lobby.mode === 'cash' ? lobby.minBuyIn : lobby.startingChips)}</b>
+                </span></li>
+                </ul>
+                <div className="lobby-card-meta" data-testid="seats-free">
+                  <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? 'var(--ds-turn, #7ee2a8)' : '#e07a7a' }} className="font-semibold">
                     {lobby.closing ? 'Encerrando ao fim da mão' : lobby.freeSeats > 0 ? `${lobby.freeSeats} vaga(s) livre(s)` : 'Mesa cheia'}
                   </span>
-                  {lobby.isPrivate && <span className="ml-auto">🔒 privada</span>}
-                </div>
-                {lobby.handInProgress && (
-                  <div className="col-span-2 flex justify-between mt-1 px-2 py-1 rounded-md" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                    <span>Pote: {formatChips(lobby.totalPot)}</span>
-                    <span className="capitalize font-semibold">{roundNamePt(lobby.currentRound)}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-between items-center text-xs mb-2" style={{ color: 'var(--text-muted)' }}>
-                {lobby.waitingCount > 0 && <span style={{ color: 'var(--accent)' }}>Fila: {lobby.waitingCount}</span>}
-                <span
+                  {lobby.isPrivate && <span>🔒 privada</span>}
+                  {lobby.waitingCount > 0 && <span style={{ color: 'var(--accent)' }}>Fila: {lobby.waitingCount}</span>}
+                  <span
                   className="uppercase text-[10px] tracking-wider px-2 py-0.5 rounded-full"
                   style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
                 >
                   {lobby.mode === 'cash' ? 'Cash' : 'Torneio'}
                   {lobby.tournament ? ({ registration: lobby.tournament.startAt ? ` · ${new Date(lobby.tournament.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ' · inscrições', running: ` · nível ${lobby.tournament.level}`, finished: ' · encerrado' }[lobby.tournament.status] || '') : ''}
                 </span>
-              </div>
-
-              {lobby.topScore && lobby.topScore.name && (
-                <div className="text-xs flex items-center gap-1.5 pt-2" style={{ borderTop: '1px solid var(--panel-border)', color: 'var(--accent)' }}>
-                  <IconCrown size={13} />
-                  Top: {lobby.topScore.name} ({lobby.topScore.score} pts)
                 </div>
-              )}
+                {lobby.handInProgress && (
+                  <div className="flex justify-between mt-2 px-2 py-1 rounded-md text-xs" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                    <span>Pote: {formatChips(lobby.totalPot)}</span>
+                    <span className="capitalize font-semibold">{roundNamePt(lobby.currentRound)}</span>
+                  </div>
+                )}
+                {lobby.topScore && lobby.topScore.name && (
+                  <div className="text-xs flex items-center gap-1.5 pt-2 mt-2" style={{ borderTop: '1px solid var(--panel-border)', color: 'var(--accent)' }}>
+                    <IconCrown size={13} />
+                    Top: {lobby.topScore.name} ({lobby.topScore.score} pts)
+                  </div>
+                )}
+              </div>
+              <button type="button" className="lobby-silver-btn lobby-card-enter">{lobby.freeSeats === 0 && !lobby.closing ? 'Entrar na fila' : 'Entrar'}</button>
             </div>
           ))}
           {lobbies.length === 0 && (
@@ -444,8 +408,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           )}
         </div>
 
-        {/* Chat & players */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Chat & players (recolhido por padrão) */}
+        <button type="button" className="lobby-chat-toggle" aria-expanded={chatOpen} aria-controls="lobby-chat-panel" data-testid="chat-toggle" onClick={() => setChatOpen((o) => !o)}>
+          <span className="lobby-h2">Chat geral</span>
+          <span className="lobby-chat-sep" aria-hidden="true" />
+          <span className="lobby-online"><i aria-hidden="true" /> {onlinePlayers.length} online</span>
+          <svg className={`lobby-chev ${chatOpen ? 'is-open' : ''}`} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        {chatOpen && (
+        <div id="lobby-chat-panel" className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
           <div className="lg:col-span-2 rounded-xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}>
             <h3 className="text-sm font-bold mb-3 tracking-wide uppercase" style={{ color: 'var(--accent)' }}>Chat geral</h3>
             <div
@@ -501,6 +472,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {showCreateModal && (

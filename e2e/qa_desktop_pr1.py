@@ -16,7 +16,7 @@ with sync_playwright() as p:
   pg.get_by_test_id('theme-midnight').click(); pg.wait_for_timeout(300)
   pg.screenshot(path='docs/screenshots/pr-mesa/aparencia_desktop.png')
   pg.get_by_test_id('theme-submundo').click(); pg.get_by_role('button',name='Fechar').click(); pg.wait_for_timeout(200)
-  pg.get_by_role('tab',name='Mobile').click(); pg.wait_for_timeout(300)
+  (pg.locator('[data-testid=room-select]').select_option(label='Mobile') if pg.locator('[data-testid=room-select]').count() else None); pg.wait_for_timeout(300)
   pg.get_by_text('Mesa Mobile'+suf,exact=True).first.click(); pg.wait_for_timeout(1000)
   pg.get_by_role('button',name='Sentar').click(); pg.wait_for_timeout(600)
   pg.get_by_role('button',name='Pronto',exact=True).click(); open(go,'w').write('1')

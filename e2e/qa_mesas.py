@@ -35,7 +35,7 @@ try:
       pg.goto(f'http://localhost:{FRONT}'); pg.wait_for_timeout(800)
       pg.fill('input[placeholder="Nome de usuário"]','Ana'); pg.fill('input[type=password]','senha12345')
       pg.get_by_role('button',name='Entrar no salão').click(); pg.wait_for_timeout(1200)
-      pg.get_by_role('tab',name='Sala QA').click(); pg.wait_for_timeout(800)
+      (pg.locator('[data-testid=room-select]').select_option(label='Sala QA') if pg.locator('[data-testid=room-select]').count() else None); pg.wait_for_timeout(800)
       card=pg.get_by_text('Mesa Prata').first
       ok(f'{W}: cartão da mesa visível',card.is_visible())
       txt=pg.locator('body').inner_text()
