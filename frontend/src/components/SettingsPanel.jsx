@@ -108,6 +108,7 @@ export default function SettingsPanel({
   onReturnToLobby,
   inviteUrl,
   onOpenHelp,
+  onOpenAppearance,
   performanceMode,
   setPerformanceMode,
 }) {
@@ -311,6 +312,14 @@ export default function SettingsPanel({
               🔗 {inviteCopied ? 'Link copiado!' : 'Convidar (copiar link)'}
             </button>
           )}
+          <button
+            onClick={onOpenAppearance}
+            data-testid="open-appearance"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all hover:brightness-125 text-sm font-medium"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)', minHeight: 44 }}
+          >
+            🎨 Aparência (prévia dos temas)
+          </button>
           <button
             onClick={onOpenHelp}
             className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all hover:brightness-125 text-sm font-medium"

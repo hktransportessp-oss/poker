@@ -9,6 +9,7 @@ import GameOverlays from './components/GameOverlays.jsx';
 import ChipStack from './components/ChipStack.jsx';
 import GameContext from './context/GameContext';
 import useWallet from './hooks/useWallet.js';
+import AppearanceModal from './components/AppearanceModal.jsx';
 import TableHeader from './components/TableHeader.jsx';
 import TournamentPanel from './components/TournamentPanel.jsx';
 import HelpModal from './components/HelpModal.jsx';
@@ -64,6 +65,7 @@ export default function GameTable({
     () => localStorage.getItem('seatViewFixed') !== 'false'
   );
   const [showHelp, setShowHelp] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(false);
   const wallet = useWallet(ws);
   const [themeExpanded, setThemeExpanded] = useState(false);
   const [cardBackExpanded, setCardBackExpanded] = useState(false);
@@ -613,6 +615,7 @@ export default function GameTable({
               onReturnToLobby={onReturnToLobby}
               inviteUrl={`${window.location.origin}/convite/${lobbyId}`}
               onOpenHelp={() => { setShowSettings(false); setShowHelp(true); }}
+              onOpenAppearance={() => { setShowSettings(false); setShowAppearance(true); }}
               performanceMode={performanceMode}
               setPerformanceMode={setPerformanceMode}
             />
@@ -632,6 +635,7 @@ export default function GameTable({
           onStart={() => sendWs({ type: 'startTournament' })}
         />
         {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+        {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onCardBackChange={handleCardBackChange} onClose={() => setShowAppearance(false)} />}
         <Leaderboard
           layout={layout}
           safe={viewport.safe}
