@@ -50,3 +50,9 @@ Com uma conta admin e uma de jogador: cadastro pendente -> aprovar com sala -> j
 
 ## 7. Aparência
 Trocar tema e verso das cartas, recarregar a página e confirmar que a preferência voltou (`localStorage`: `pokerTheme`, `pokerCardBack`).
+
+
+## Mesas, torneios e mãos (adicionado)
+- `python3 e2e/qa_mesas.py` sobe backend (:3000, banco temporário) e vite (:5174), valida lobby (abas Mesas/Torneios, vagas, faixa de entrada), diálogo de entrada, inscrição/cancelamento e abas admin Torneios/Mãos em 320/390/1280.
+- Testes de backend: `backend/tests/tables_tournaments.test.mjs` (capacidade, encerramento seguro, torneio agendado de ponta a ponta, mão por ID).
+- Ver `docs/MESAS_TORNEIOS.md`.
