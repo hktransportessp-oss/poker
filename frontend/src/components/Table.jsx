@@ -46,9 +46,10 @@ export default function Table({
             }}
           />
           <SuitSpade
-            size={layout?.mobile ? Math.round(layout.a * 0.5) : 110}
+            size={layout?.mobile ? Math.round(layout.a * 0.42) : 96}
             style={{
               position: 'absolute',
+              top: layout?.mobile ? '23%' : '12%',
               opacity: 'var(--table-emblem-opacity, 0.06)',
               color: '#ffffff',
               pointerEvents: 'none',
@@ -78,7 +79,7 @@ export default function Table({
               })}
             </div>
             <div className="pot-pill" data-testid="pot">
-              <ChipStack amount={gameState.totalPot} compact />
+              <span className="pot-chips" aria-hidden="true"><i /><i /><i /></span>
               <span className="pot-pill-text">Pote <b>{Number(gameState.totalPot || 0).toLocaleString('pt-BR')}</b></span>
             </div>
             <div className="table-phase" aria-hidden="true">{gameState.handInProgress ? '' : 'Aguardando mão'}</div>

@@ -95,17 +95,10 @@ const GameOverlays = React.memo(function GameOverlays({
         </div>
       )}
 
-      {systemMessage && (
-        <div className="ov-top fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-yellow-600 text-black font-bold px-6 py-2 rounded-full shadow-lg animate-bounce">
-          {systemMessage}
-        </div>
+      {(systemMessage || displayedDealerMsg) && (
+        <div className="table-notice" role="status" data-testid="table-notice">{systemMessage || displayedDealerMsg}</div>
       )}
 
-      {displayedDealerMsg && (
-        <div className="ov-top fixed top-2 left-1/2 -translate-x-1/2 z-50 bg-amber-700/90 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-fadeIn">
-          {displayedDealerMsg}
-        </div>
-      )}
 
       {sideBetWin && !sideBetWin.refunded && (
         <div className="ov-top ov-top2 fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-purple-800 text-white font-bold px-6 py-2 rounded-full shadow-lg animate-pulse">
