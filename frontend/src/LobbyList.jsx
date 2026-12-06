@@ -1,5 +1,6 @@
 import { roundNamePt } from './utils/ptbr.js';
 import { API_BASE } from './constants.js';
+import Logo from './components/Logo.jsx';
 import { BRAND_NAME } from './brand.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -26,6 +27,7 @@ function formatChips(amount) {
 export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
@@ -169,103 +171,65 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
     <div className="min-h-screen p-4 md:p-6" style={{ background: 'var(--bg-gradient)' }}>
       <div className="max-w-6xl mx-auto">
         {/* Header */}
-        <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-11 h-11 rounded-xl flex items-center justify-center shadow-lg"
-              style={{
-                background: 'linear-gradient(150deg, rgba(212,175,55,0.25), rgba(212,175,55,0.05))',
-                border: '1px solid var(--accent-soft)',
-                color: 'var(--accent)',
-              }}
-            >
-              <SuitSpade size={24} />
-            </div>
-            <div>
-              <h1
-                className="text-2xl font-bold tracking-wide"
-                style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}
-              >
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 mb-6 lobby-header">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <Logo size={40} />
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-bold tracking-wide truncate" style={{ fontFamily: 'var(--font-display)', color: 'var(--text-primary)' }}>
                 {BRAND_NAME}
               </h1>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Salão de mesas</p>
+              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>{playerName}</p>
             </div>
           </div>
-          <div className="flex gap-2 items-center">
-            <span
-              className="text-sm px-3 py-2 rounded-lg"
-              style={{ color: 'var(--text-muted)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
-            >
-              <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{playerName}</span>
-            </span>
+          <div className="relative sm:order-last">
+              <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Menu"
+                className="rounded-lg text-lg" data-testid="menu-button"
+                style={{ minHeight: 44, minWidth: 44, background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}>☰</button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                  <div role="menu" className="absolute right-0 mt-2 z-50 rounded-xl p-1.5 flex flex-col"
+                    style={{ minWidth: 220, maxWidth: 'calc(100vw - 24px)', background: 'rgba(12,14,18,0.98)', border: '1px solid var(--panel-border)', boxShadow: '0 12px 40px rgba(0,0,0,0.6)' }}>
+                    {[
+                      isAdmin && { label: '⚙ Painel admin', run: () => navigate('/admin'), strong: true },
+                      { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
+                      { label: 'Extrato', run: () => setShowLedger(true) },
+                      { label: 'Regras e ajuda', run: () => setShowHelp(true) },
+                      { label: 'Sair', run: onLogout, danger: true },
+                    ].filter(Boolean).map((it) => (
+                      <button key={it.label} role="menuitem" disabled={it.disabled}
+                        onClick={() => { setMenuOpen(false); it.run(); }}
+                        className="text-left px-3 rounded-lg text-sm disabled:opacity-40"
+                        style={{ minHeight: 44, color: it.danger ? '#e07a7a' : it.strong ? 'var(--accent)' : 'var(--text-primary)', fontWeight: it.strong ? 700 : 500 }}>
+                        {it.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+          </div>
+          <div className="order-last sm:order-none flex gap-2 items-center w-full sm:w-auto">
             {chips != null && (
-              <span
-                className="text-sm px-3 py-2 rounded-lg flex items-center gap-1.5 font-semibold"
-                style={{ color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
-                title="Seu saldo de fichas virtuais"
-              >
+              <span className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold"
+                style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
+                title="Seu saldo de fichas virtuais" data-testid="balance">
                 <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
               </span>
             )}
-            <button
-              onClick={claimBonus}
-              disabled={Date.now() < bonusReadyAt}
-              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125 disabled:opacity-40"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
-              title="Receba fichas grátis uma vez por dia"
-            >
-              {bonusMsg || (Date.now() < bonusReadyAt ? 'Bônus coletado' : '🎁 Bônus diário')}
-            </button>
-            <button
-              onClick={() => setShowHelp(true)}
-              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
-            >
-              Regras e ajuda
-            </button>
-            <button
-              onClick={() => setShowLedger(true)}
-              className="px-3 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
-              title="Histórico das suas fichas"
-            >
-              Extrato
-            </button>
-            {isAdmin && (
-              <button
-                onClick={() => navigate('/admin')}
-                className="px-3 py-2 rounded-lg text-sm font-semibold transition-all hover:brightness-125"
-                style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
-              >
-                ⚙ Painel admin
-              </button>
-            )}
-            <button
-              onClick={onLogout}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all hover:brightness-125"
-              style={{
-                background: 'rgba(220, 70, 70, 0.12)',
-                color: '#e07a7a',
-                border: '1px solid rgba(220, 70, 70, 0.35)',
-              }}
-            >
-              <IconLogout /> Sair
-            </button>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              disabled={!selectedRoom}
+            <button onClick={() => setShowCreateModal(true)} disabled={!selectedRoom}
               title={selectedRoom ? undefined : 'Escolha uma sala primeiro'}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg font-semibold transition-all hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
-              style={{
-                background: 'var(--button-primary)',
-                color: '#10131c',
-                boxShadow: '0 4px 14px var(--accent-soft)',
-              }}
-            >
-              <IconPlus /> Criar mesa
+              className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 sm:px-4 rounded-lg font-semibold transition-all hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 4px 14px var(--accent-soft)' }}>
+              <IconPlus /> <span>Criar mesa</span>
             </button>
           </div>
         </div>
+        {isAdmin && (
+          <button onClick={() => navigate('/admin')} className="w-full mb-4 rounded-lg text-sm font-semibold"
+            style={{ minHeight: 44, background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}>
+            ⚙ Painel admin: aprovar cadastros, salas e mesas oficiais
+          </button>
+        )}
 
         {/* Salas */}
         {rooms.length > 0 && (
@@ -401,8 +365,9 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
-                className="flex-1 rounded-lg px-4 py-2 outline-none"
+                className="flex-1 min-w-0 rounded-lg px-3 outline-none text-base"
                 style={{
+                  minHeight: 44,
                   background: 'rgba(255,255,255,0.04)',
                   color: 'var(--text-primary)',
                   border: '1px solid var(--panel-border)',
@@ -410,8 +375,8 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
               />
               <button
                 onClick={handleSendChat}
-                className="px-4 py-2 rounded-lg font-semibold transition-all hover:brightness-110"
-                style={{ background: 'var(--button-primary)', color: '#10131c' }}
+                className="px-4 shrink-0 rounded-lg font-semibold transition-all hover:brightness-110"
+                style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }}
               >
                 Enviar
               </button>
