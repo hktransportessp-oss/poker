@@ -15,7 +15,7 @@ def login_and_sit(pg):
     pg.goto(FRONT); pg.wait_for_timeout(600)
     pg.fill('input[placeholder="Nome de usuário"]', 'Dono'); pg.fill('input[type=password]', 'senhaAdmin1')
     pg.get_by_role('button', name='Entrar no salão').click(); pg.wait_for_timeout(1500)
-    pg.get_by_role('tab', name='TH' + SUF).click(); pg.wait_for_timeout(300)
+    (pg.locator('[data-testid=room-select]').select_option(label='TH' + SUF) if pg.locator('[data-testid=room-select]').count() else None); pg.wait_for_timeout(300)
     pg.get_by_text('Mesa TH ' + SUF).first.click(); pg.wait_for_timeout(1200)
 with sync_playwright() as p:
     b = p.chromium.launch()
