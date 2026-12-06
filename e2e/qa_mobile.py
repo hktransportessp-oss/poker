@@ -5,13 +5,18 @@ Ns=[int(x) for x in sys.argv[1].split(',')]; sizes=[tuple(map(int,s.split('x')))
 MEASURE="""()=>{const vw=innerWidth,vh=innerHeight;const out=[];
  const chk=(sel,name)=>document.querySelectorAll(sel).forEach((e,i)=>{const r=e.getBoundingClientRect();
   if(r.width&&(r.left<-0.5||r.top<-0.5||r.right>vw+0.5||r.bottom>vh+0.5))out.push(name+i+' fora '+[r.left,r.top,r.right,r.bottom].map(Math.round));});
- chk('.seat--compact','seat');chk('.action-bar','bar');chk('.action-bar .action-btn','btn');
+ chk('.seat2--mobile','seat');chk('.action-bar','bar');chk('.action-bar .action-btn','btn');
  const small=[...document.querySelectorAll('.action-bar .action-btn')].filter(e=>{const r=e.getBoundingClientRect();return r.height<44||r.width<44}).map(e=>e.innerText.replace(/\\n/g,' ')+' '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height));
- const seats=[...document.querySelectorAll('.seat--compact')].map(e=>e.getBoundingClientRect());let ov=0;
+ const seats=[...document.querySelectorAll('.seat2--mobile .seat2-plate')].map(e=>e.getBoundingClientRect());let ov=0;
  for(let i=0;i<seats.length;i++)for(let j=i+1;j<seats.length;j++){const a=seats[i],b=seats[j];if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)ov++;}
  const bar=document.querySelector('.action-bar');let hit=0;if(bar){const br=bar.getBoundingClientRect();seats.forEach(s=>{if(s.left<br.right&&br.left<s.right&&s.top<br.bottom&&br.top<s.bottom)hit++;});}
  const labels=[...document.querySelectorAll('.action-bar .action-btn')].map(e=>e.innerText.replace(/\\n/g,' ')).join(' / ');
- return {fora:out,pequenos:small,sobreposicoes:ov,seatsSobBarra:hit,assentos:seats.length,botoes:labels};}"""
+ const comm=document.querySelectorAll('[data-testid=community-cards] > *');const cr=[...comm].map(e=>e.getBoundingClientRect());
+ const commOk=cr.length===5&&cr.every(r=>r.left>=0&&r.right<=vw);
+ const me=document.querySelector('.seat2-plate.is-self');let selfSob=-1;if(me&&bar){const mr=me.getBoundingClientRect(),br=bar.getBoundingClientRect();selfSob=(mr.left<br.right&&br.left<mr.right&&mr.top<br.bottom&&br.top<mr.bottom)?1:0;
+  const sc=me.closest('.seat2').querySelector('.seat2-cards').getBoundingClientRect();selfSob=selfSob||(sc.bottom>br.top?1:0);}
+ const hs=document.documentElement.scrollWidth>vw;
+ return {fora:out,comunitarias5:commOk,rolagemH:hs,localSobreBarra:selfSob,pequenos:small,sobreposicoes:ov,seatsSobBarra:hit,assentos:seats.length,botoes:labels};}"""
 with sync_playwright() as p:
   b=p.chromium.launch()
   for N in Ns:
@@ -39,16 +44,16 @@ with sync_playwright() as p:
         if pg.locator('.action-bar').count(): got=True;break
         pg.wait_for_timeout(400)
       pg.wait_for_timeout(300)
-      pg.screenshot(path=f'docs/screenshots/pr1/mao_{N}j_{W}px.png')
+      pg.screenshot(path=f'docs/screenshots/pr-mesa/mao_{N}j_{W}px.png')
       r=pg.evaluate(MEASURE); print(f'N={N} {W}x{H}','vez' if got else 'SEM-VEZ',json.dumps(r,ensure_ascii=False),flush=True)
       if got:
         pg.get_by_role('button',name='Aumentar').click(); pg.wait_for_timeout(300)
-        pg.screenshot(path=f'docs/screenshots/pr1/aumentar_{N}j_{W}px.png')
+        pg.screenshot(path=f'docs/screenshots/pr-mesa/aumentar_{N}j_{W}px.png')
         pn=pg.evaluate("()=>{const r=document.querySelector('.raise-panel').getBoundingClientRect();return r.left>=-0.5&&r.right<=innerWidth+0.5&&r.top>=-0.5&&r.bottom<=innerHeight+0.5}")
         print(f'  painel Aumentar dentro da tela: {pn}',flush=True)
       if N==6 and W==390 and got:
         inp=pg.locator('.raise-input'); inp.focus(); pg.set_viewport_size({'width':W,'height':480}); pg.wait_for_timeout(500)
-        pg.screenshot(path='docs/screenshots/pr1/aumentar_teclado_390px.png')
+        pg.screenshot(path='docs/screenshots/pr-mesa/aumentar_teclado_390px.png')
         pr=pg.evaluate("()=>{const r=document.querySelector('.raise-panel').getBoundingClientRect();const v=visualViewport;return {top:r.top,bottom:r.bottom,vvh:v.height,confirm:document.querySelector('.raise-panel .action-btn').getBoundingClientRect().bottom}}")
         print('teclado',pr)
       c.close(); bots.kill()
