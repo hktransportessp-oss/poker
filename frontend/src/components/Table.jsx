@@ -78,7 +78,7 @@ export default function Table({
               ))}
               {gameState.communityCards.length === 0 && (
                 <div className={`tracking-[0.3em] uppercase ${layout?.mobile ? 'text-[9px] py-2 px-1' : 'text-xs py-3 px-2'}`} style={{ color: 'var(--text-muted)' }}>
-                  Aguardando distribuição
+                  {gameState.handInProgress ? 'Pré-flop' : 'Aguardando mão'}
                 </div>
               )}
             </div>

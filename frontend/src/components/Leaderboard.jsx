@@ -59,7 +59,7 @@ export default function Leaderboard({ players, currentRound, layout, safe }) {
         onClick={() => setIsMinimized(!isMinimized)}
       >
         <span className="flex items-center gap-2 text-sm tracking-wide uppercase" style={mobile && isMinimized ? { minHeight: 28 } : undefined}>
-          <IconTrophy size={15} /> Classificação
+          <IconTrophy size={15} /> <span className="lb-label">Classificação</span>
         </span>
         {isMinimized ? <IconChevronDown size={14} /> : <IconChevronUp size={14} />}
       </div>

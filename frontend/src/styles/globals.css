@@ -550,15 +550,16 @@ body {
 @media (max-width: 767px), (max-height: 519px) and (max-width: 999px) {
   /* Mensagens do dealer/sistema: faixa curta logo abaixo da barra superior. */
   .ov-top {
-    top: 36% !important;
+    top: calc(env(safe-area-inset-top, 0px) + 56px) !important;
     pointer-events: none;
+    opacity: 0.92;
     max-width: calc(100% - 24px);
     padding: 4px 12px !important;
     font-size: 0.75rem;
     line-height: 1.2;
     text-align: center;
   }
-  .ov-top2 { top: calc(36% + 44px) !important; }
+  .ov-top2 { top: calc(env(safe-area-inset-top, 0px) + 92px) !important; }
   .ov-toast {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important;
     max-width: calc(100% - 24px);
@@ -598,3 +599,20 @@ body {
   .admin-root input, .admin-root select, .admin-root textarea { font-size: 16px; }
 }
 html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
+
+/* Valor impresso na ficha de cima (cor + número, para não depender só da cor) */
+.chip-denom {
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 100%; font-style: normal; font-weight: 800; font-size: 0.5rem; line-height: 1;
+  color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.9); letter-spacing: -0.02em;
+}
+
+/* Telas muito estreitas: a classificação vira só o ícone para não cobrir o nível do torneio */
+@media (max-width: 380px) { .lb-label { display: none; } }
+
+/* Desktop: barra de ações compacta no canto direito, sem cobrir o meu assento (embaixo, no centro) */
+@media (min-width: 1000px) and (min-height: 520px) {
+  .action-bar { gap: 6px; padding: 6px 8px; }
+  .action-bar .action-btn { padding: 0 12px; font-size: 0.74rem; letter-spacing: 0.04em; height: 46px; gap: 5px; }
+  .raise-panel { width: 300px; }
+}
