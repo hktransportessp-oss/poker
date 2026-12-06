@@ -85,6 +85,13 @@ const GameOverlays = React.memo(function GameOverlays({
           <div className="winner-themed text-xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-wider whitespace-nowrap">
             {handNamePt(winningHandName)}
           </div>
+          {gameState?.winner && (
+            <div className="text-center mt-2 px-4 py-2 rounded-xl font-bold" data-testid="winner-banner"
+              style={{ background: 'rgba(0,0,0,.65)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)', fontSize: 15 }}>
+              🏆 {gameState.winner.names}
+              {gameState.winner.winnings != null && <span style={{ color: 'var(--accent)' }}> · +{Number(gameState.winner.winnings).toLocaleString('pt-BR')} fichas</span>}
+            </div>
+          )}
         </div>
       )}
 
