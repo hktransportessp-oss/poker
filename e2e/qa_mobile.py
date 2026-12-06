@@ -16,7 +16,8 @@ MEASURE="""()=>{const vw=innerWidth,vh=innerHeight;const out=[];
  const me=document.querySelector('.seat2-plate.is-self');let selfSob=-1;if(me&&bar){const mr=me.getBoundingClientRect(),br=bar.getBoundingClientRect();selfSob=(mr.left<br.right&&br.left<mr.right&&mr.top<br.bottom&&br.top<mr.bottom)?1:0;
   const sc=me.closest('.seat2').querySelector('.seat2-cards').getBoundingClientRect();selfSob=selfSob||(sc.bottom>br.top?1:0);}
  const hs=document.documentElement.scrollWidth>vw;
- return {fora:out,comunitarias5:commOk,rolagemH:hs,localSobreBarra:selfSob,pequenos:small,sobreposicoes:ov,seatsSobBarra:hit,assentos:seats.length,botoes:labels};}"""
+ const dl=document.querySelector('[data-testid=dealer]');let dealerHits=[];if(dl){const D=dl.getBoundingClientRect();const it=(a,c)=>Math.max(0,Math.min(a.right,c.right)-Math.max(a.left,c.left))*Math.max(0,Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top));document.querySelectorAll('[data-testid^=seat-],.seat2-avatar,[data-testid=community-cards],[data-testid=pot]').forEach(e=>{if(it(D,e.getBoundingClientRect())>4)dealerHits.push(e.getAttribute('data-testid')||e.className)})}
+ return {dealerSobre:dealerHits,fora:out,comunitarias5:commOk,rolagemH:hs,localSobreBarra:selfSob,pequenos:small,sobreposicoes:ov,seatsSobBarra:hit,assentos:seats.length,botoes:labels};}"""
 with sync_playwright() as p:
   b=p.chromium.launch()
   for N in Ns:

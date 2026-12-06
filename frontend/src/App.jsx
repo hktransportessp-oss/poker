@@ -1,5 +1,5 @@
 import { loadTheme, saveTheme } from './utils/prefs.js';
-import Avatar, { AVATAR_LABELS } from './components/Avatar.jsx';
+import Avatar, { AVATAR_LABELS, AVATAR_IDS } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import GameTable from './GameTable.jsx';
@@ -43,7 +43,7 @@ function LoginPage({ onLogin, invite = false }) {
       const res = await fetch(`${API_BASE}/api/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'neutro' } : {}) }),
+        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}) }),
       });
       const data = await res.json();
       if (data.error) setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
@@ -126,14 +126,14 @@ function LoginPage({ onLogin, invite = false }) {
         />
         {mode === 'register' && (
           <fieldset className="mb-3" style={{ border: 'none', padding: 0 }}>
-            <legend className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>Seu personagem na mesa</legend>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Personagem na mesa">
-              {['homem', 'mulher', 'neutro'].map((k) => (
+            <legend className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>Seu retrato na mesa</legend>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Retrato na mesa">
+              {AVATAR_IDS.map((k) => (
                 <button
                   key={k}
                   type="button"
                   role="radio"
-                  aria-checked={(avatar || 'neutro') === k}
+                  aria-checked={(avatar || 'sombra') === k}
                   data-testid={`avatar-${k}`}
                   onClick={() => setAvatar(k)}
                   className="flex flex-col items-center gap-1 py-2 rounded-xl text-xs font-semibold transition-colors"
@@ -141,11 +141,11 @@ function LoginPage({ onLogin, invite = false }) {
                     minHeight: 44,
                     background: 'rgba(255,255,255,.04)',
                     color: 'var(--text-primary)',
-                    border: `2px solid ${(avatar || 'neutro') === k ? 'var(--ds-silver-line, #c9ced6)' : 'var(--panel-border)'}`,
-                    boxShadow: (avatar || 'neutro') === k ? '0 0 0 2px rgba(201,206,214,.25)' : 'none',
+                    border: `2px solid ${(avatar || 'sombra') === k ? 'var(--ds-silver-line, #c9ced6)' : 'var(--panel-border)'}`,
+                    boxShadow: (avatar || 'sombra') === k ? '0 0 0 2px rgba(201,206,214,.25)' : 'none',
                   }}
                 >
-                  <Avatar kind={k} size={44} mood="idle" />
+                  <Avatar kind={k} size={52} mood="idle" />
                   {AVATAR_LABELS[k]}
                 </button>
               ))}

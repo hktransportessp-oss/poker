@@ -2,7 +2,7 @@ export class Player {
   constructor(id, name) {
     this.id = id;
     this.name = name;
-    this.avatar = 'neutro'; // personagem da mesa: 'homem' | 'mulher' | 'neutro'
+    this.avatar = 'sombra'; // retrato da mesa (ver AVATARS em auth.js)
     this.chips = 1000;
     this.holeCards = [];
     this.folded = false;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import Avatar, { AVATAR_LABELS } from './Avatar.jsx';
+import Avatar, { AVATAR_LABELS, AVATAR_IDS, normalizeAvatarId } from './Avatar.jsx';
 import { API_BASE } from '../constants.js';
 import { patternDefs } from './Card.jsx';
 import MiniTable from './MiniTable.jsx';
@@ -33,7 +33,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
   useEffect(() => {
     if (!token) return;
     fetch(`${API_BASE}/api/me`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
-      .then((r) => r.json()).then((d) => setAvatar(d.avatar || 'neutro')).catch(() => {});
+      .then((r) => r.json()).then((d) => setAvatar(normalizeAvatarId(d.avatar))).catch(() => {});
   }, [token]);
   const pickAvatar = (k) => {
     setAvatar(k);
@@ -69,16 +69,16 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
         </div>
         {avatar && (
           <>
-            <div className="text-xs uppercase tracking-wider mb-2 mt-4" style={{ color: 'var(--text-muted)' }}>Personagem na mesa</div>
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Personagem na mesa">
-              {['homem', 'mulher', 'neutro'].map((k) => (
+            <div className="text-xs uppercase tracking-wider mb-2 mt-4" style={{ color: 'var(--text-muted)' }}>Retrato na mesa</div>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Retrato na mesa">
+              {AVATAR_IDS.map((k) => (
                 <button key={k} role="radio" aria-checked={avatar === k} onClick={() => pickAvatar(k)} data-testid={`avatar-${k}`}
                   className="flex flex-col items-center gap-1 rounded-lg py-2 text-xs" style={{ minHeight: 44, border: `1px solid ${avatar === k ? 'var(--accent)' : 'var(--panel-border)'}`, background: avatar === k ? 'var(--accent-soft)' : 'transparent' }}>
-                  <Avatar kind={k} size={40} /><span>{AVATAR_LABELS[k]}</span>
+                  <Avatar kind={k} size={52} /><span>{AVATAR_LABELS[k]}</span>
                 </button>
               ))}
             </div>
-            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>O novo personagem aparece na próxima vez que você sentar numa mesa.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Salvo na sua conta: os outros jogadores veem o retrato escolhido na mesa.</p>
           </>
         )}
         <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Sua escolha fica salva neste navegador.</p>

@@ -157,3 +157,8 @@ Desfoque (`backdrop-filter`) só em painéis; o modo desempenho remove efeitos p
 - "Antes de entregar, rode `python3 e2e/qa_mobile.py 2,6,10 320x640,375x667,390x844,430x932` e confira cortes, 5 comunitárias e barra × jogador local."
 
 **Checklist de revisão:** contraste ≥ 4,5:1 · alvos ≥ 44 px · sem rolagem horizontal · sem cartas alheias no DOM · cor nunca é a única pista · variáveis em vez de valores soltos.
+
+## Retratos e dealer (Submundo)
+
+- **Retratos**: seis personagens originais em grafite e prata (`frontend/src/components/Avatar.jsx`): Estrategista, Dama de Espadas, Veterano, Sombra, Blefadora e Cartola. Cada um tem silhueta própria (topete, cabelo curto com franja, careca com barba, capuz, coque, cartola) e expressões para vez, vitória, desistência e all-in. A escolha é feita em Aparência (e no cadastro), fica salva na conta (`users.avatar`) e viaja no estado da mesa, então todos veem o mesmo retrato. O retrato fica atrás das cartas, acima do assento: nome, saldo e cronômetro continuam na placa. Ferramenta de conferência: `frontend/retratos.html` (dev).
+- **Dealer**: colete grafite com ♠ prata, viseira de crupiê. Sprite de 6 quadros gerado por `tools/sprites/build_dealer.py` (fluxo da skill sprite-pipeline: quadro-semente, tira inteira, escala e âncora únicas, prévia). A animação dispara no início da mão e a cada nova carta comunitária; sem movimento reduzido e com a tira carregada. Caso contrário, só a pose estática. O tamanho se ajusta à faixa livre entre os assentos de cima e as cartas comunitárias.

@@ -318,7 +318,7 @@ export default function SettingsPanel({
             className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg transition-all hover:brightness-125 text-sm font-medium"
             style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)', minHeight: 44 }}
           >
-            🎨 Aparência (prévia dos temas)
+            🎨 Aparência (temas, versos e retratos)
           </button>
           <button
             onClick={onOpenHelp}

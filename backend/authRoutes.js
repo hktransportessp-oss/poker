@@ -32,7 +32,9 @@ export function createAuthRouter(hooks = {}) {
   router.post('/avatar', rateLimit(20, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
-    res.json({ avatar: setAvatar(u.id, req.body?.avatar) });
+    const avatar = setAvatar(u.id, req.body?.avatar);
+    hooks.avatarChanged?.(u.id, avatar);
+    res.json({ avatar });
   });
   // Extrato: o jogador consulta as próprias movimentações de fichas.
   router.post('/ledger', rateLimit(30, 60_000), (req, res) => {

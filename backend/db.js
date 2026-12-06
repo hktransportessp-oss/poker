@@ -93,7 +93,9 @@ function addColumn(table, col, ddl) {
   const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
   if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
 }
-addColumn('users', 'avatar', "TEXT NOT NULL DEFAULT 'neutro'");
+addColumn('users', 'avatar', "TEXT NOT NULL DEFAULT 'sombra'");
+// Migra os valores da versão anterior (idempotente).
+db.exec("UPDATE users SET avatar='estrategista' WHERE avatar='homem'; UPDATE users SET avatar='dama' WHERE avatar='mulher'; UPDATE users SET avatar='sombra' WHERE avatar='neutro';");
 addColumn('official_tables', 'capacity', 'INTEGER NOT NULL DEFAULT 6');
 addColumn('official_tables', 'min_buy', 'INTEGER');
 addColumn('official_tables', 'max_buy', 'INTEGER');

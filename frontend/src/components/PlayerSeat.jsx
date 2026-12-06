@@ -116,7 +116,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
           data-testid={`seat-${p.id}`}
         >
           <div className="seat2-chair" aria-hidden="true" />
-          <span className="seat2-avatar">
+          <span className={`seat2-avatar ${isSelf ? 'seat2-avatar--self' : ''}`}>
             <Avatar
               kind={p.avatar}
               size={layout?.mobile ? 58 : 72}
@@ -221,6 +221,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
   const nextP = nextProps.p;
   return (
     prevP.chips === nextP.chips &&
+    prevP.avatar === nextP.avatar &&
     prevP.folded === nextP.folded &&
     prevP.isAllIn === nextP.isAllIn &&
     prevP.ready === nextP.ready &&

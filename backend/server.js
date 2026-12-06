@@ -326,6 +326,13 @@ const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) 
 tournamentTimer.unref?.();
 
 const adminHooks = {
+  // O jogador trocou de retrato: atualiza o assento (se estiver sentado) e avisa a mesa.
+  avatarChanged(userId, avatar) {
+    for (const [lobbyId, lobby] of lobbyManager.lobbies) {
+      const p = lobby.game.players.find((x) => x.id === userId);
+      if (p) { p.avatar = avatar; broadcastGameState(lobbyId); }
+    }
+  },
   cancelTournament,
   tournamentChanged() { tournamentTick(); broadcastLobbyList(); },
   openOfficial(id) { openOfficial(id); broadcastLobbyList(); },
