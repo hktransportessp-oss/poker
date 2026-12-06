@@ -1,6 +1,6 @@
 // backend/authRoutes.js
 import express from 'express';
-import { register, login, logout, userFromToken, rateLimit } from './auth.js';
+import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar } from './auth.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
 import * as rooms from './rooms.js';
@@ -12,7 +12,7 @@ export function createAuthRouter(hooks = {}) {
   router.use(express.json({ limit: '4kb' }));
 
   router.post('/register', rateLimit(5, 60_000), (req, res) => {
-    const r = register(req.body?.username, req.body?.password);
+    const r = register(req.body?.username, req.body?.password, req.body?.avatar);
     res.status(r.error ? 400 : 200).json(r);
   });
   router.post('/login', rateLimit(10, 60_000), (req, res) => {
@@ -26,7 +26,13 @@ export function createAuthRouter(hooks = {}) {
   router.post('/me', rateLimit(60, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
-    res.json({ username: u.username, chips: getBalance(u.id), bonusReadyAt: bonusReadyAt(u.id), isAdmin: u.isAdmin });
+    res.json({ username: u.username, chips: getBalance(u.id), bonusReadyAt: bonusReadyAt(u.id), isAdmin: u.isAdmin, avatar: avatarOf(u.id) });
+  });
+  // O jogador troca o próprio personagem (contas antigas começam como neutro).
+  router.post('/avatar', rateLimit(20, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token);
+    if (!u) return res.status(401).json({ error: 'invalid_session' });
+    res.json({ avatar: setAvatar(u.id, req.body?.avatar) });
   });
   // Extrato: o jogador consulta as próprias movimentações de fichas.
   router.post('/ledger', rateLimit(30, 60_000), (req, res) => {

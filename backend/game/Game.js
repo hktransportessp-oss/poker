@@ -419,6 +419,7 @@ export class Game {
       players: this.players.map(p => ({
         id: p.id,
         name: p.name,
+        avatar: p.avatar || 'neutro',
         chips: p.chips,
         folded: p.folded,
         currentBet: p.currentBet,

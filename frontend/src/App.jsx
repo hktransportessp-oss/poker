@@ -1,4 +1,5 @@
 import { loadTheme, saveTheme } from './utils/prefs.js';
+import Avatar, { AVATAR_LABELS } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import GameTable from './GameTable.jsx';
@@ -22,6 +23,7 @@ function LoginPage({ onLogin, invite = false }) {
   const [mode, setMode] = useState('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [avatar, setAvatar] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,7 @@ function LoginPage({ onLogin, invite = false }) {
       const res = await fetch(`${API_BASE}/api/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'neutro' } : {}) }),
       });
       const data = await res.json();
       if (data.error) setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
@@ -122,6 +124,34 @@ function LoginPage({ onLogin, invite = false }) {
           style={inputStyle}
           maxLength={128}
         />
+        {mode === 'register' && (
+          <fieldset className="mb-3" style={{ border: 'none', padding: 0 }}>
+            <legend className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>Seu personagem na mesa</legend>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Personagem na mesa">
+              {['homem', 'mulher', 'neutro'].map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={(avatar || 'neutro') === k}
+                  data-testid={`avatar-${k}`}
+                  onClick={() => setAvatar(k)}
+                  className="flex flex-col items-center gap-1 py-2 rounded-xl text-xs font-semibold transition-colors"
+                  style={{
+                    minHeight: 44,
+                    background: 'rgba(255,255,255,.04)',
+                    color: 'var(--text-primary)',
+                    border: `2px solid ${(avatar || 'neutro') === k ? 'var(--ds-silver-line, #c9ced6)' : 'var(--panel-border)'}`,
+                    boxShadow: (avatar || 'neutro') === k ? '0 0 0 2px rgba(201,206,214,.25)' : 'none',
+                  }}
+                >
+                  <Avatar kind={k} size={44} mood="idle" />
+                  {AVATAR_LABELS[k]}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {slow && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} role="status">O servidor está iniciando. Isso pode levar até 1 minuto — aguarde, não feche a página.</p>}
         {notice && <p className="text-sm mb-3" style={{ color: '#5fd08a' }} role="status">{notice}</p>}
         {error && <p className="text-sm mb-3" style={{ color: '#ff6b6b' }} role="alert">{error}</p>}

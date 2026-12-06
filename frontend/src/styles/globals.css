@@ -791,3 +791,34 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 }
 .theme-submundo .ov-toast { background: rgba(10, 11, 14, 0.94) !important; color: #f1f2f4 !important; border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important; }
 .theme-submundo .ov-toast * { color: inherit !important; }
+
+/* Mobile: o resultado da mão não cobre cartas comunitárias nem o pote; fica na faixa livre entre o pote e o assento local. */
+@media (max-width: 640px) {
+  .winner-overlay { top: 61% !important; max-width: 92vw; }
+  .winner-overlay .winner-themed { font-size: 18px !important; letter-spacing: .06em; }
+  .winner-overlay [data-testid="winner-banner"] { font-size: 13px !important; margin-top: 4px !important; padding: 4px 10px !important; background: rgba(8,9,12,.88) !important; }
+}
+
+/* ===== Personagens (Avatar) ===== */
+.avatar { display: inline-block; line-height: 0; flex: none; }
+.avatar svg { overflow: visible; }
+.avatar .av-body { transform-box: fill-box; transform-origin: 50% 100%; animation: av-breathe 4.2s ease-in-out infinite; animation-delay: var(--av-delay, 0s); }
+.avatar .av-head { transform-box: fill-box; transform-origin: 50% 90%; transition: transform .35s ease; }
+.avatar .av-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: av-blink 5.5s infinite; animation-delay: var(--av-delay, 0s); }
+.avatar--turn .av-head { animation: av-lean 1.6s ease-in-out infinite; }
+.avatar--win .av-body { animation: av-cheer .7s ease-in-out infinite; }
+.avatar--allin .av-head { animation: av-lean 0.9s ease-in-out infinite; }
+.avatar--fold .av-body { animation: none; transform: translateY(5px); }
+.avatar--fold .av-head { transform: rotate(10deg) translateY(2px); }
+@keyframes av-breathe { 0%,100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-0.8px) scaleY(1.025); } }
+@keyframes av-blink { 0%,93%,100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes av-lean { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg) translateY(-0.6px); } }
+@keyframes av-cheer { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .avatar .av-body, .avatar .av-eyes, .avatar .av-head { animation: none !important; }
+}
+
+/* Personagem sentado atrás das cartas, aparecendo acima do encosto da cadeira */
+.seat2-avatar { position: absolute; left: 50%; top: -52px; transform: translateX(-50%); z-index: 0; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.seat2--mobile .seat2-avatar { top: -42px; }
+.seat2--folded .seat2-avatar { opacity: .8; }
