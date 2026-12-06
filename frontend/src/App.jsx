@@ -8,6 +8,7 @@ import AdminPanel from './AdminPanel.jsx';
 import Logo from './components/Logo.jsx';
 import { WS_PORT, API_BASE } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
+import Arena from './Arena.jsx';
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -44,13 +45,13 @@ function FieldError({ id, msg }) {
   return msg ? <p id={id} role="alert" className="text-xs mt-1" style={{ color: '#ff8a8a' }}>{msg}</p> : null;
 }
 
-function LoginPage({ onLogin, invite = false }) {
-  const [mode, setMode] = useState('login');
+function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' }) {
+  const [mode, setMode] = useState(initialMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [avatar, setAvatar] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(intro);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -508,7 +509,11 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       </div>
     )}
     <Routes>
-      <Route path="/" element={<LoginPage onLogin={handleLogin} />} />
+      <Route path="/" element={
+        isConnected ? <Navigate to="/lobby" replace />
+          : isConnecting ? <ConnectionScreen status="connecting" attempt={0} onLogout={handleLogout} />
+            : <Arena renderAuth={(mode, intro) => <LoginPage key={`${mode}|${intro}`} onLogin={handleLogin} initialMode={mode} intro={intro} />} />
+      } />
       <Route path="/lobby" element={
         <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           <LobbyList
