@@ -44,16 +44,16 @@ with sync_playwright() as p:
         if pg.locator('.action-bar').count(): got=True;break
         pg.wait_for_timeout(400)
       pg.wait_for_timeout(300)
-      pg.screenshot(path=f'docs/screenshots/pr-mesa/mao_{N}j_{W}px.png')
+      pg.screenshot(path=f'docs/screenshots/design-md/matriz/mao_{N}j_{W}px.png')
       r=pg.evaluate(MEASURE); print(f'N={N} {W}x{H}','vez' if got else 'SEM-VEZ',json.dumps(r,ensure_ascii=False),flush=True)
       if got:
         pg.get_by_role('button',name='Aumentar').click(); pg.wait_for_timeout(300)
-        pg.screenshot(path=f'docs/screenshots/pr-mesa/aumentar_{N}j_{W}px.png')
+        pg.screenshot(path=f'docs/screenshots/design-md/matriz/aumentar_{N}j_{W}px.png')
         pn=pg.evaluate("()=>{const r=document.querySelector('.raise-panel').getBoundingClientRect();return r.left>=-0.5&&r.right<=innerWidth+0.5&&r.top>=-0.5&&r.bottom<=innerHeight+0.5}")
         print(f'  painel Aumentar dentro da tela: {pn}',flush=True)
       if N==6 and W==390 and got:
         inp=pg.locator('.raise-input'); inp.focus(); pg.set_viewport_size({'width':W,'height':480}); pg.wait_for_timeout(500)
-        pg.screenshot(path='docs/screenshots/pr-mesa/aumentar_teclado_390px.png')
+        pg.screenshot(path='docs/screenshots/design-md/matriz/aumentar_teclado_390px.png')
         pr=pg.evaluate("()=>{const r=document.querySelector('.raise-panel').getBoundingClientRect();const v=visualViewport;return {top:r.top,bottom:r.bottom,vvh:v.height,confirm:document.querySelector('.raise-panel .action-btn').getBoundingClientRect().bottom}}")
         print('teclado',pr)
       c.close(); bots.kill()
