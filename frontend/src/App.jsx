@@ -17,7 +17,32 @@ const AUTH_ERRORS = {
   too_many_requests: 'Muitas tentativas. Aguarde um minuto e tente de novo.',
   pending_approval: 'Seu cadastro ainda aguarda a aprovação do administrador.',
   blocked: 'Esta conta está bloqueada. Fale com o administrador.',
+  verification_pending: 'Seus dados cadastrais ainda não foram conferidos. Aguarde ou reenvie os dados corretos.',
+  verification_divergent: 'Os dados informados não conferem com o cadastro oficial. Corrija-os para continuar.',
+  too_many_attempts: 'Muitas tentativas de conferência. Fale com o administrador.',
+  nothing_to_correct: 'Não há dados para corrigir nesta conta.',
 };
+const FIELD_ERRORS = {
+  invalid_full_name: 'Informe nome e sobrenome, como no documento.',
+  invalid_cpf: 'CPF inválido. Confira os 11 dígitos.',
+  cpf_taken: 'Este CPF já está em uso em outra conta.',
+  invalid_birth_date: 'Data de nascimento inválida.',
+  future_birth_date: 'A data de nascimento não pode estar no futuro.',
+  underage: 'É preciso ter 18 anos completos para se cadastrar.',
+  invalid_username: 'Use 3 a 15 letras, números ou _.',
+  invalid_password: 'A senha deve ter entre 8 e 128 caracteres.',
+  username_taken: 'Esse nome de usuário já está em uso.',
+};
+const maskCpfInput = (v) => {
+  const d = String(v).replace(/\D/g, '').slice(0, 11);
+  return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+};
+// Data civil de hoje em São Paulo, só para limitar o seletor; a regra valendo é a do servidor.
+const todaySP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+
+function FieldError({ id, msg }) {
+  return msg ? <p id={id} role="alert" className="text-xs mt-1" style={{ color: '#ff8a8a' }}>{msg}</p> : null;
+}
 
 function LoginPage({ onLogin, invite = false }) {
   const [mode, setMode] = useState('login');
@@ -28,6 +53,17 @@ function LoginPage({ onLogin, invite = false }) {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [cpf, setCpf] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
+  // Se não der para saber o modo, pede todos os campos: o servidor é quem decide o que vale.
+  const [regMode, setRegMode] = useState('required');
+  useEffect(() => {
+    fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
+  }, []);
+  const askIdentity = (mode === 'register' || mode === 'correct') && (mode === 'correct' || regMode !== 'off');
+  const askFull = mode === 'correct' || regMode === 'required';
   const nameInputRef = useRef(null);
 
   useEffect(() => { nameInputRef.current?.focus(); }, [mode]);
@@ -36,21 +72,36 @@ function LoginPage({ onLogin, invite = false }) {
     if (loading) return;
     setError('');
     setNotice('');
+    setFieldErrors({});
     setLoading(true);
     setSlow(false);
     const slowTimer = setTimeout(() => setSlow(true), 5000);
     try {
-      const res = await fetch(`${API_BASE}/api/${mode === 'login' ? 'login' : 'register'}`, {
+      const path = mode === 'login' ? 'login' : mode === 'correct' ? 'verification/correct' : 'register';
+      const identity = askIdentity ? { birthDate, ...(askFull ? { fullName, cpf } : {}) } : {};
+      const res = await fetch(`${API_BASE}/api/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}) }),
+        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
       });
       const data = await res.json();
-      if (data.error) setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
-      else if (data.pending) {
+      if (data.error) {
+        if (data.field && FIELD_ERRORS[data.error]) setFieldErrors({ [data.field]: FIELD_ERRORS[data.error] });
+        else setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
+        if (mode === 'login' && (data.error === 'verification_divergent' || data.error === 'verification_pending')) setMode('correct');
+      } else if (mode === 'correct') {
+        setMode('login'); setPassword('');
+        setNotice(data.verification === 'verified' ? 'Dados cadastrais conferidos! Falta apenas a aprovação do administrador, se ainda não tiver sido dada.' : data.verification === 'divergent' ? 'Os dados ainda não conferem com o cadastro oficial.' : 'Dados recebidos. A conferência ainda está pendente; tente novamente mais tarde.');
+      } else if (data.pending) {
         setMode('login');
         setPassword('');
-        setNotice('Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
+        setNotice(data.verification === 'verified'
+          ? 'Cadastro enviado e dados cadastrais conferidos! Assim que o administrador aprovar, você poderá entrar.'
+          : data.verification === 'divergent'
+            ? 'Cadastro enviado, mas os dados não conferem com o cadastro oficial. Entre com seu usuário e senha para corrigi-los.'
+            : data.verification === 'pending'
+              ? 'Cadastro enviado. A conferência dos dados está pendente e será refeita; você também precisa da aprovação do administrador.'
+              : 'Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
       } else onLogin(data.username, data.token);
     } catch {
       setError('Não foi possível conectar ao servidor. Verifique sua internet e tente de novo em instantes.');
@@ -102,6 +153,13 @@ function LoginPage({ onLogin, invite = false }) {
           </button>
         </div>
 
+        {mode === 'correct' && (
+          <div className="mb-3 text-sm" role="status">
+            <p style={{ color: 'var(--text-primary)' }}>Corrigir dados cadastrais</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>Entre com seu usuário e senha e informe os dados como constam no documento.</p>
+            <button type="button" className="text-xs underline mt-1" style={{ color: 'var(--accent)' }} onClick={() => { setMode('login'); setError(''); setFieldErrors({}); }}>Voltar</button>
+          </div>
+        )}
         <input
           ref={nameInputRef}
           type="text"
@@ -124,6 +182,32 @@ function LoginPage({ onLogin, invite = false }) {
           style={inputStyle}
           maxLength={128}
         />
+        {askIdentity && (
+          <div className="mb-3" data-testid="identity-fields">
+            {askFull && (
+              <>
+                <input type="text" autoComplete="name" placeholder="Nome completo (como no documento)" value={fullName}
+                  onChange={(e) => setFullName(e.target.value)} className="w-full px-4 py-3 rounded-xl outline-none mt-0 transition-colors focus:border-[var(--accent)]"
+                  style={inputStyle} maxLength={100} aria-invalid={!!fieldErrors.fullName} aria-describedby="err-fullName" data-testid="reg-fullname" />
+                <FieldError id="err-fullName" msg={fieldErrors.fullName} />
+                <input type="text" inputMode="numeric" autoComplete="off" placeholder="CPF (000.000.000-00)" value={cpf}
+                  onChange={(e) => setCpf(maskCpfInput(e.target.value))} className="w-full px-4 py-3 rounded-xl outline-none mt-3 transition-colors focus:border-[var(--accent)]"
+                  style={inputStyle} maxLength={14} aria-invalid={!!fieldErrors.cpf} aria-describedby="err-cpf" data-testid="reg-cpf" />
+                <FieldError id="err-cpf" msg={fieldErrors.cpf} />
+              </>
+            )}
+            <label className="block text-xs mt-3 mb-1" style={{ color: 'var(--text-muted)' }} htmlFor="reg-birth">Data de nascimento</label>
+            <input id="reg-birth" type="date" autoComplete="bday" value={birthDate} max={todaySP()} onChange={(e) => setBirthDate(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl outline-none transition-colors focus:border-[var(--accent)]" style={inputStyle}
+              aria-invalid={!!fieldErrors.birthDate} aria-describedby="err-birthDate" data-testid="reg-birth" />
+            <FieldError id="err-birthDate" msg={fieldErrors.birthDate} />
+            <p className="text-[11px] mt-2 leading-snug" style={{ color: 'var(--text-muted)' }}>
+              {askFull
+                ? 'Pedimos nome, CPF e nascimento só para confirmar que você tem 18 anos ou mais e conferir seus dados no cadastro oficial. Guardamos apenas o necessário, e essas informações nunca aparecem para outros jogadores.'
+                : 'Pedimos a data de nascimento só para confirmar que você tem 18 anos ou mais. Ela não aparece para outros jogadores.'}
+            </p>
+          </div>
+        )}
         {mode === 'register' && (
           <fieldset className="mb-3" style={{ border: 'none', padding: 0 }}>
             <legend className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>Seu retrato na mesa</legend>
@@ -157,11 +241,11 @@ function LoginPage({ onLogin, invite = false }) {
         {error && <p className="text-sm mb-3" style={{ color: '#ff6b6b' }} role="alert">{error}</p>}
         <button
           onClick={handleSubmit}
-          disabled={loading || !username.trim() || !password}
+          disabled={loading || !username.trim() || !password || (askIdentity && (!birthDate || (askFull && (!fullName.trim() || cpf.replace(/\D/g, '').length !== 11))))}
           className="w-full font-bold py-3 rounded-xl transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
           style={{ background: 'var(--button-primary)', color: '#10131c', boxShadow: '0 6px 20px var(--accent-soft)' }}
         >
-          {loading ? 'Aguarde…' : mode === 'login' ? 'Entrar no salão' : 'Enviar cadastro'}
+          {loading ? 'Aguarde…' : mode === 'login' ? 'Entrar no salão' : mode === 'correct' ? 'Reenviar dados' : 'Enviar cadastro'}
         </button>
         {mode === 'register' && (
           <p className="text-xs mt-4 text-center" style={{ color: 'var(--text-muted)' }}>

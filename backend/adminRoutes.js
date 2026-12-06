@@ -1,7 +1,8 @@
 // backend/adminRoutes.js — API do painel de administração (somente conta admin)
 import express from 'express';
 import { db } from './db.js';
-import { userFromToken, rateLimit, deleteSessionsFor, ledger } from './auth.js';
+import { userFromToken, rateLimit, deleteSessionsFor, ledger, identitySummary, retryVerification } from './auth.js';
+import { registrationMode } from './registration.js';
 import { isAdminName } from './config.js';
 import * as rooms from './rooms.js';
 import * as wallet from './wallet.js';
@@ -32,12 +33,14 @@ export function createAdminRouter(hooks = {}) {
   const targetUser = (id) => db.prepare('SELECT id, username, status FROM users WHERE id = ?').get(String(id || ''));
 
   router.post('/users', (req, res) => {
-    const users = db.prepare('SELECT id, username, status, chips, created_at FROM users ORDER BY created_at DESC').all();
+    const users = db.prepare('SELECT id, username, status, verification, chips, created_at FROM users ORDER BY created_at DESC').all();
     const links = db.prepare('SELECT user_id, room_id FROM room_members').all();
     const byUser = new Map();
     for (const l of links) { if (!byUser.has(l.user_id)) byUser.set(l.user_id, []); byUser.get(l.user_id).push(l.room_id); }
     res.json({
-      users: users.map((u) => ({ ...u, isAdmin: isAdminName(u.username), rooms: byUser.get(u.id) || [] })),
+      mode: registrationMode(),
+      // Só nome e CPF mascarado; nascimento e CPF completo nunca saem do servidor.
+      users: users.map((u) => ({ ...u, isAdmin: isAdminName(u.username), rooms: byUser.get(u.id) || [], identity: identitySummary(u.id) })),
     });
   });
 
@@ -49,6 +52,15 @@ export function createAdminRouter(hooks = {}) {
     for (const roomId of Array.isArray(req.body.roomIds) ? req.body.roomIds : []) rooms.addMember(String(roomId), u.id);
     hooks.onMembershipChanged?.(u.id);
     ok(res);
+  });
+
+  // Refaz a consulta cadastral (ex.: o provedor estava fora do ar). Não aprova ninguém.
+  router.post('/verify', async (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    const r = await retryVerification(u.id);
+    if (r.error) return fail(res, r.error);
+    ok(res, { verification: r.verification });
   });
 
   // Recusar = apagar um cadastro que ainda está pendente.

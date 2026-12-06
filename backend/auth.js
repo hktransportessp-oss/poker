@@ -2,6 +2,8 @@
 import crypto from 'node:crypto';
 import { db } from './db.js';
 import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
+import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP } from './registration.js';
+import { verifyIdentity } from './datavalid.js';
 
 export const STARTING_CHIPS = 10000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -53,20 +55,103 @@ export function setAvatar(userId, avatar) {
   return a;
 }
 
-export function register(username, password, avatar) {
-  username = String(username || '').trim();
-  password = String(password || '');
-  if (!USERNAME_RE.test(username)) return { error: 'invalid_username' };
-  if (password.length < 8 || password.length > 128) return { error: 'invalid_password' };
-  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return { error: 'username_taken' };
+const MAX_VERIFY_ATTEMPTS = Math.max(1, Number(process.env.VERIFY_MAX_ATTEMPTS) || 5);
+const OUTCOME_TO_STATE = { confirmed: 'verified', divergent: 'divergent', inconclusive: 'pending' };
+
+/** Consulta o Datavalid e grava só o desfecho. Falha ou resposta estranha = 'pending'; o modo do cadastro nunca muda por causa disso. */
+async function runVerification(userId, { cpf, name, birthDate }, deps = {}) {
+  const r = await (deps.verify || verifyIdentity)({ cpf, name, birthDate });
+  const state = OUTCOME_TO_STATE[r.outcome] || 'pending';
+  db.prepare('UPDATE users SET verification = ? WHERE id = ?').run(state, userId);
+  db.prepare('UPDATE user_identity SET checked_at = ?, attempts = attempts + 1, last_reason = ? WHERE user_id = ?')
+    .run(Date.now(), r.reason || r.outcome, userId);
+  return state;
+}
+
+/** Valida os campos novos conforme o modo. Devolve { error, field } ou os dados normalizados. */
+function validateIdentityInput(mode, input, today) {
+  const birth = validateBirthDate(input.birthDate, today);
+  if (birth.error) return { error: birth.error, field: 'birthDate' };
+  if (mode !== 'required') return { ok: true, birthDate: birth.birthDate };
+  const name = normalizeFullName(input.fullName);
+  if (name.error) return { error: name.error, field: 'fullName' };
+  const cpf = validateCpf(input.cpf);
+  if (cpf.error) return { error: cpf.error, field: 'cpf' };
+  return { ok: true, birthDate: birth.birthDate, fullName: name.name, cpf: cpf.cpf };
+}
+
+function cpfInUse(hash, exceptUserId = null) {
+  const row = db.prepare(
+    `SELECT 1 FROM user_identity i JOIN users u ON u.id = i.user_id
+     WHERE i.cpf_hash = ? AND u.verification IN ('verified','pending') AND u.id != ?`).get(hash, exceptUserId || '');
+  return !!row;
+}
+
+/** Cadastro. Aceita (input) ou, por compatibilidade, (username, password, avatar). */
+export async function register(a, b, c, deps = {}) {
+  const input = typeof a === 'object' && a !== null ? a : { username: a, password: b, avatar: c };
+  const mode = deps.mode || registrationMode();
+  const username = String(input.username || '').trim();
+  const password = String(input.password || '');
+  if (!USERNAME_RE.test(username)) return { error: 'invalid_username', field: 'username' };
+  if (password.length < 8 || password.length > 128) return { error: 'invalid_password', field: 'password' };
+  if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) return { error: 'username_taken', field: 'username' };
   // O nome do administrador é reservado: só a conta criada na partida do servidor pode usá-lo.
-  if (isAdminName(username)) return { error: 'username_taken' };
+  if (isAdminName(username)) return { error: 'username_taken', field: 'username' };
+  let data = null;
+  if (mode !== 'off') {
+    data = validateIdentityInput(mode, input, deps.today || todaySP());
+    if (data.error) return data;
+    if (mode === 'required' && cpfInUse(cpfHash(data.cpf))) return { error: 'cpf_taken', field: 'cpf' };
+  }
   const id = crypto.randomUUID();
-  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
-    .run(id, username, hashPassword(password), STARTING_CHIPS, normalizeAvatar(avatar), Date.now());
+  const verification = mode === 'off' ? 'legacy' : mode === 'declared' ? 'declared' : 'pending';
+  db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, verification, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)")
+    .run(id, username, hashPassword(password), STARTING_CHIPS, normalizeAvatar(input.avatar), verification, Date.now());
   ledger(id, STARTING_CHIPS, 'welcome_bonus');
-  // Sem sessão: a conta só entra depois que o admin aprovar.
-  return { pending: true, username };
+  if (data) {
+    db.prepare('INSERT INTO user_identity (user_id, full_name, cpf, cpf_hash, birth_date, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(id, data.fullName || null, data.cpf || null, data.cpf ? cpfHash(data.cpf) : null, data.birthDate, Date.now());
+  }
+  let state = verification;
+  if (mode === 'required') state = await runVerification(id, { cpf: data.cpf, name: data.fullName, birthDate: data.birthDate }, deps);
+  // Sem sessão: a conta só entra depois que o admin aprovar (e, no modo obrigatório, depois da verificação).
+  return { pending: true, username, verification: mode === 'off' ? null : state };
+}
+
+/** Corrigir os dados quando a consulta apontou divergência (ou ficou pendente). Exige usuário e senha. */
+export async function correctIdentity(input, deps = {}) {
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(input.username || '').trim());
+  const ok = user ? verifyPassword(String(input.password || ''), user.password_hash) : (hashPassword('x'), false);
+  if (!ok) return { error: 'invalid_credentials' };
+  if (user.status === 'blocked') return { error: 'blocked' };
+  if (!['divergent', 'pending'].includes(user.verification)) return { error: 'nothing_to_correct' };
+  const data = validateIdentityInput('required', input, deps.today || todaySP());
+  if (data.error) return data;
+  const hash = cpfHash(data.cpf);
+  if (cpfInUse(hash, user.id)) return { error: 'cpf_taken', field: 'cpf' };
+  const cur = db.prepare('SELECT attempts FROM user_identity WHERE user_id = ?').get(user.id);
+  if ((cur?.attempts || 0) >= MAX_VERIFY_ATTEMPTS) return { error: 'too_many_attempts' };
+  db.prepare(`INSERT INTO user_identity (user_id, full_name, cpf, cpf_hash, birth_date, created_at) VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(user_id) DO UPDATE SET full_name = excluded.full_name, cpf = excluded.cpf, cpf_hash = excluded.cpf_hash, birth_date = excluded.birth_date`)
+    .run(user.id, data.fullName, data.cpf, hash, data.birthDate, Date.now());
+  const state = await runVerification(user.id, { cpf: data.cpf, name: data.fullName, birthDate: data.birthDate }, deps);
+  return { ok: true, verification: state };
+}
+
+/** Admin: refaz a consulta com os dados já guardados (por exemplo depois de uma falha do provedor). */
+export async function retryVerification(userId, deps = {}) {
+  const row = db.prepare('SELECT u.verification, i.full_name, i.cpf, i.birth_date FROM users u JOIN user_identity i ON i.user_id = u.id WHERE u.id = ?').get(userId);
+  if (!row || !row.cpf || !row.full_name) return { error: 'no_identity_data' };
+  if (!['pending', 'divergent'].includes(row.verification)) return { error: 'nothing_to_verify' };
+  const state = await runVerification(userId, { cpf: row.cpf, name: row.full_name, birthDate: row.birth_date }, deps);
+  return { ok: true, verification: state };
+}
+
+/** Dados para o painel do admin: nome e CPF mascarado. Nascimento e CPF completo nunca saem do servidor. */
+export function identitySummary(userId) {
+  const r = db.prepare('SELECT full_name, cpf, checked_at, attempts FROM user_identity WHERE user_id = ?').get(userId);
+  return r ? { fullName: r.full_name, cpfMasked: maskCpf(r.cpf), checkedAt: r.checked_at, attempts: r.attempts } : null;
 }
 
 export function login(username, password) {
@@ -77,16 +162,18 @@ export function login(username, password) {
   if (!ok) return { error: 'invalid_credentials' };
   if (user.status === 'pending') return { error: 'pending_approval' };
   if (user.status === 'blocked') return { error: 'blocked' };
+  // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
+  if (BLOCKING_VERIFICATION.has(user.verification)) return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
   return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin: isAdminName(user.username) };
 }
 
 export function userFromToken(token) {
   if (!token || typeof token !== 'string') return null;
   const row = db.prepare(
-    `SELECT u.id, u.username, u.chips, u.status FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.username, u.chips, u.status, u.verification FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`
   ).get(sha256(token), Date.now());
-  if (!row || row.status !== 'approved') return null;
+  if (!row || row.status !== 'approved' || BLOCKING_VERIFICATION.has(row.verification)) return null;
   return { ...row, isAdmin: isAdminName(row.username) };
 }
 
