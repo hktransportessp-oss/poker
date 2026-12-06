@@ -74,7 +74,7 @@ export class Tournament {
   /** Hora de começar por horário marcado? */
   shouldAutoStart(game) {
     return this.status === 'registration' && this.startAt != null && this.now() >= this.startAt
-      && this.registered(game).length >= 2 && !game.handInProgress;
+      && this.registered(game).length >= Math.max(2, game.tournamentMin || 2) && !game.handInProgress;
   }
 
   /**

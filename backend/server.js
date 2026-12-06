@@ -20,6 +20,8 @@ import { createAuthRouter } from './authRoutes.js';
 import { refundOrphanedStakes } from './wallet.js';
 import { ensureAdminAccount } from './auth.js';
 import * as official from './official.js';
+import * as tournaments from './tournaments.js';
+import * as wallet from './wallet.js';
 import { ADMIN_USERNAME } from './config.js';
 import { db } from './db.js';
 import { roomsForUser } from './rooms.js';
@@ -205,30 +207,132 @@ function openOfficial(id) {
   officialLobbies.set(id, lobbyId);
   setupLobbyCallbacks(lobbyId);
 }
-function closeOfficial(id, { force = false } = {}) {
+/** Encerramento seguro: bloqueia novas mãos, espera a mão atual acabar, devolve o saldo da mesa (uma vez) e avisa a todos. */
+const closingQueue = new Map(); // lobbyId -> { officialId, reopen, message }
+function requestGracefulClose(lobbyId, opts = {}) {
+  const lobby = lobbyManager.getLobby(lobbyId);
+  if (!lobby) return false;
+  lobbyManager.requestClose(lobbyId);
+  closingQueue.set(lobbyId, opts);
+  broadcastSystemMessage(lobbyId, 'Esta mesa será encerrada ao fim da mão atual. Suas fichas voltam para a carteira.');
+  broadcastGameState(lobbyId);
+  broadcastLobbyList();
+  return true;
+}
+function finalizeClose(lobbyId, opts) {
+  const lobby = lobbyManager.getLobby(lobbyId);
+  if (lobby) {
+    const users = new Set();
+    for (const player of [...lobby.players.values()]) lobbyManager.cashOut(lobby, player); // idempotente
+    clientRegistry.forEach((ws, client) => {
+      if (client.lobbyId === lobbyId && ws.readyState === 1) {
+        users.add(client);
+        client.lobbyId = null;
+        ws.send(JSON.stringify({ type: 'error', code: 'lobby_not_found', message: opts.message || 'Esta mesa foi encerrada. Suas fichas voltaram para a carteira.' }));
+      }
+    });
+    lobbyManager.removeLobby(lobbyId);
+    for (const client of users) {
+      const ws = [...clientRegistry.entries()].find(([, c]) => c === client)?.[0];
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'wallet', chips: wallet.getBalance(client.userId) }));
+    }
+  }
+  closingQueue.delete(lobbyId);
+  if (opts.officialId) {
+    officialLobbies.delete(opts.officialId);
+    if (opts.reopen && official.getOfficialRaw(opts.officialId)?.enabled) openOfficial(opts.officialId);
+  }
+  broadcastLobbyList();
+}
+function closingTick() {
+  for (const [lobbyId, opts] of [...closingQueue.entries()]) {
+    const lobby = lobbyManager.getLobby(lobbyId);
+    if (!lobby) { closingQueue.delete(lobbyId); continue; }
+    const g = lobby.game;
+    if (g.handInProgress || g._allInResolving || g._revealInProgress) continue;
+    finalizeClose(lobbyId, opts);
+  }
+}
+const closingTimer = setInterval(() => { try { closingTick(); } catch (e) { console.error('[encerramento]', e.message); } }, 1000);
+closingTimer.unref?.();
+
+/** Fecha a mesa oficial. force = encerrar com segurança mesmo com gente sentada; sem force, só se estiver vazia. */
+function closeOfficial(id, { force = false, reopen = false, keepClosed = false } = {}) {
   const lobbyId = officialLobbies.get(id);
   if (!lobbyId) return true;
   const lobby = lobbyManager.getLobby(lobbyId);
   if (lobby && lobby.players.size > 0 && !force) return false;
+  if (!lobby) { officialLobbies.delete(id); return true; }
+  const seated = lobby.game.players.some((p) => !p.isSpectator) || lobby.players.size > 0 || lobby.game.handInProgress;
+  if (!seated) { finalizeClose(lobbyId, { officialId: id, reopen }); return true; }
+  requestGracefulClose(lobbyId, { officialId: id, reopen, message: reopen ? 'A mesa foi reiniciada com novas regras. Suas fichas voltaram para a carteira.' : undefined });
+  return true;
+}
+
+// ---- Torneios agendados: abre a mesa antes do horário, confere o mínimo, registra a classificação ----
+function openTournamentLobby(t) {
+  const lobbyId = lobbyManager.createLobby(adminUserId(), {
+    roomId: t.room_id, name: t.name, description: 'Torneio agendado', mode: 'tournament',
+    startingChips: t.starting_chips, smallBlind: t.small_blind, bigBlind: t.small_blind * 2,
+    startAt: t.start_at, levelMinutes: t.level_minutes, maxPlayers: t.max_players, minPlayers: t.min_players, tournamentId: t.id,
+  });
+  setupLobbyCallbacks(lobbyId);
+  tournaments.setStatus(t.id, 'open', { lobbyId });
+  broadcastLobbyList();
+  return lobbyId;
+}
+
+function cancelTournament(id, reason) {
+  const t = tournaments.getRaw(id);
+  if (!t || ['finished', 'cancelled'].includes(t.status)) return false;
+  const lobby = t.lobby_id && lobbyManager.getLobby(t.lobby_id);
   if (lobby) {
-    // Devolve as fichas de quem ainda está sentado (idempotente) e avisa as pessoas na mesa.
-    for (const player of [...lobby.players.values()]) lobbyManager.cashOut(lobby, player);
     clientRegistry.forEach((ws, client) => {
-      if (client.lobbyId === lobbyId && ws.readyState === 1) {
+      if (client.lobbyId === t.lobby_id && ws.readyState === 1) {
         client.lobbyId = null;
-        ws.send(JSON.stringify({ type: 'error', code: 'lobby_not_found', message: 'Esta mesa foi encerrada pelo administrador.' }));
+        ws.send(JSON.stringify({ type: 'error', code: 'lobby_not_found', message: `Torneio cancelado: ${reason}` }));
       }
     });
-    lobbyManager.removeLobby(lobbyId);
+    lobbyManager.removeLobby(t.lobby_id);
   }
-  officialLobbies.delete(id);
+  tournaments.setStatus(id, 'cancelled', { reason });
   broadcastLobbyList();
   return true;
 }
 
+function tournamentTick() {
+  const now = Date.now();
+  for (const t of tournaments.dueForOpen(now)) openTournamentLobby(t);
+  for (const t of tournaments.activeWithLobby()) {
+    const lobby = lobbyManager.getLobby(t.lobby_id);
+    if (!lobby) {
+      if (t.status === 'open' && now < t.start_at) openTournamentLobby(t);           // servidor reiniciou antes do início
+      else cancelTournament(t.id, 'o servidor reiniciou durante o torneio');
+      continue;
+    }
+    const g = lobby.game;
+    if (t.status === 'open' && now >= t.start_at) {
+      const seated = g.players.filter((p) => !p.isSpectator).length;
+      if (seated < Math.max(2, t.min_players)) cancelTournament(t.id, `faltaram jogadores (mínimo ${t.min_players}, sentaram ${seated})`);
+      else tournaments.setStatus(t.id, 'running');
+    } else if (t.status === 'running' && g.tournament?.status === 'finished') {
+      tournaments.saveStandings(t.id, g.tournament.standings);
+      tournaments.setStatus(t.id, 'finished', { finishedAt: now });
+      broadcastLobbyList();
+    }
+  }
+}
+const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) { console.error('[torneios]', e.message); } }, 2000);
+tournamentTimer.unref?.();
+
 const adminHooks = {
+  cancelTournament,
+  tournamentChanged() { tournamentTick(); broadcastLobbyList(); },
   openOfficial(id) { openOfficial(id); broadcastLobbyList(); },
+  enableOfficial(id) { official.setEnabled(id, true); openOfficial(id); broadcastLobbyList(); },
+  disableOfficial(id) { official.setEnabled(id, false); closeOfficial(id, { force: true }); },
   closeOfficial,
+  requestGracefulClose,
   officialStatus(id) {
     const lobbyId = officialLobbies.get(id);
     const lobby = lobbyId && lobbyManager.getLobby(lobbyId);
@@ -404,7 +508,7 @@ wss.on('connection', (ws) => {
 });
 
 ensureAdminAccount();
-for (const o of official.listOfficial()) openOfficial(o.id);
+for (const o of official.listOfficial()) if (o.enabled) openOfficial(o.id);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {

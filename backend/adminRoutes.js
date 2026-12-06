@@ -6,6 +6,8 @@ import { isAdminName } from './config.js';
 import * as rooms from './rooms.js';
 import * as wallet from './wallet.js';
 import * as official from './official.js';
+import * as tournaments from './tournaments.js';
+import * as handLog from './handLog.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -124,7 +126,7 @@ export function createAdminRouter(hooks = {}) {
     if (n.error) return fail(res, n.error);
     const id = req.body.id ? String(req.body.id) : null;
     const r = official.saveOfficial(id, n.data);
-    if (r.error) return fail(res, r.error, 404);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
     // Mesa nova abre na hora; ao editar, reabre (mesa vazia) para aplicar as novas regras.
     let applied = true;
     if (id) applied = hooks.closeOfficial?.(id) !== false;
@@ -132,20 +134,64 @@ export function createAdminRouter(hooks = {}) {
     ok(res, { id: r.id, applied });
   });
 
+  // Reiniciar: aplica as regras salvas. Com gente sentada, a mesa fecha ao fim da mão e reabre limpa.
   router.post('/official-reopen', (req, res) => {
     const id = String(req.body.id || '');
     if (!official.getOfficialRaw(id)) return fail(res, 'not_found', 404);
-    hooks.closeOfficial?.(id, { force: true });
-    hooks.openOfficial?.(id);
+    if (!official.getOfficialRaw(id).enabled) { hooks.enableOfficial?.(id); return ok(res); }
+    hooks.closeOfficial?.(id, { force: true, reopen: true });
+    hooks.openOfficial?.(id); // abre se estava fechada; não faz nada se o fechamento está pendente
+    ok(res);
+  });
+
+  // Encerrar: a mão ativa termina, o saldo da mesa volta uma única vez e a mesa fica fechada até ser reaberta.
+  router.post('/official-close', (req, res) => {
+    const id = String(req.body.id || '');
+    if (!official.getOfficialRaw(id)) return fail(res, 'not_found', 404);
+    hooks.disableOfficial?.(id);
     ok(res);
   });
 
   router.post('/official-delete', (req, res) => {
     const id = String(req.body.id || '');
+    if (!official.getOfficialRaw(id)) return fail(res, 'not_found', 404);
     hooks.closeOfficial?.(id, { force: true });
-    if (!official.deleteOfficial(id)) return fail(res, 'not_found', 404);
+    official.deleteOfficial(id);
     ok(res);
   });
+
+  // ---- Torneios agendados ----
+  router.post('/tournament-list', (req, res) => {
+    const rows = tournaments.list({ roomIds: null });
+    res.json({ tournaments: rows.map((t) => ({ ...t, entries: tournaments.entries(t.id) })) });
+  });
+  router.post('/tournament-save', (req, res) => {
+    const n = tournaments.normalize(req.body);
+    if (n.error) return fail(res, n.error);
+    if (req.body.id) {
+      const r = tournaments.update(String(req.body.id), n.data);
+      if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+      return ok(res, { id: r.id });
+    }
+    const id = tournaments.create(n.data);
+    hooks.tournamentChanged?.();
+    ok(res, { id });
+  });
+  router.post('/tournament-cancel', (req, res) => {
+    const id = String(req.body.id || '');
+    if (!tournaments.getRaw(id)) return fail(res, 'not_found', 404);
+    const done = hooks.cancelTournament?.(id, String(req.body.reason || 'cancelado pelo administrador').slice(0, 120));
+    if (!done) return fail(res, 'tournament_closed');
+    ok(res);
+  });
+
+  // ---- Histórico de mãos (consulta por ID) ----
+  router.post('/hand', (req, res) => {
+    const h = handLog.getHand(req.body.id);
+    if (!h) return fail(res, 'not_found', 404);
+    res.json({ hand: h });
+  });
+  router.post('/hands', (req, res) => res.json({ hands: handLog.listHands({ q: req.body.q, limit: req.body.limit }) }));
 
   router.post('/rooms', (req, res) => res.json({ rooms: rooms.listRooms() }));
 

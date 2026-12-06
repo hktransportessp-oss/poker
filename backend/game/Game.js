@@ -94,6 +94,7 @@ export class Game {
     const player = this.players.find(p => p.id === playerId);
     if (!player) return { success: false, message: 'Jogador não encontrado.' };
     if (!player.isSpectator) return { success: false, message: 'Você já está na partida.' };
+    if (this.maxSeats && this.players.filter(p => !p.isSpectator).length >= this.maxSeats) return { success: false, message: 'Mesa cheia: todas as vagas estão ocupadas.' };
     if (this.tournament) {
       if (this.tournament.status === 'running') return { success: false, message: 'As inscrições deste torneio já foram encerradas.' };
       if (this.tournament.status === 'finished') return { success: false, message: 'Este torneio já terminou.' };
@@ -135,7 +136,8 @@ export class Game {
   startTournament() {
     const t = this.tournament;
     if (!t || t.status !== 'registration') return { success: false, message: 'O torneio já começou ou terminou.' };
-    if (t.registered(this).length < 2) return { success: false, message: 'São necessários pelo menos 2 inscritos.' };
+    const need = Math.max(2, this.tournamentMin || 2);
+    if (t.registered(this).length < need) return { success: false, message: `São necessários pelo menos ${need} inscritos.` };
     if (this.handInProgress) return { success: false, message: 'Aguarde a mão atual.' };
     this.firstHandStarted = true;
     this.startHand();
@@ -144,6 +146,7 @@ export class Game {
 
   startHand() {
     if (this._onTimerReset) this._onTimerReset();
+    if (this.closing) return;
     if (this.tournament?.status === 'finished') return;
     if (this.tournament?.status === 'registration') this.tournament.begin(this);
     startHand(this);
@@ -447,6 +450,11 @@ export class Game {
       startingChips: this.startingChips,
       adminId: this.adminId,
       tournament: this.tournament ? this.tournament.view(this) : null,
+      mode: this.mode,
+      minBuyIn: this.minBuyIn ?? this.startingChips,
+      maxBuyIn: this.maxBuyIn ?? this.startingChips,
+      maxSeats: this.maxSeats || 10,
+      closing: !!this.closing,
     };
   }
 }

@@ -1,6 +1,7 @@
 // backend/BroadcastScheduler.js
 import { getDealerMessage } from './game/dealerMessages.js';
 import { handNamePt } from './game/handNames.js';
+import { recordHand } from './handLog.js';
 
 export class BroadcastScheduler {
   constructor(lobbyManager, clientRegistry, broadcastFns, timerUtils) {
@@ -102,7 +103,8 @@ export class BroadcastScheduler {
           }
         }
 
-        const historyEntry = `Mão: ${handNamePt(state.winner.handName)} - Vencedor: ${state.winner.names} (Pote: ${Number(state.winner.winnings).toLocaleString('pt-BR')})`;
+        const handId = recordHand({ id: lobbyId, settings: lobby.settings }, state);
+        const historyEntry = `Mão${handId ? ' #' + handId : ''}: ${handNamePt(state.winner.handName)} - Vencedor: ${state.winner.names} (Pote: ${Number(state.winner.winnings).toLocaleString('pt-BR')})`;
         this.lobbyManager.addHandHistory(lobbyId, historyEntry);
       }
 
