@@ -35,8 +35,14 @@ export function ledger(userId, delta, reason) {
     .run(userId, delta, reason, Date.now(), bal);
 }
 
-export const AVATARS = ['homem', 'mulher', 'neutro'];
-export function normalizeAvatar(v) { return AVATARS.includes(v) ? v : 'neutro'; }
+// Seis retratos do Submundo. Os valores antigos do cadastro (homem/mulher/neutro) viram um retrato inicial.
+export const AVATARS = ['estrategista', 'dama', 'veterano', 'sombra', 'blefadora', 'cartola'];
+const LEGACY_AVATARS = { homem: 'estrategista', mulher: 'dama', neutro: 'sombra' };
+export const DEFAULT_AVATAR = 'sombra';
+export function normalizeAvatar(v) {
+  if (AVATARS.includes(v)) return v;
+  return LEGACY_AVATARS[v] || DEFAULT_AVATAR;
+}
 /** Personagem escolhido na conta (neutro se não houver). */
 export function avatarOf(userId) {
   return normalizeAvatar(db.prepare('SELECT avatar FROM users WHERE id = ?').get(userId)?.avatar);
