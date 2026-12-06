@@ -9,6 +9,7 @@ import GameOverlays from './components/GameOverlays.jsx';
 import ChipStack from './components/ChipStack.jsx';
 import GameContext from './context/GameContext';
 import useWallet from './hooks/useWallet.js';
+import TableHeader from './components/TableHeader.jsx';
 import TournamentPanel from './components/TournamentPanel.jsx';
 import HelpModal from './components/HelpModal.jsx';
 import { IconChat, IconGear, IconCheck } from './components/icons.jsx';
@@ -541,8 +542,7 @@ export default function GameTable({
             zIndex: 70,
             width: '44px',
             height: '44px',
-            left: layout.mobile ? `calc(10px + ${viewport.safe.left}px)` : 16,
-            top: layout.mobile ? `calc(${viewport.safe.top}px + 4px)` : undefined,
+            ...(layout.mobile ? { right: `calc(10px + 44px + 8px + ${viewport.safe.right}px)`, top: `calc(${viewport.safe.top}px + ${layout.landscape ? 2 : 50}px)` } : { left: 16 }),
             bottom: layout.mobile ? undefined : 16,
             background: 'var(--panel-bg)',
             border: '1px solid var(--panel-border)',
@@ -570,7 +570,7 @@ export default function GameTable({
             </div>
           )}
 
-        <div className="absolute z-40" style={{ zIndex: 70, right: layout.mobile ? `calc(10px + ${viewport.safe.right}px)` : 8, top: layout.mobile ? `calc(${viewport.safe.top}px + 4px)` : 8 }}>
+        <div className="absolute z-40" style={{ zIndex: 70, right: layout.mobile ? `calc(10px + ${viewport.safe.right}px)` : 8, top: layout.mobile ? `calc(${viewport.safe.top}px + ${layout.landscape ? 2 : 50}px)` : 8 }}>
           <div className="relative">
             <button
               onClick={() => setShowSettings(!showSettings)}
@@ -619,7 +619,12 @@ export default function GameTable({
           </div>
         </div>
 
+        {layout.mobile && (
+          <TableHeader layout={layout} safe={viewport.safe} tableName={gameState.tableName} smallBlind={gameState.smallBlind} bigBlind={gameState.bigBlind}
+            level={gameState.tournament?.status === 'running' ? gameState.tournament.level : null} onBack={onReturnToLobby} />
+        )}
         <TournamentPanel
+          topOffset={layout.mobile ? (viewport.safe?.top || 0) + layout.headerH + 4 : undefined}
           tournament={gameState.tournament}
           isOwner={isAdmin}
           safeTop={viewport.safe?.top || 0}
@@ -654,12 +659,11 @@ export default function GameTable({
               position: 'absolute',
               left: stack.x,
               top: stack.y,
-              marginLeft: -20,
-              marginTop: -20,
+              transform: 'translate(-50%, -50%)',
               pointerEvents: 'none',
             }}
           >
-            <ChipStack amount={stack.chips} currentBet={stack.currentBet} />
+            {stack.currentBet > 0 && <div className="bet-marker" data-testid="bet-marker"><i /> {Number(stack.currentBet).toLocaleString('pt-BR')}</div>}
           </div>
         ))}
 
@@ -701,6 +705,12 @@ export default function GameTable({
             canReveal={canReveal}
             onReveal={handleRevealCards}
           />
+        )}
+
+        {layout.mobile && !layout.landscape && !myTurn && !canReveal && gameState.handInProgress && !gameState.winner && currentPlayer && !currentPlayer.isSpectator && (
+          <div className="wait-bar" data-testid="wait-bar" style={{ bottom: `calc(${viewport.safe.bottom}px + 8px)` }}>
+            {currentPlayer.folded ? 'Você desistiu desta mão' : `Vez de ${gameState.players.find((x) => x.id === gameState.currentPlayerId)?.name || '…'}`}
+          </div>
         )}
 
         <GameOverlays

@@ -48,8 +48,8 @@ export default function Leaderboard({ players, currentRound, layout, safe }) {
         border: '1px solid var(--panel-border)',
         ...(mobile
           ? isMinimized
-            ? { top: (safe?.top || 0) + 4, left: 62 + (safe?.left || 0), maxWidth: 'calc(100% - 132px)' }
-            : { top: (safe?.top || 0) + 56, left: 8, right: 8, maxHeight: 'calc(var(--vvh, 100dvh) - 140px)', overflowY: 'auto' }
+            ? { top: (safe?.top || 0) + (layout?.headerH || 52) + 4, left: 8 + (safe?.left || 0), maxWidth: 'calc(50% - 40px)' }
+            : { top: (safe?.top || 0) + (layout?.headerH || 52), left: 8, right: 8, maxHeight: 'calc(var(--vvh, 100dvh) - 140px)', overflowY: 'auto' }
           : { top: 8, left: 8 }),
       }}
     >

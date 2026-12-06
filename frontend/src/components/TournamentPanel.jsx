@@ -8,7 +8,7 @@ const fmtClock = (ms) => {
 const ORD = (n) => `${n}º`;
 
 /** Faixa do torneio: inscrição/horário, nível de blinds e classificação final. */
-export default function TournamentPanel({ tournament: t, isOwner, onStart, safeTop = 0, safeRight = 0 }) {
+export default function TournamentPanel({ tournament: t, isOwner, onStart, safeTop = 0, safeRight = 0, topOffset }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
@@ -34,7 +34,7 @@ export default function TournamentPanel({ tournament: t, isOwner, onStart, safeT
       : 'Fim';
 
   return (
-    <div className="absolute z-30" style={{ top: safeTop + 8, right: safeRight + 58, maxWidth: 'calc(100% - 140px)' }}>
+    <div className="absolute z-30" style={{ top: topOffset ?? safeTop + 8, right: topOffset != null ? 8 + safeRight : safeRight + 58, maxWidth: 'calc(50% - 20px)' }}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
         title={line} aria-label={line} data-testid="tournament-pill"
         className="px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap"

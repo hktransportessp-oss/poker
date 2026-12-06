@@ -23,7 +23,7 @@ export function chipTier(amount) {
   return TIERS.find(t => amount >= t.min) || TIERS[TIERS.length - 1];
 }
 
-export default function ChipStack({ amount, currentBet }) {
+export default function ChipStack({ amount, currentBet, compact = false }) {
   const tier = chipTier(amount || 0);
   return (
     <div
@@ -38,7 +38,7 @@ export default function ChipStack({ amount, currentBet }) {
           <span className="bet-badge">{formatChips(currentBet)}</span>
         )}
       </div>
-      <span className="chip-amount-text">{formatChips(amount)}</span>
+      {!compact && <span className="chip-amount-text">{formatChips(amount)}</span>}
     </div>
   );
 }

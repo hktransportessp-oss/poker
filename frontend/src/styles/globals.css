@@ -514,27 +514,29 @@ body {
 .stage-btn { min-height: 44px; min-width: 44px; }
 
 @media (max-width: 767px), (max-height: 519px) and (max-width: 999px) {
+  /* Ações em duas colunas (grade 2x2), alvos de 48 px */
   .action-bar {
     width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 6px;
     padding: 6px;
     border-radius: 16px;
   }
   .action-bar .action-btn {
-    flex: 1 1 0;
     min-width: 0;
     height: 48px;
-    padding: 0 4px;
-    gap: 2px;
-    flex-direction: column;
+    padding: 0 8px;
+    gap: 6px;
+    flex-direction: row;
     justify-content: center;
-    font-size: 0.66rem;
+    font-size: 0.9rem;
     letter-spacing: 0.02em;
     border-radius: 12px;
     line-height: 1.1;
   }
   .action-bar .action-btn svg { display: none; }
-  .action-bar .action-amount { font-size: 0.62rem; opacity: 0.85; }
+  .action-bar .action-amount { font-size: 0.9rem; opacity: 1; font-weight: 900; }
   .raise-panel {
     width: 100%;
     max-height: calc(var(--vvh, 100dvh) - 96px);
@@ -550,16 +552,20 @@ body {
 @media (max-width: 767px), (max-height: 519px) and (max-width: 999px) {
   /* Mensagens do dealer/sistema: faixa curta logo abaixo da barra superior. */
   .ov-top {
-    top: calc(env(safe-area-inset-top, 0px) + 56px) !important;
+    top: 68% !important;
+    z-index: 35 !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     pointer-events: none;
     opacity: 0.92;
     max-width: calc(100% - 24px);
     padding: 4px 12px !important;
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     line-height: 1.2;
     text-align: center;
   }
-  .ov-top2 { top: calc(env(safe-area-inset-top, 0px) + 92px) !important; }
+  .ov-top2 { top: calc(68% + 34px) !important; }
   .ov-toast {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important;
     max-width: calc(100% - 24px);
@@ -608,11 +614,110 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 }
 
 /* Telas muito estreitas: a classificação vira só o ícone para não cobrir o nível do torneio */
-@media (max-width: 380px) { .lb-label { display: none; } }
+@media (max-width: 480px) { .lb-label { display: none; } }
 
 /* Desktop: barra de ações compacta no canto direito, sem cobrir o meu assento (embaixo, no centro) */
 @media (min-width: 1000px) and (min-height: 520px) {
   .action-bar { gap: 6px; padding: 6px 8px; }
   .action-bar .action-btn { padding: 0 12px; font-size: 0.74rem; letter-spacing: 0.04em; height: 46px; gap: 5px; }
   .raise-panel { width: 300px; }
+}
+
+/* ===== Assento (novo visual): cadeira, cartas acima da placa, placa com nome e fichas ===== */
+.seat2 { position: relative; display: flex; flex-direction: column; align-items: center; width: var(--seat-w, 176px); }
+.seat2--folded { opacity: 0.55; filter: grayscale(0.8); }
+.seat2-chair {
+  position: absolute; left: -5px; right: -5px; top: -6px; bottom: -5px; z-index: 0;
+  border-radius: 22px 22px 16px 16px;
+  background: linear-gradient(180deg, #1a1b20 0%, #0b0b0e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.seat2-cards { position: relative; z-index: 1; display: flex; justify-content: center; gap: 2px; margin-bottom: calc(var(--card-h, 64px) * -0.3); min-height: 8px; }
+.seat2-card:first-child { transform: rotate(-4deg); transform-origin: bottom right; }
+.seat2-card:last-child:not(:first-child) { transform: rotate(4deg); transform-origin: bottom left; }
+.seat2-cards--self { margin-bottom: calc(var(--card-h, 64px) * -0.14); }
+.seat2-plate {
+  position: relative; z-index: 2; width: 100%; box-sizing: border-box;
+  padding: 3px 7px 4px; border-radius: 12px; text-align: left;
+  background: linear-gradient(var(--seat-bg), var(--seat-bg)), #0e0f12; border: 1px solid var(--seat-border);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.seat2-plate.is-active { border-color: #7ee2a8; box-shadow: 0 0 0 2px rgba(126, 226, 168, 0.85), 0 0 14px rgba(126, 226, 168, 0.45); }
+.seat2-name-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 26px; }
+.seat2-name { font-size: 0.8rem; font-weight: 700; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat2-chips-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 16px; }
+.seat2-chips { font-size: 0.78rem; font-weight: 600; font-family: ui-monospace, monospace; }
+.seat2-status { font-size: 8px; font-weight: 800; letter-spacing: 0.04em; padding: 0 5px; border-radius: 999px; white-space: nowrap; }
+.seat2-clock {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  min-width: 24px; height: 24px; padding: 0 3px; border-radius: 50%; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 800; color: #eafff3; border: 2px solid #7ee2a8; background: rgba(0, 0, 0, 0.55);
+}
+.seat2-markers { position: absolute; top: -9px; right: 4px; display: flex; gap: 3px; z-index: 3; }
+.seat2-marker {
+  min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 900; line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.seat2-marker--dealer { background: linear-gradient(135deg, #f4f6f8, #aeb4bc); color: #12151a; border: 1px solid #fff; }
+.seat2-marker--sb { background: #22364f; color: #a9d1ff; border: 1px solid rgba(96, 165, 250, 0.7); }
+.seat2-marker--bb { background: #4a2328; color: #ffb4b4; border: 1px solid rgba(248, 113, 113, 0.7); }
+.seat2-turn {
+  position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); z-index: 30;
+  padding: 1px 10px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; font-weight: 800; color: #06311c; background: #7ee2a8; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.seat2--mobile .seat2-name { font-size: 11px; }
+.seat2--mobile .seat2-chips { font-size: 10px; }
+.seat2--mobile .seat2-plate { padding: 2px 5px 3px; border-radius: 10px; }
+.seat2--mobile .seat2-chair { left: -3px; right: -3px; }
+.seat2--mobile .seat2-clock { min-width: 20px; height: 20px; font-size: 8px; }
+.seat2--mobile .seat2-name-row { padding-right: 22px; }
+.seat2--mobile .seat2-status { font-size: 7px; padding: 0 3px; }
+.seat2--mobile .seat2-marker { min-width: 16px; height: 16px; font-size: 8px; }
+
+/* ===== Centro da mesa: cinco lugares + pote ===== */
+.comm-slot {
+  width: var(--card-w, 64px); height: var(--card-h, 90px); box-sizing: border-box;
+  border-radius: 6px; border: 1px dashed rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.18);
+}
+.pot-pill {
+  display: flex; align-items: center; gap: 4px; padding: 2px 12px 2px 4px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.pot-pill .chip-stack { transform: scale(0.62); transform-origin: center; margin: -6px -6px; }
+.pot-pill-text { font-size: 0.95rem; color: var(--text-primary); white-space: nowrap; }
+.pot-pill-text b { font-weight: 800; }
+.table-phase { font-size: 9px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--text-muted); min-height: 11px; }
+
+/* ===== Cabeçalho da partida (celular) ===== */
+.table-header { position: absolute; z-index: 60; pointer-events: none; }
+.table-brand {
+  display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px;
+  font-family: var(--font-display, serif); font-weight: 700; font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text-primary);
+}
+.table-brand img { border-radius: 6px; }
+.table-toolbar { position: absolute; top: 50px; height: 44px; display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+.table-back {
+  width: 44px; height: 44px; flex: none; border-radius: 12px; font-size: 20px; line-height: 1;
+  background: var(--panel-bg); border: 1px solid var(--panel-border); color: var(--text-primary);
+}
+.table-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.table-name { font-weight: 700; font-size: 14px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-blinds { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+@media (max-height: 519px) and (min-width: 520px) { .table-toolbar { top: 2px; } }
+
+.bet-marker {
+  display: flex; align-items: center; gap: 4px; padding: 1px 8px 1px 3px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; font-weight: 800; color: #fff; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.bet-marker i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; background: radial-gradient(circle at 35% 30%, #fff, #c9ced6 55%, #7c828c); box-shadow: 0 0 0 2px #2b2e34 inset; }
+
+/* Texto de espera na área dos controles (celular) */
+.wait-bar {
+  position: absolute; z-index: 40; left: 8px; right: 8px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: var(--text-muted); background: rgba(0,0,0,0.35); border: 1px dashed var(--panel-border);
 }
