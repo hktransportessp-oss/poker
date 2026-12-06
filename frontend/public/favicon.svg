@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Submundo Poker">
+  <defs>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f6f8"/><stop offset=".45" stop-color="#9aa3ad"/><stop offset="1" stop-color="#d8dde2"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#08090b"/>
+  <circle cx="64" cy="64" r="50" fill="none" stroke="url(#s)" stroke-width="3"/>
+  <circle cx="64" cy="64" r="43" fill="none" stroke="#3a3f46" stroke-width="1"/>
+  <path fill="url(#s)" d="M64 28C54 41 34 55 34 73a18 18 0 0 0 26 16c-2 6-5 11-11 15h30c-6-4-9-9-11-15a18 18 0 0 0 26-16c0-18-20-32-30-45z"/>
+</svg>
