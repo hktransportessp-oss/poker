@@ -37,8 +37,8 @@ export function ledger(userId, delta, reason) {
     .run(userId, delta, reason, Date.now(), bal);
 }
 
-// Seis retratos do Submundo. Os valores antigos do cadastro (homem/mulher/neutro) viram um retrato inicial.
-export const AVATARS = ['estrategista', 'dama', 'veterano', 'sombra', 'blefadora', 'cartola'];
+// Doze retratos do Submundo (os seis primeiros são os originais: as escolhas já salvas continuam valendo). Os valores antigos do cadastro (homem/mulher/neutro) viram um retrato inicial.
+export const AVATARS = ['estrategista', 'dama', 'veterano', 'sombra', 'blefadora', 'cartola', 'banqueiro', 'diplomata', 'apostador', 'ruiva', 'capitao', 'madame'];
 const LEGACY_AVATARS = { homem: 'estrategista', mulher: 'dama', neutro: 'sombra' };
 export const DEFAULT_AVATAR = 'sombra';
 export function normalizeAvatar(v) {
