@@ -20,7 +20,7 @@ Sistema visual do Submundo Poker (Texas Hold'em com fichas virtuais, sem dinheir
 
 ## 2. Color Palette & Roles
 
-Tema `submundo` (variáveis em `themes.css`). Razões de contraste calculadas pela fórmula WCAG 2.x, usando o trecho **mais claro** de cada degradê (pior caso). Os botões de ação foram escurecidos nesta entrega: antes, Pagar tinha 2,6:1 e All-in 2,1:1 com texto branco.
+Tema `submundo` (variáveis em `themes.css`). Razões de contraste calculadas pela fórmula WCAG 2.x, usando o trecho **mais claro** de cada degradê (pior caso). No tema Submundo os botões são prata (Pagar/Passar) e grafite com contorno prata; os demais temas mantêm botões coloridos com texto branco ≥ 4,5:1.
 
 | Papel | Variável | Valor | Uso | Contraste |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Tema `submundo` (variáveis em `themes.css`). Razões de contraste calculadas pe
 | Texto apagado | `--text-muted` | `#8d949e` | Rótulos, blinds, dicas | 6,3:1 |
 | Prata (acento) | `--accent` | `#c9ced6` | Ícones, links, foco | 12,1:1 |
 | Prata suave | `--accent-soft` | `rgba(201,206,214,.14)` | Fundo de chips/abas ativas | — |
-| Feltro | `--table-felt` | `#3a3e45 → #2b2e34 → #1d1f24` | Superfície da mesa | texto principal 12,2:1 |
+| Feltro | `--table-felt` | `#292c32 → #1d1f24 → #131417` | Superfície da mesa (grafite fosco, quase preto como no print aprovado) | texto principal ≥ 14:1 |
 | Borda da mesa | `--table-rim` | gradiente prata escovado `#e9ecef … #7a808a … #b9bec6` | Aro da mesa | 8,8:1 (UI, mín. 3:1) |
 | Placa do assento | `--seat-bg` sobre `--ds-plate` | `rgba(10,11,14,.88)` sobre `#0e0f12` | Nome + fichas | texto apagado 6,3:1 |
 | Borda do assento | `--seat-border` | `rgba(201,206,214,.26)` | Contorno | — |
@@ -38,13 +38,10 @@ Tema `submundo` (variáveis em `themes.css`). Razões de contraste calculadas pe
 | Carta (tinta vermelha) | `--card-suit-red` | `#b3261e` | Naipes ♥ ♦ | 6,0:1 (era 5,0:1) |
 | **Vez do jogador** | `--ds-turn` | `#7ee2a8` | Contorno do assento, relógio, "Sua vez", anel do cronômetro | 12,2:1 sobre a placa |
 | Texto sobre o verde | `--ds-turn-ink` | `#06311c` | "Sua vez" | 9,1:1 |
-| Fichas (valor) | `--ds-chips-text` | `#5fd08a` | Saldo do assento | 9,9:1 |
+| Fichas (valor) | `--ds-chips-text` | `var(--text-primary)` | Saldo do assento (sem verde) | 17:1 |
 | Botão primário (prata) | `--button-primary` | `#d5d9df` + texto `#10131c` | Confirmar, Entrar | 13,1:1 |
-| Pagar | `.action-btn--call` | degradê verde `#1c8548 → #125a31` + texto branco | Ação segura | ≥ 4,6:1 |
-| Passar | `.action-btn--check` | degradê cinza-aço `#5f6b7e → #303848` + texto branco | Ação neutra | ≥ 5,4:1 |
-| Desistir | `.action-btn--fold` | degradê vermelho `#c3343d → #861f23` + texto branco | Ação de saída | ≥ 5,4:1 |
-| Aumentar | `.action-btn--raise` | degradê azul `#3a72c4 → #234c92` + texto branco | Ação ativa | ≥ 4,8:1 |
-| All-in | `.action-btn--allin` | degradê âmbar escuro `#b05d0c → #7f4107` + texto branco | Ação máxima | ≥ 4,6:1 |
+| Pagar / Passar | `.action-btn--call`, `--check` | prata escovado `#f4f6f8 → #aeb4bc` + texto `#10131c` (tema Submundo) | Ação principal | ≥ 8:1 |
+| Desistir · Aumentar · All-in | `--fold`, `--raise`, `--allin` | grafite `#32353c → #181a1e` + contorno prata `--ds-silver-line` + texto `#f1f2f4` (tema Submundo) | Ações secundárias | ≥ 12:1 |
 | Alerta de tempo | `TimerRing` | `#7ee2a8` (> 10 s) → `#f7b731` (5–10 s) → `#dc2626` (< 5 s) | Anel do cronômetro | — |
 
 Fichas por valor (`ChipStack`): 1 azul · 5 vermelho · 25 verde · 100 preto · 500 magenta · 1K dourado · 5K roxo · 25K ciano · 100K platina. **Sempre** com o número impresso na ficha de cima (a cor nunca é a única pista).
@@ -80,9 +77,15 @@ Valores grandes são abreviados (1,2K · 3M) nos assentos e escritos por extenso
 
 **Pote** (`.pot-pill`): pílula com ficha + "Pote N". **Apostas** (`.bet-marker`): pílula pequena com ficha prata + valor, entre o assento e o centro.
 
-**Botões de ação** (`.action-btn`): altura `--ds-touch` (48 px), raio `--ds-radius-md`, texto 800 em caixa alta. Estados: repouso · `:hover` (brilho +) · `:active` (afunda 1 px) · `:disabled` (opacidade 40 %, sem sombra) · foco (anel `--accent` de 2 px). O valor aparece dentro do botão (Pagar 20, All-in 1000).
+**Botões de ação** (`.action-btn`): altura `--ds-touch` (48 px), raio `--ds-radius-md`, texto 800 em caixa alta. Estados: repouso · `:hover` (brilho prata) · `:active`/toque (afunda 1 px, encolhe 2 %, fundo mais claro e anel prata) · `:focus-visible` (contorno 3 px `--ds-focus`, afastado 2 px) · `:disabled` (opacidade 45 %). O valor aparece dentro do botão (Pagar 20, All-in 1000).
 
 **Painel Aumentar** (`.raise-panel`): campo numérico (16 px), controle deslizante, atalhos Mín · 25 % · 50 % · Pote · Máx e botão Confirmar. Mantém-se inteiro dentro da área visível mesmo com o teclado aberto (`--vvh`).
+
+**Aviso do dealer/sistema** (`.table-notice`): uma linha pequena, fundo escuro e contorno discreto; no celular fica numa linha reservada logo abaixo do cabeçalho (nunca sobre cartas, pote ou assentos); no desktop, no canto inferior esquerdo. Substitui a faixa laranja.
+
+**Verso da carta:** padrão `submundo` (preto, trama prateada discreta, medalhão com o símbolo Submundo e borda prata). Os outros versos continuam disponíveis em Aparência. Preferências antigas (`midnight` / `classic` sem marca de escolha) migram para o padrão Submundo; escolhas feitas depois são respeitadas (`pokerThemeChosen`, `pokerCardBackChosen`).
+
+**Verde:** só no destaque do turno (contorno, relógio, "Sua vez", anel do cronômetro). Saldos, pote, apostas e CALL usam prata/branco.
 
 **Barra de espera** (`.wait-bar`): quando não é a vez, ocupa o lugar dos botões com "Vez de <nome>" para a mesa não pular.
 

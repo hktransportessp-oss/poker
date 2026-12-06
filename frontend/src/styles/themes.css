@@ -10,7 +10,9 @@
   --ds-turn: #7ee2a8;
   --ds-turn-glow: rgba(126, 226, 168, 0.45);
   --ds-turn-ink: #06311c;
-  --ds-chips-text: #5fd08a;
+  --ds-chips-text: var(--text-primary);
+  --ds-focus: #e9ecef;
+  --ds-silver-line: #aab0b9;
   --ds-chair-top: #1a1b20;
   --ds-chair-bottom: #0b0b0e;
   --ds-elev-seat: 0 3px 8px rgba(0, 0, 0, 0.5);
@@ -162,7 +164,7 @@
 
   --table-bg: rgba(18, 20, 24, 0.9);
   --table-border: #aab0b9;
-  --table-felt: radial-gradient(ellipse at center, #3a3e45 0%, #2b2e34 55%, #1d1f24 100%);
+  --table-felt: radial-gradient(ellipse at center, #292c32 0%, #1d1f24 55%, #131417 100%);
   --table-rim: linear-gradient(150deg, #e9ecef 0%, #8c929b 22%, #d3d7dc 45%, #7a808a 68%, #b9bec6 100%);
   --table-glow: 0 0 50px rgba(201, 206, 214, 0.1), inset 0 0 80px rgba(0, 0, 0, 0.5);
   --table-emblem-opacity: 0.11;

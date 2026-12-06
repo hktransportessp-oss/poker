@@ -1,3 +1,4 @@
+import { loadCardBack, saveCardBack } from './utils/prefs.js';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import ActionButtons from './components/ActionButtons.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
@@ -33,6 +34,7 @@ import {
 import './styles/animations.css';
 
 const cardBackOptions = [
+  { id: 'submundo', name: 'Submundo' },
   { id: 'classic', name: 'Meia-noite' },
   { id: 'royal', name: 'Real' },
   { id: 'emerald', name: 'Esmeralda' },
@@ -58,9 +60,7 @@ export default function GameTable({
   const [showSettings, setShowSettings] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [cardBack, setCardBack] = useState(
-    () => localStorage.getItem('pokerCardBack') || 'classic'
-  );
+  const [cardBack, setCardBack] = useState(() => loadCardBack());
   const [seatViewFixed, setSeatViewFixed] = useState(
     () => localStorage.getItem('seatViewFixed') !== 'false'
   );
@@ -409,7 +409,7 @@ export default function GameTable({
 
   const handleCardBackChange = (backId) => {
     setCardBack(backId);
-    localStorage.setItem('pokerCardBack', backId);
+    saveCardBack(backId);
   };
 
   const handleSendChat = (data) => {
@@ -533,7 +533,7 @@ export default function GameTable({
           setContainerRef(el);
         }}
         className="fixed left-0 right-0 overflow-hidden"
-        style={{ background: 'var(--bg-gradient)', top: 'var(--vv-top, 0px)', height: 'var(--vvh, 100dvh)' }}
+        style={{ background: 'var(--bg-gradient)', top: 'var(--vv-top, 0px)', height: 'var(--vvh, 100dvh)', ...(layout.mobile && !layout.landscape ? { '--notice-top': `${(viewport.safe?.top || 0) + layout.headerH - 22}px` } : {}) }}
       >
         <button
           onClick={handleChatToggle}

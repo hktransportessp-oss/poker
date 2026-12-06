@@ -681,7 +681,7 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 /* ===== Centro da mesa: cinco lugares + pote ===== */
 .comm-slot {
   width: var(--card-w, 64px); height: var(--card-h, 90px); box-sizing: border-box;
-  border-radius: 6px; border: 1px dashed rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.18);
+  border-radius: 6px; border: 1px dashed rgba(255, 255, 255, 0.09); background: rgba(0, 0, 0, 0.12);
 }
 .pot-pill {
   display: flex; align-items: center; gap: 4px; padding: 2px 12px 2px 4px; border-radius: 999px;
@@ -721,3 +721,73 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
   position: absolute; z-index: 40; left: 8px; right: 8px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
   font-size: 13px; color: var(--text-muted); background: rgba(0,0,0,0.35); border: 1px dashed var(--panel-border);
 }
+
+/* ===== Pote: pilha neutra (verde fica só para a vez do jogador) ===== */
+.pot-chips { position: relative; width: 26px; height: 20px; flex: none; margin-left: 2px; }
+.pot-chips i { position: absolute; left: 2px; width: 22px; height: 8px; border-radius: 50%; background: #17191d; border: 1.5px solid #c9ced6; box-shadow: 0 1px 2px rgba(0,0,0,.7); }
+.pot-chips i:nth-child(1) { bottom: 0; } .pot-chips i:nth-child(2) { bottom: 4px; } .pot-chips i:nth-child(3) { bottom: 8px; background: #2a2d33; }
+
+/* ===== Aviso discreto (dealer / sistema): uma linha, sem cobrir cartas, pote ou assentos ===== */
+.table-notice {
+  position: absolute; z-index: 36; left: 50%; transform: translateX(-50%); top: var(--notice-top, 8px);
+  max-width: calc(100% - 24px); height: 18px; padding: 0 10px; box-sizing: border-box; border-radius: 999px;
+  font-size: 11px; line-height: 16px; color: #d5d9df; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(8, 9, 12, 0.82); border: 1px solid var(--panel-border); pointer-events: none;
+}
+@media (min-width: 768px), (max-height: 519px) {
+  .table-notice { top: auto; bottom: 24px; left: 72px; transform: none; max-width: min(46ch, calc(100% - 96px)); }
+}
+
+/* ===== Botões de ação no tema Submundo: prata (Pagar/Passar) e grafite com contorno prata ===== */
+.theme-submundo .action-btn {
+  color: #f1f2f4; text-shadow: none; -webkit-tap-highlight-color: rgba(201, 206, 214, 0.28);
+  background: linear-gradient(180deg, #32353c 0%, #24272c 55%, #181a1e 100%);
+  border: 1px solid var(--ds-silver-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.theme-submundo .action-btn::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, transparent 46%); }
+.theme-submundo .action-btn--call,
+.theme-submundo .action-btn--check,
+.theme-submundo .raise-panel .action-btn--raise {
+  color: #10131c;
+  background: linear-gradient(180deg, #f4f6f8 0%, #d5d9df 48%, #aeb4bc 100%);
+  border-color: rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.theme-submundo .action-btn--call::before, .theme-submundo .action-btn--check::before { background: linear-gradient(180deg, rgba(255,255,255,.35) 0%, transparent 50%); }
+.theme-submundo .action-btn:not(:disabled):hover {
+  filter: none; border-color: #e9ecef;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.5), 0 0 16px rgba(201, 206, 214, 0.3);
+}
+.theme-submundo .action-btn--fold:not(:disabled):hover, .theme-submundo .action-btn--raise:not(:disabled):hover,
+.theme-submundo .action-btn--allin:not(:disabled):hover, .theme-submundo .action-btn--reveal:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.5), 0 0 16px rgba(201, 206, 214, 0.3);
+}
+.theme-submundo .action-btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.98); border-color: #fff;
+  background: linear-gradient(180deg, #454951 0%, #34373e 100%);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(201, 206, 214, 0.35);
+}
+.theme-submundo .action-btn--call:not(:disabled):active,
+.theme-submundo .action-btn--check:not(:disabled):active,
+.theme-submundo .raise-panel .action-btn--raise:not(:disabled):active {
+  background: linear-gradient(180deg, #c3c8cf 0%, #aeb4bc 100%);
+}
+.theme-submundo .action-btn:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.theme-submundo .action-btn:disabled { opacity: 0.45; filter: none; }
+.theme-submundo .action-btn .action-amount { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.22); color: #f1f2f4; }
+.theme-submundo .action-btn--call .action-amount, .theme-submundo .action-btn--check .action-amount { background: rgba(0, 0, 0, 0.14); border-color: rgba(0, 0, 0, 0.25); color: #10131c; }
+.theme-submundo .raise-chip:focus-visible, .theme-submundo .raise-input:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 1px; }
+.theme-submundo .raise-slider::-webkit-slider-thumb { background: linear-gradient(180deg, #f4f6f8 0%, #aeb4bc 100%); border: 1px solid #fff; }
+.theme-submundo .raise-slider::-moz-range-thumb { background: linear-gradient(180deg, #f4f6f8 0%, #aeb4bc 100%); border: 1px solid #fff; }
+.theme-submundo .raise-slider:focus-visible { outline: 3px solid var(--ds-focus); outline-offset: 3px; }
+
+/* ===== Submundo: marcadores de blinds, avisos e conquistas em prata/grafite (verde só na vez) ===== */
+.theme-submundo .seat2-marker--sb { background: #1d2025; color: #e9ecef; border: 1px solid rgba(201, 206, 214, 0.55); }
+.theme-submundo .seat2-marker--bb { background: #1d2025; color: #ffffff; border: 1px solid #e9ecef; box-shadow: 0 0 0 1px rgba(233, 236, 239, 0.25), 0 1px 4px rgba(0, 0, 0, 0.7); }
+.theme-submundo .ov-top[class*="bg-"] {
+  background: rgba(8, 9, 12, 0.9) !important; color: #e9ecef !important; font-weight: 600 !important;
+  border: 1px solid var(--panel-border); box-shadow: none !important; animation: none !important;
+}
+.theme-submundo .ov-toast { background: rgba(10, 11, 14, 0.94) !important; color: #f1f2f4 !important; border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important; }
+.theme-submundo .ov-toast * { color: inherit !important; }
