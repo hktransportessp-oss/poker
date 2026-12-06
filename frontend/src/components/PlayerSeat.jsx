@@ -76,7 +76,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
   const actionColor =
     lastActionType === 'fold' ? '#f08080'
     : lastActionType === 'check' ? '#9aa5b5'
-    : lastActionType === 'call' ? '#5fd08a'
+    : lastActionType === 'call' ? 'var(--text-primary)'
     : lastActionType === 'raise' ? '#f5a860'
     : lastActionType === 'allin' ? '#ff6b6b'
     : 'var(--text-muted)';
@@ -160,7 +160,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
                 <span className="seat-tag seat2-status" style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}>DESISTIU</span>
               ) : p.isAllIn ? (
                 <span className="seat-tag seat2-status animate-pulse" style={{ background: 'rgba(240,130,40,0.18)', color: '#f5a860', border: '1px solid rgba(240,130,40,0.45)' }}>ALL-IN</span>
-              ) : actionLabel ? (
+              ) : actionLabel && !isTimerActive ? (
                 <span className="seat-tag seat2-status" style={{ color: actionColor }}>{actionLabel}</span>
               ) : null}
             </div>

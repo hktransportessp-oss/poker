@@ -2,6 +2,19 @@ import React from 'react';
 import { getSuitIcon, SuitSpade } from './icons.jsx';
 
 const patternDefs = {
+  submundo: {
+    bg: '#0b0c0f',
+    borderOuter: '#c9ced6',
+    borderInner: '#e9ecef',
+    label: 'Submundo',
+    pattern: (
+      <pattern id="submundo" x="0" y="0" width="9" height="9" patternUnits="userSpaceOnUse">
+        <rect width="9" height="9" fill="#0b0c0f" />
+        <path d="M0,9 L9,0" stroke="#c9ced6" strokeWidth="0.5" opacity="0.22" />
+        <path d="M4.5,2 L6.5,4.5 L4.5,7 L2.5,4.5 Z" fill="none" stroke="#c9ced6" strokeWidth="0.5" opacity="0.28" />
+      </pattern>
+    ),
+  },
   classic: {
     bg: '#101826',
     borderOuter: '#c9a227',
@@ -84,11 +97,12 @@ const patternDefs = {
 export { patternDefs };
 
 function CardBack({ cardBack }) {
-  const def = patternDefs[cardBack] || patternDefs.classic;
+  const def = patternDefs[cardBack] || patternDefs.submundo;
   const id = `cardback-${cardBack}`;
   return (
     <div
       className="card-size relative rounded-lg shadow-md flex items-center justify-center"
+      data-back={cardBack}
       style={{
         background: `linear-gradient(150deg, ${def.borderOuter} 0%, ${def.bg} 50%, ${def.borderOuter} 100%)`,
         padding: '2px',
@@ -165,7 +179,7 @@ export default function Card({
   rank,
   suit,
   hidden = false,
-  cardBack = 'classic',
+  cardBack = 'submundo',
   isSelf = false,
   isCommunity = false,
   revealAnim = false,

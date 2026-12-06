@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { patternDefs } from './Card.jsx';
 import MiniTable from './MiniTable.jsx';
+import { loadCardBack, saveCardBack } from '../utils/prefs.js';
 
 export const THEME_OPTIONS = [
   { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
@@ -12,20 +13,20 @@ export const THEME_OPTIONS = [
   { id: 'aurora', name: 'Aurora', swatch: 'linear-gradient(135deg, #070512 0%, #8b5cf6 50%, #2dd4bf 100%)' },
 ];
 export const CARD_BACK_OPTIONS = [
-  { id: 'classic', name: 'Meia-noite' }, { id: 'royal', name: 'Real' }, { id: 'emerald', name: 'Esmeralda' },
+  { id: 'submundo', name: 'Submundo' }, { id: 'classic', name: 'Meia-noite' }, { id: 'royal', name: 'Real' }, { id: 'emerald', name: 'Esmeralda' },
   { id: 'sapphire', name: 'Safira' }, { id: 'onyx', name: 'Ônix' }, { id: 'pearl', name: 'Pérola' },
 ];
 
 function Back({ id, w = 36, h = 52 }) {
-  const def = patternDefs[id] || patternDefs.classic;
+  const def = patternDefs[id] || patternDefs.submundo;
   return <div style={{ width: w, height: h, borderRadius: 5, padding: 2, background: `linear-gradient(150deg, ${def.borderOuter}, ${def.bg})`, boxShadow: '0 2px 6px rgba(0,0,0,.5)' }}>
     <div style={{ width: '100%', height: '100%', borderRadius: 3, background: def.bg }} /></div>;
 }
 
 /** Aparência: escolha de tema e verso da carta, com prévia ao vivo (a escolha é salva no navegador). */
 export default function AppearanceModal({ theme, onThemeChange, onCardBackChange, onClose }) {
-  const [back, setBack] = useState(() => localStorage.getItem('pokerCardBack') || 'classic');
-  const pickBack = (id) => { setBack(id); try { localStorage.setItem('pokerCardBack', id); } catch { /* ignora */ } onCardBackChange?.(id); };
+  const [back, setBack] = useState(() => loadCardBack());
+  const pickBack = (id) => { setBack(id); saveCardBack(id); onCardBackChange?.(id); };
   return (
     <div className="fixed inset-0 flex items-end sm:items-center justify-center p-3" style={{ zIndex: 100, background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Aparência">
       <div className="w-full rounded-xl p-4 overflow-y-auto" style={{ maxWidth: 420, maxHeight: '90vh', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>

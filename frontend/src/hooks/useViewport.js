@@ -91,7 +91,7 @@ export function computeStageLayout(vp, seatCount) {
   const landscape = W > H;
   // Retrato: cabeçalho (logo + barra) em cima e grade 2x2 de ações embaixo.
   // Paisagem (celular deitado): reserva menor, ações em uma linha.
-  const headerH = landscape ? 48 : 100;
+  const headerH = landscape ? 48 : 120;
   const controlsH = landscape ? 70 : 142;
   const topReserve = Math.max(vp.safe.top, 0) + headerH;
   const bottomReserve = Math.max(vp.safe.bottom, 0) + controlsH;

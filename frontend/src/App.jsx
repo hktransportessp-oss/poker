@@ -1,3 +1,4 @@
+import { loadTheme, saveTheme } from './utils/prefs.js';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import GameTable from './GameTable.jsx';
@@ -183,7 +184,6 @@ function ProtectedRoute({ isConnected, isConnecting, playerName, reconnect, onLo
   return children;
 }
 
-const THEMES = ['submundo', 'midnight', 'emerald', 'crimson', 'frost', 'neon', 'aurora'];
 
 function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs, theme, onThemeChange }) {
   const navigate = useNavigate();
@@ -543,14 +543,11 @@ export default function App() {
   const [playerId, setPlayerId] = useState(null);
   const [playerName, setPlayerName] = useState(() => (localStorage.getItem('pokerToken') && localStorage.getItem('pokerPlayerName')) || '');
   const [ws, setWs] = useState(null);
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('pokerTheme');
-    return THEMES.includes(saved) ? saved : 'submundo';
-  });
+  const [theme, setTheme] = useState(() => loadTheme());
 
   const onThemeChange = useCallback((t) => {
     setTheme(t);
-    localStorage.setItem('pokerTheme', t);
+    saveTheme(t);
   }, []);
 
   useEffect(() => {
