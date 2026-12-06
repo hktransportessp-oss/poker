@@ -9,6 +9,8 @@ const ERRORS = {
   forbidden: 'Sem permissão de administrador.',
   user_not_found: 'Jogador não encontrado.',
   not_pending: 'Este cadastro já foi tratado.',
+  no_identity_data: 'Esta conta não tem dados para conferir.',
+  nothing_to_verify: 'Não há nada a conferir nesta conta.',
   cannot_block_admin: 'O administrador não pode ser bloqueado.',
   invalid_amount: 'Valor inválido.',
   insufficient_funds: 'O jogador não tem fichas suficientes para essa retirada.',
@@ -45,6 +47,29 @@ const btn = (kind = 'ghost') => ({
 }[kind]);
 const fmtDate = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const STATUS = { approved: ['Ativo', '#5fd08a'], pending: ['Pendente', '#e6b84a'], blocked: ['Bloqueado', '#e07a7a'] };
+
+const VERIF = {
+  legacy: ['Conta antiga', 'var(--text-muted)'],
+  declared: ['Idade declarada', '#8fb4e8'],
+  pending: ['Verificação pendente', '#e6b84a'],
+  verified: ['Dados cadastrais conferidos', '#5fd08a'],
+  divergent: ['Dados divergentes', '#e07a7a'],
+};
+function VerifBadge({ verification }) {
+  const [label, color] = VERIF[verification] || VERIF.legacy;
+  return <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold" style={{ color, border: `1px solid ${color}` }} data-testid="verif-badge">{label}</span>;
+}
+// Nome e CPF mascarado (o servidor nunca envia o CPF completo nem o nascimento).
+function IdentityLine({ u, run }) {
+  const canRetry = ['pending', 'divergent'].includes(u.verification) && u.identity;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+      <VerifBadge verification={u.verification} />
+      {u.identity?.fullName && <span>{u.identity.fullName}{u.identity.cpfMasked ? ` · CPF ${u.identity.cpfMasked}` : ''}</span>}
+      {canRetry && <button className="px-2 py-1 rounded-lg" style={btn('ghost')} onClick={() => run(() => api('verify', { userId: u.id }), 'Consulta refeita.')}>Conferir novamente</button>}
+    </div>
+  );
+}
 
 function Badge({ status }) {
   const [label, color] = STATUS[status] || [status, 'var(--text-muted)'];
@@ -214,6 +239,10 @@ function PendingTab({ pending, rooms, run }) {
                 onClick={() => window.confirm(`Recusar e apagar o cadastro de ${u.username}?`) && run(() => api('reject', { userId: u.id }), 'Cadastro recusado.')}>Recusar</button>
             </div>
           </div>
+          <IdentityLine u={u} run={run} />
+          {['pending', 'divergent'].includes(u.verification) && (
+            <p className="mt-1 text-xs" style={{ color: '#e6b84a' }}>A aprovação é separada da conferência: mesmo aprovado(a), este jogador só entra quando os dados cadastrais forem conferidos.</p>
+          )}
           {rooms.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
               <span style={{ color: 'var(--text-muted)' }}>Liberar nas salas:</span>
@@ -248,6 +277,7 @@ function PlayersTab({ players, rooms, run }) {
               ? <button className="px-3 py-1.5 rounded-lg text-sm font-semibold" style={btn('primary')} onClick={() => run(() => api('unblock', { userId: u.id }), `${u.username} desbloqueado(a).`)}>Desbloquear</button>
               : <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('danger')} onClick={() => window.confirm(`Bloquear ${u.username}? Ele(a) será desconectado(a) agora.`) && run(() => api('block', { userId: u.id }), `${u.username} bloqueado(a).`)}>Bloquear</button>)}
           </div>
+          <IdentityLine u={u} run={run} />
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
             <span style={{ color: 'var(--text-muted)' }}>Salas:</span>
             {u.rooms.length === 0 && <span style={{ color: 'var(--text-muted)' }}>nenhuma</span>}

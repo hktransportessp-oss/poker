@@ -1,6 +1,7 @@
 // backend/authRoutes.js
 import express from 'express';
-import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar } from './auth.js';
+import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar, correctIdentity } from './auth.js';
+import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
 import * as rooms from './rooms.js';
@@ -11,9 +12,22 @@ export function createAuthRouter(hooks = {}) {
   router.use('/admin', createAdminRouter(hooks));
   router.use(express.json({ limit: '4kb' }));
 
-  router.post('/register', rateLimit(5, 60_000), (req, res) => {
-    const r = register(req.body?.username, req.body?.password, req.body?.avatar);
-    res.status(r.error ? 400 : 200).json(r);
+  // O formulário pergunta aqui quais campos pedir (só o modo; nenhum segredo).
+  router.get('/registration-config', (req, res) => res.json({ mode: registrationMode() }));
+  router.post('/registration-config', (req, res) => res.json({ mode: registrationMode() }));
+  router.post('/register', rateLimit(5, 60_000), async (req, res) => {
+    const r = await register({
+      username: req.body?.username, password: req.body?.password, avatar: req.body?.avatar,
+      fullName: req.body?.fullName, cpf: req.body?.cpf, birthDate: req.body?.birthDate,
+    });
+    res.status(r.error ? (r.error === 'cpf_taken' ? 409 : 400) : 200).json(r);
+  });
+  router.post('/verification/correct', rateLimit(5, 60_000), async (req, res) => {
+    const r = await correctIdentity({
+      username: req.body?.username, password: req.body?.password,
+      fullName: req.body?.fullName, cpf: req.body?.cpf, birthDate: req.body?.birthDate,
+    });
+    res.status(r.error ? (r.error === 'invalid_credentials' ? 401 : r.error === 'cpf_taken' ? 409 : 400) : 200).json(r);
   });
   router.post('/login', rateLimit(10, 60_000), (req, res) => {
     const r = login(req.body?.username, req.body?.password);

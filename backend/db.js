@@ -96,6 +96,23 @@ function addColumn(table, col, ddl) {
 addColumn('users', 'avatar', "TEXT NOT NULL DEFAULT 'sombra'");
 // Migra os valores da versão anterior (idempotente).
 db.exec("UPDATE users SET avatar='estrategista' WHERE avatar='homem'; UPDATE users SET avatar='dama' WHERE avatar='mulher'; UPDATE users SET avatar='sombra' WHERE avatar='neutro';");
+// Cadastro verificado: 'legacy' identifica toda conta criada antes desta versão (acesso preservado).
+addColumn('users', 'verification', "TEXT NOT NULL DEFAULT 'legacy'");
+// Dados pessoais ficam numa tabela à parte: nunca entram em listas de jogadores, perfis públicos, estado da mesa nem logs.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS user_identity (
+    user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    full_name  TEXT,
+    cpf        TEXT,
+    cpf_hash   TEXT,
+    birth_date TEXT NOT NULL,
+    checked_at INTEGER,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    last_reason TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_identity_cpf_hash ON user_identity (cpf_hash);
+`);
 addColumn('official_tables', 'capacity', 'INTEGER NOT NULL DEFAULT 6');
 addColumn('official_tables', 'min_buy', 'INTEGER');
 addColumn('official_tables', 'max_buy', 'INTEGER');
