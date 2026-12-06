@@ -56,6 +56,10 @@ export function createAuthRouter(hooks = {}) {
     if (!u) return res.status(401).json({ error: 'invalid_session' });
     res.json({ chips: getBalance(u.id), entries: listLedger(u.id, req.body?.limit) });
   });
+  // Vitrine pública da Arena (home): sem login, só contagens.
+  const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList() }); };
+  router.get('/arena', rateLimit(60, 60_000), arena);
+  router.post('/arena', rateLimit(60, 60_000), arena);
   // ---- Torneios: lista, inscrição e cancelamento da inscrição ----
   const tourUser = (req, res) => {
     const u = userFromToken(req.body?.token);

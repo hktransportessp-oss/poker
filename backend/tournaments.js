@@ -27,6 +27,15 @@ export function list({ userId = null, roomIds = null } = {}) {
     .map((t) => view(t, count(t.id), userId && db.prepare('SELECT 1 FROM tournament_entries WHERE tournament_id = ? AND user_id = ?').get(t.id, userId)));
 }
 
+/** Vitrine pública da Arena: só números. Sem nome da sala, nome do torneio nem de jogadores. */
+export function publicList() {
+  const rows = db.prepare("SELECT * FROM tournaments WHERE status IN ('scheduled','open','running') ORDER BY start_at ASC LIMIT 24").all();
+  return rows.map((t) => {
+    const n = count(t.id);
+    return { id: t.id, startAt: t.start_at, status: t.status, startingChips: t.starting_chips, minPlayers: t.min_players, maxPlayers: t.max_players, registered: n, spotsLeft: Math.max(0, t.max_players - n) };
+  });
+}
+
 export function entries(id) {
   return db.prepare('SELECT user_id AS userId, username, registered_at AS registeredAt, place FROM tournament_entries WHERE tournament_id = ? ORDER BY COALESCE(place, 999), registered_at').all(id);
 }

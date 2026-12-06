@@ -31,7 +31,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const [showLedger, setShowLedger] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [lobbyTab, setLobbyTab] = useState('mesas');
+  const [pendingTour] = useState(() => { try { const v = JSON.parse(sessionStorage.getItem('pokerPendingTournament') || 'null'); sessionStorage.removeItem('pokerPendingTournament'); return v; } catch { return null; } });
+  const [lobbyTab, setLobbyTab] = useState(pendingTour ? 'torneios' : 'mesas');
   const [chatOpen, setChatOpen] = useState(false);
   const [tours, setTours] = useState(null);
   const [tourErr, setTourErr] = useState(null);
@@ -297,6 +298,11 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
 
         {lobbyTab === 'torneios' && (
           <div className="mb-8" data-testid="tournament-list">
+            {pendingTour && (
+              <p className="mb-3 px-4 py-2 rounded-lg text-sm" role="status" data-testid="pending-tour" style={{ border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}>
+                Você escolheu o torneio de {Number(pendingTour.chips).toLocaleString('pt-BR')} fichas na Arena. Toque em inscrever-se no torneio abaixo para entrar.
+              </p>
+            )}
             {tourErr && (
               <div role="alert" className="mb-3 rounded-lg p-3 text-sm flex items-center justify-between gap-2" style={{ border: '1px solid #7a2f2f', color: '#ff8a8a', background: 'rgba(0,0,0,0.25)' }}>
                 <span>{tourErr}</span>
