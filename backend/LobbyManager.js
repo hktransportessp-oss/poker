@@ -20,6 +20,8 @@ function clampInt(value, min, max, fallback) {
   return Math.min(Math.max(n, min), max);
 }
 
+const MAX_MEMBERS = 40; // espectadores incluídos; as vagas para jogar são `maxPlayers`
+
 export class LobbyManager {
   constructor() {
     this.lobbies = new Map();
@@ -44,6 +46,10 @@ export class LobbyManager {
         smallBlind: smallBlind,
         bigBlind: bigBlind,
         mode: settings.mode === 'cash' ? 'cash' : 'tournament',
+        maxPlayers: clampInt(settings.maxPlayers, 2, MAX_PLAYERS, MAX_PLAYERS),
+        minBuyIn: null,
+        maxBuyIn: null,
+        isPrivate: !!settings.isPrivate,
       },
       players: new Map(),
       waitingList: [],
@@ -67,6 +73,16 @@ export class LobbyManager {
       lobby.settings.startAt = startAt;
       lobby.settings.levelMinutes = clampInt(settings.levelMinutes, 1, 60, 5);
     }
+    {
+      const sc = lobby.settings.startingChips;
+      lobby.settings.minBuyIn = clampInt(settings.minBuyIn, 1, MAX_STARTING_CHIPS, sc);
+      lobby.settings.maxBuyIn = Math.max(lobby.settings.minBuyIn, clampInt(settings.maxBuyIn, 1, MAX_STARTING_CHIPS, lobby.settings.minBuyIn));
+    }
+    if (settings.tournamentId) lobby.tournamentId = settings.tournamentId;
+    lobby.game.maxSeats = lobby.settings.maxPlayers;
+    lobby.game.minBuyIn = lobby.settings.minBuyIn;
+    lobby.game.maxBuyIn = lobby.settings.maxBuyIn;
+    lobby.game.tournamentMin = clampInt(settings.minPlayers, 2, 10, 2);
     lobby.game.adminId = adminId;
     // Cash tables: a player who loses every chip is stood up (can re-buy via Sit In).
     lobby.game.onBust = (p) => wallet.clearStake(p.id);
@@ -82,6 +98,15 @@ export class LobbyManager {
       this.lobbies.delete(lobbyId);
       this.lobbyChat.delete(lobbyId);
     }
+  }
+
+  /** Marca a mesa como "em encerramento": nenhuma mão nova começa e ninguém mais senta. */
+  requestClose(lobbyId) {
+    const lobby = this.lobbies.get(lobbyId);
+    if (!lobby) return false;
+    lobby.closing = true;
+    lobby.game.closing = true;
+    return true;
   }
 
   getLobby(lobbyId) {
@@ -104,7 +129,14 @@ export class LobbyManager {
         name: lobby.settings.name,
         description: lobby.settings.description,
         playerCount: lobby.players.size,
-        maxPlayers: MAX_PLAYERS,
+        maxPlayers: lobby.settings.maxPlayers,
+        seatedCount: game.players.filter((p) => !p.isSpectator).length,
+        freeSeats: Math.max(0, lobby.settings.maxPlayers - game.players.filter((p) => !p.isSpectator).length),
+        minBuyIn: lobby.settings.minBuyIn,
+        maxBuyIn: lobby.settings.maxBuyIn,
+        isPrivate: lobby.settings.isPrivate,
+        tournamentId: lobby.tournamentId || null,
+        closing: !!lobby.closing,
         hasPassword: !!lobby.settings.password,
         mode: lobby.settings.mode,
         topScore: this.getTopScore(lobby),
@@ -147,7 +179,7 @@ export class LobbyManager {
       return { success: false, message: 'Já há um jogador com esse nome nesta mesa.' };
     }
 
-    if (lobby.players.size >= MAX_PLAYERS) {
+    if (lobby.players.size >= MAX_MEMBERS) {
       addToWaitlist(lobby, playerId, playerName);
       return { success: false, message: 'Mesa cheia. Você entrou na lista de espera.', waitlisted: true };
     }

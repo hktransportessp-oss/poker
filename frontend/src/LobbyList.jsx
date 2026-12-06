@@ -28,6 +28,10 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lobbyTab, setLobbyTab] = useState('mesas');
+  const [tours, setTours] = useState(null);
+  const [tourErr, setTourErr] = useState(null);
+  const [tourBusy, setTourBusy] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
   const [rooms, setRooms] = useState([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
@@ -167,6 +171,38 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
     }
   };
 
+  const TOUR_ERR = {
+    already_registered: 'Você já está inscrito neste torneio.',
+    tournament_full: 'Torneio lotado.',
+    registration_closed: 'As inscrições deste torneio já encerraram.',
+    tournament_cancelled: 'Este torneio foi cancelado.',
+    no_room_access: 'Você não tem acesso à sala deste torneio.',
+    not_registered: 'Você não estava inscrito.',
+    invalid_session: 'Sua sessão expirou. Entre de novo.',
+  };
+  const callTours = async (path, body = {}) => {
+    const r = await fetch(`${API_BASE}/api/tournaments${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), ...body }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) throw new Error(TOUR_ERR[d.error] || 'Não foi possível concluir. Tente de novo.');
+    return d;
+  };
+  const loadTours = async () => {
+    try { const d = await callTours(''); setTours(d.tournaments); setTourErr(null); }
+    catch (e) { setTourErr(e.message); }
+  };
+  useEffect(() => {
+    loadTours();
+    const t = setInterval(() => { if (!document.hidden) loadTours(); }, 10000);
+    return () => clearInterval(t);
+  }, []);
+  const tourAction = async (path, id) => {
+    if (tourBusy) return;
+    setTourBusy(id);
+    try { const d = await callTours(path, { id }); setTours(d.tournaments); setTourErr(null); }
+    catch (e) { setTourErr(e.message); }
+    finally { setTourBusy(null); }
+  };
+
   return (
     <div className="min-h-screen p-4 md:p-6" style={{ background: 'var(--bg-gradient)' }}>
       <div className="max-w-6xl mx-auto">
@@ -261,9 +297,65 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
           <p className="text-center mb-8" style={{ color: 'var(--text-muted)' }}>Escolha uma sala acima para ver as mesas.</p>
         )}
 
+        {/* Abas Mesas / Torneios */}
+        <div className="flex gap-1 mb-4 border-b" role="tablist" aria-label="Mesas e torneios" style={{ borderColor: 'var(--panel-border)' }}>
+          {[['mesas', 'Mesas'], ['torneios', `Torneios${tours && tours.length ? ` (${tours.length})` : ''}`]].map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={lobbyTab === id} onClick={() => setLobbyTab(id)} data-testid={`lobby-tab-${id}`}
+              className="px-5 text-sm font-semibold" style={{ minHeight: 44, color: lobbyTab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${lobbyTab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
+          ))}
+        </div>
+
+        {lobbyTab === 'torneios' && (
+          <div className="mb-8" data-testid="tournament-list">
+            {tourErr && (
+              <div role="alert" className="mb-3 rounded-lg p-3 text-sm flex items-center justify-between gap-2" style={{ border: '1px solid #7a2f2f', color: '#ff8a8a', background: 'rgba(0,0,0,0.25)' }}>
+                <span>{tourErr}</span>
+                <button className="px-3 rounded-lg" style={{ minHeight: 44, background: 'var(--accent-soft)', color: 'var(--accent)' }} onClick={loadTours}>Tentar de novo</button>
+              </div>
+            )}
+            {tours && tours.length === 0 && !tourErr && <p className="text-center py-10" style={{ color: 'var(--text-muted)' }}>Nenhum torneio agendado no momento.</p>}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {(tours || []).filter((t) => !selectedRoom || t.roomId === selectedRoom).map((t) => {
+                const ST = { scheduled: 'Inscrições abertas', open: 'Mesa aberta', running: 'Em andamento', finished: 'Encerrado', cancelled: 'Cancelado' }[t.status] || t.status;
+                const canReg = ['scheduled', 'open'].includes(t.status) && Date.now() < t.startAt;
+                return (
+                  <div key={t.id} className="rounded-xl p-5" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', boxShadow: '0 8px 24px rgba(0,0,0,0.35)' }}>
+                    <div className="flex justify-between items-start mb-2 gap-2">
+                      <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>🏆 {t.name}</h3>
+                      <span className="uppercase text-[10px] tracking-wider px-2 py-0.5 rounded-full shrink-0" style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}>{ST}</span>
+                    </div>
+                    <div className="text-xs space-y-1 mb-3" style={{ color: 'var(--text-muted)' }}>
+                      <div>Início: <b style={{ color: 'var(--text-primary)' }}>{new Date(t.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>
+                      <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} vaga(s)` : 'sem vagas'}</div>
+                      <div>Fichas iniciais: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
+                      {t.status === 'cancelled' && t.cancelReason && <div style={{ color: '#e6b84a' }}>Motivo: {t.cancelReason}</div>}
+                      {t.registeredByMe && ['scheduled', 'open'].includes(t.status) && t.registered < t.minPlayers && <div style={{ color: '#e6b84a' }}>Faltam {t.minPlayers - t.registered} inscrito(s) para o torneio acontecer.</div>}
+                    </div>
+                    <div className="flex gap-2 flex-wrap">
+                      {canReg && !t.registeredByMe && (
+                        <button disabled={!!tourBusy || t.spotsLeft === 0} onClick={() => tourAction('/register', t.id)} className="flex-1 rounded-lg font-semibold disabled:opacity-40"
+                          style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} data-testid="tour-register">{t.spotsLeft === 0 ? 'Lotado' : tourBusy === t.id ? 'Inscrevendo…' : 'Inscrever-se'}</button>
+                      )}
+                      {canReg && t.registeredByMe && (
+                        <button disabled={!!tourBusy} onClick={() => tourAction('/unregister', t.id)} className="flex-1 rounded-lg disabled:opacity-40"
+                          style={{ minHeight: 44, background: 'rgba(220,70,70,0.12)', color: '#e07a7a', border: '1px solid rgba(220,70,70,0.35)' }} data-testid="tour-unregister">{tourBusy === t.id ? 'Cancelando…' : 'Cancelar inscrição'}</button>
+                      )}
+                      {t.lobbyId && ['open', 'running'].includes(t.status) && (t.registeredByMe || t.status === 'running') && (
+                        <button onClick={() => onJoinLobby(t.lobbyId)} className="flex-1 rounded-lg font-semibold"
+                          style={{ minHeight: 44, background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }} data-testid="tour-enter">{t.registeredByMe && t.status === 'open' ? 'Entrar e sentar' : 'Entrar na mesa'}</button>
+                      )}
+                    </div>
+                    {t.registeredByMe && <p className="text-xs mt-2" style={{ color: 'var(--accent)' }}>✓ Você está inscrito. Entre na mesa e sente-se antes do horário.</p>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Table cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-          {lobbies.map(lobby => (
+        <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 ${lobbyTab === 'mesas' ? '' : 'hidden'}`}>
+          {lobbies.filter((l) => !l.tournamentId).map(lobby => (
             <div
               key={lobby.id}
               className="rounded-xl p-5 transition-all duration-200 cursor-pointer hover:-translate-y-0.5"
@@ -292,7 +384,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                 <div className="flex items-center gap-1.5">
                   <IconUsers size={13} />
                   <span>Jogadores:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.playerCount}/{lobby.maxPlayers}</span>
+                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.seatedCount ?? lobby.playerCount}/{lobby.maxPlayers}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <IconCards size={13} />
@@ -306,8 +398,14 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
                 </div>
                 <div className="flex items-center gap-1.5">
                   <IconCoins size={13} />
-                  <span>Fichas:</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{formatChips(lobby.startingChips)}</span>
+                  <span>Entrada:</span>
+                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{lobby.mode === 'cash' && lobby.maxBuyIn > lobby.minBuyIn ? `${formatChips(lobby.minBuyIn)}–${formatChips(lobby.maxBuyIn)}` : formatChips(lobby.mode === 'cash' ? lobby.minBuyIn : lobby.startingChips)}</span>
+                </div>
+                <div className="col-span-2 flex items-center gap-1.5" data-testid="seats-free">
+                  <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? '#5fd08a' : '#e07a7a' }} className="font-semibold">
+                    {lobby.closing ? 'Encerrando ao fim da mão' : lobby.freeSeats > 0 ? `${lobby.freeSeats} vaga(s) livre(s)` : 'Mesa cheia'}
+                  </span>
+                  {lobby.isPrivate && <span className="ml-auto">🔒 privada</span>}
                 </div>
                 {lobby.handInProgress && (
                   <div className="col-span-2 flex justify-between mt-1 px-2 py-1 rounded-md" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
@@ -338,7 +436,7 @@ export default function LobbyList({ ws, playerName, isAdmin, onCreateLobby, onJo
           ))}
           {lobbies.length === 0 && (
             <div className="col-span-full text-center py-12" style={{ color: 'var(--text-muted)' }}>
-              {selectedRoom ? 'Nenhuma mesa disponível nesta sala. Crie uma!' : ''}
+              {selectedRoom && lobbies.filter((l) => !l.tournamentId).length === 0 ? 'Nenhuma mesa disponível nesta sala. Crie uma!' : ''}
             </div>
           )}
         </div>

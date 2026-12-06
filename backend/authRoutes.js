@@ -2,6 +2,8 @@
 import express from 'express';
 import { register, login, logout, userFromToken, rateLimit } from './auth.js';
 import { createAdminRouter } from './adminRoutes.js';
+import * as tournaments from './tournaments.js';
+import * as rooms from './rooms.js';
 import { claimDailyBonus, bonusReadyAt, getBalance, listLedger } from './wallet.js';
 
 export function createAuthRouter(hooks = {}) {
@@ -31,6 +33,34 @@ export function createAuthRouter(hooks = {}) {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
     res.json({ chips: getBalance(u.id), entries: listLedger(u.id, req.body?.limit) });
+  });
+  // ---- Torneios: lista, inscrição e cancelamento da inscrição ----
+  const tourUser = (req, res) => {
+    const u = userFromToken(req.body?.token);
+    if (!u) { res.status(401).json({ error: 'invalid_session' }); return null; }
+    return u;
+  };
+  const sendTours = (u, res) => {
+    const roomIds = rooms.roomsForUser(u.id, u.isAdmin).map((r) => r.id);
+    res.json({ tournaments: tournaments.list({ userId: u.id, roomIds }) });
+  };
+  router.post('/tournaments', rateLimit(60, 60_000), (req, res) => { const u = tourUser(req, res); if (u) sendTours(u, res); });
+  router.post('/tournaments/register', rateLimit(30, 60_000), (req, res) => {
+    const u = tourUser(req, res); if (!u) return;
+    const t = tournaments.getRaw(String(req.body.id || ''));
+    if (!t) return res.status(404).json({ error: 'not_found' });
+    if (!rooms.canAccess(u.id, u.isAdmin, t.room_id)) return res.status(403).json({ error: 'no_room_access' });
+    const r = tournaments.register(t.id, u);
+    if (r.error) return res.status(400).json({ error: r.error });
+    hooks.tournamentChanged?.();
+    sendTours(u, res);
+  });
+  router.post('/tournaments/unregister', rateLimit(30, 60_000), (req, res) => {
+    const u = tourUser(req, res); if (!u) return;
+    const r = tournaments.unregister(String(req.body.id || ''), u.id);
+    if (r.error) return res.status(400).json({ error: r.error });
+    hooks.tournamentChanged?.();
+    sendTours(u, res);
   });
   router.post('/bonus', rateLimit(10, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);

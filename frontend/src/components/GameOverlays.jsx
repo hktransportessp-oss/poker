@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Chat from './Chat.jsx';
 import BettingPanel from './BettingPanel.jsx';
 import { IconTrophy } from './icons.jsx';
+import BuyInModal from './BuyInModal.jsx';
 
 function formatChips(amount) {
   if (amount >= 1000000) return (amount / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -31,7 +32,9 @@ const GameOverlays = React.memo(function GameOverlays({
   playerId,
   sitIn,
   dealerMessage,
+  wallet,
 }) {
+  const [showBuyIn, setShowBuyIn] = useState(false);
   const [displayedDealerMsg, setDisplayedDealerMsg] = useState(null);
   const dealerTimerRef = useRef(null);
   const lastMessageRef = useRef(null);
@@ -143,11 +146,24 @@ const GameOverlays = React.memo(function GameOverlays({
           style={{ background: 'var(--seat-bg)', border: '1px solid var(--panel-border)' }}
         >
           <div className="font-bold mb-2 text-sm" style={{ color: 'var(--accent)' }}>Modo espectador</div>
-          <button className="action-btn action-btn--call" onClick={sitIn}>
-            Sentar · {formatChips(gameState.startingChips || 1000)}
+          {gameState.mode === 'cash' && wallet != null && (
+            <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Carteira: <b style={{ color: 'var(--accent)' }}>{formatChips(wallet)}</b></div>
+          )}
+          <button className="action-btn action-btn--call" disabled={gameState.closing} onClick={() => {
+            if (gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn) setShowBuyIn(true); else sitIn();
+          }}>
+            {gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn
+              ? `Sentar · ${formatChips(gameState.minBuyIn)}–${formatChips(gameState.maxBuyIn)}`
+              : `Sentar · ${formatChips(gameState.mode === 'cash' ? gameState.minBuyIn : gameState.startingChips || 1000)}`}
           </button>
+          {gameState.closing && <div className="text-xs mt-2" style={{ color: '#e6b84a' }}>Mesa em encerramento</div>}
           <div className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Aguarde a mão atual terminar</div>
         </div>
+      )}
+
+      {showBuyIn && (
+        <BuyInModal min={gameState.minBuyIn} max={gameState.maxBuyIn} wallet={wallet}
+          onClose={() => setShowBuyIn(false)} onConfirm={(n) => { setShowBuyIn(false); sitIn(n); }} />
       )}
 
       {resetConfirm && (

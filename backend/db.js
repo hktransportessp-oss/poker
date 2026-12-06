@@ -88,4 +88,52 @@ db.exec(`
     created_at     INTEGER NOT NULL
   );
 `);
-db.exec('PRAGMA user_version = 4;');
+// ---- v5: capacidade/entrada/acesso das mesas oficiais, torneios agendados e histórico de mãos ----
+function addColumn(table, col, ddl) {
+  const has = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`);
+}
+addColumn('official_tables', 'capacity', 'INTEGER NOT NULL DEFAULT 6');
+addColumn('official_tables', 'min_buy', 'INTEGER');
+addColumn('official_tables', 'max_buy', 'INTEGER');
+addColumn('official_tables', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('official_tables', 'enabled', 'INTEGER NOT NULL DEFAULT 1');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tournaments (
+    id             TEXT PRIMARY KEY,
+    room_id        TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    name           TEXT NOT NULL,
+    start_at       INTEGER NOT NULL,
+    min_players    INTEGER NOT NULL DEFAULT 2,
+    max_players    INTEGER NOT NULL DEFAULT 9,
+    starting_chips INTEGER NOT NULL DEFAULT 1500,
+    small_blind    INTEGER NOT NULL DEFAULT 10,
+    level_minutes  INTEGER NOT NULL DEFAULT 5,
+    status         TEXT NOT NULL DEFAULT 'scheduled',   -- scheduled | open | running | finished | cancelled
+    cancel_reason  TEXT,
+    lobby_id       TEXT,
+    created_at     INTEGER NOT NULL,
+    finished_at    INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS tournament_entries (
+    tournament_id  TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    user_id        TEXT NOT NULL,
+    username       TEXT NOT NULL,
+    registered_at  INTEGER NOT NULL,
+    place          INTEGER,
+    PRIMARY KEY (tournament_id, user_id)
+  );
+  CREATE TABLE IF NOT EXISTS hands (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    lobby_id   TEXT NOT NULL,
+    lobby_name TEXT NOT NULL,
+    mode       TEXT NOT NULL,
+    ended_at   INTEGER NOT NULL,
+    pot        INTEGER NOT NULL DEFAULT 0,
+    board      TEXT NOT NULL DEFAULT '[]',
+    result     TEXT NOT NULL DEFAULT '{}',
+    players    TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX IF NOT EXISTS idx_hands_ended ON hands(ended_at);
+`);
+db.exec('PRAGMA user_version = 5;');

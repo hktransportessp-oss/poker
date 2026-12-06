@@ -12,6 +12,10 @@ const ERRORS = {
   cannot_block_admin: 'O administrador não pode ser bloqueado.',
   invalid_amount: 'Valor inválido.',
   insufficient_funds: 'O jogador não tem fichas suficientes para essa retirada.',
+  password_required: 'Mesa privada precisa de senha.',
+  invalid_start: 'Escolha um horário de início no futuro (a partir de 1 minuto, até 60 dias).',
+  tournament_started: 'O torneio já abriu a mesa e não pode mais ser editado. Cancele e crie outro.',
+  tournament_closed: 'Este torneio já terminou ou foi cancelado.',
   invalid_name: 'O nome da sala deve ter de 2 a 30 caracteres.',
   name_taken: 'Já existe uma sala com esse nome.',
   invalid_name: 'Informe um nome de 2 a 30 caracteres.',
@@ -52,6 +56,8 @@ const HINTS = {
   players: 'Aqui você bloqueia ou libera jogadores, muda as salas deles e ajusta fichas. Todo ajuste fica registrado em Movimentações.',
   rooms: 'Como liberar uma sala: crie a sala, toque em Jogadores e escolha quem pode entrar. Só quem está liberado enxerga as mesas dela.',
   official: 'Como criar uma mesa oficial: escolha a sala, o tipo (mesa livre ou torneio), as fichas e os blinds, e salve. A mesa fica sempre aberta e volta sozinha se o servidor reiniciar.',
+  tournaments: 'Como agendar um torneio: escolha a sala, o horário, o mínimo e o máximo de inscritos, as fichas iniciais e o blind inicial. Os jogadores se inscrevem na aba Torneios do lobby; a mesa abre 15 minutos antes e o torneio só começa se o mínimo sentar.',
+  hands: 'Consulta de mãos jogadas: digite o ID (aparece no histórico da mesa como #123) ou busque por nome de jogador ou de mesa. Mostra as cartas reais, só para o administrador.',
   ledger: 'Histórico de todas as movimentações de fichas de todos os jogadores. Não pode ser editado.',
 };
 
@@ -106,6 +112,7 @@ export default function AdminPanel({ onLogout }) {
   const usersSec = useSection('users', (r) => r.users);
   const roomsSec = useSection('rooms', (r) => r.rooms);
   const officialSec = useSection('official-list', (r) => r.tables);
+  const tournamentsSec = useSection('tournament-list', (r) => r.tournaments);
   const users = usersSec.data || [];
   const rooms = roomsSec.data || [];
   const officialTables = officialSec.data || [];
@@ -169,7 +176,7 @@ export default function AdminPanel({ onLogout }) {
         )}
 
         <div className="flex gap-1 mb-3 border-b overflow-x-auto whitespace-nowrap" role="tablist" style={{ borderColor: 'var(--panel-border)' }}>
-          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['ledger', 'Movimentações']].map(([id, label]) => (
+          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`], ['hands', 'Mãos'], ['ledger', 'Movimentações']].map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="px-4 text-sm font-semibold shrink-0" data-testid={`tab-${id}`}
               style={{ minHeight: 44, color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
           ))}
@@ -181,6 +188,8 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'players' && <SectionState sec={usersSec}><PlayersTab players={players} rooms={rooms} run={run} /></SectionState>}
           {tab === 'rooms' && <SectionState sec={roomsSec}><RoomsTab rooms={rooms} users={users} run={run} flash={flash} /></SectionState>}
           {tab === 'official' && <SectionState sec={officialSec}><OfficialTab tables={officialTables} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'tournaments' && <SectionState sec={tournamentsSec}><TournamentsTab list={tournamentsSec.data || []} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'hands' && <HandsTab />}
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
         </fieldset>
       </div>
@@ -347,7 +356,7 @@ const toLocalInput = (t) => {
   const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const EMPTY = { id: null, roomId: '', name: '', description: '', mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5 };
+const EMPTY = { id: null, roomId: '', name: '', description: '', mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false };
 
 function OfficialTab({ tables, rooms, run }) {
   const [f, setF] = useState(null);
@@ -356,7 +365,7 @@ function OfficialTab({ tables, rooms, run }) {
   const save = () => run(async () => {
     const r = await api('official-save', {
       ...f, startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
-      levelMinutes: Number(f.levelMinutes), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
+      levelMinutes: Number(f.levelMinutes), capacity: Number(f.capacity), minBuy: Number(f.minBuy), maxBuy: Number(f.maxBuy), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
       password: f.password === '' && f.id ? undefined : f.password,
     });
     setF(null);
@@ -382,8 +391,21 @@ function OfficialTab({ tables, rooms, run }) {
               <option value="cash" style={{ color: '#111' }}>Mesa livre (cash)</option>
               <option value="tournament" style={{ color: '#111' }}>Torneio</option>
             </select></label>
-          <label className="text-xs">Fichas iniciais / buy-in
-            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
+          <label className="text-xs">Lugares (2 a 10)
+            <input type="number" min="2" max="10" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.capacity} onChange={set('capacity')} /></label>
+          {f.mode === 'cash' ? (<>
+            <label className="text-xs">Entrada mínima (fichas)
+              <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.minBuy} onChange={set('minBuy')} /></label>
+            <label className="text-xs">Entrada máxima (fichas)
+              <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.maxBuy} onChange={set('maxBuy')} /></label>
+          </>) : (
+            <label className="text-xs">Fichas iniciais
+              <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
+          )}
+          <label className="text-xs flex items-center gap-2 sm:col-span-2" style={{ minHeight: 44 }}>
+            <input type="checkbox" checked={f.isPrivate} onChange={(e) => setF({ ...f, isPrivate: e.target.checked })} />
+            Mesa privada (exige senha para entrar; mesa pública só exige acesso à sala)
+          </label>
           <label className="text-xs">Small blind
             <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.smallBlind} onChange={set('smallBlind')} /></label>
           <label className="text-xs">Big blind
@@ -410,20 +432,142 @@ function OfficialTab({ tables, rooms, run }) {
           <div>
             <span className="font-bold">{t.name}</span>
             <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
-              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · blinds {t.smallBlind}/{t.bigBlind} · {t.startingChips} fichas
+              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`} · {t.isPrivate ? 'privada' : 'pública'}
               {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}
-              {t.open ? ` · aberta (${t.players || 0} jogando)` : ' · fechada'}
+              {t.closing ? ' · encerrando ao fim da mão' : t.open ? ` · aberta (${t.players || 0} no lobby)` : ' · fechada'}
             </span>
           </div>
           <div className="flex gap-2">
             <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')} onClick={() => edit(t)}>Editar</button>
+            {t.enabled && !t.closing && (
+              <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')}
+                onClick={() => window.confirm('Encerrar a mesa? A mão em andamento termina, as fichas de quem está sentado voltam para a carteira e a mesa fica fechada.') && run(() => api('official-close', { id: t.id }), 'Encerramento pedido: a mesa fecha ao fim da mão.')}>Encerrar</button>
+            )}
             <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('ghost')}
-              onClick={() => window.confirm('Reiniciar a mesa? Quem estiver sentado sai e recebe as fichas de volta.') && run(() => api('official-reopen', { id: t.id }), 'Mesa reiniciada.')}>Reiniciar</button>
+              onClick={() => (t.enabled ? window.confirm('Reiniciar a mesa com as regras salvas? Quem estiver sentado recebe as fichas de volta ao fim da mão.') : true) && run(() => api('official-reopen', { id: t.id }), t.enabled ? 'Reinício pedido.' : 'Mesa reaberta.')}>{t.enabled ? 'Reiniciar' : 'Reabrir'}</button>
             <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('danger')}
               onClick={() => window.confirm(`Apagar a mesa "${t.name}"?`) && run(() => api('official-delete', { id: t.id }), 'Mesa apagada.')}>Apagar</button>
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+
+function TournamentsTab({ list, rooms, run }) {
+  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5 };
+  const [f, setF] = useState(null);
+  const [open, setOpen] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const ST = { scheduled: 'Agendado', open: 'Mesa aberta', running: 'Em andamento', finished: 'Encerrado', cancelled: 'Cancelado' };
+  const save = () => run(async () => {
+    await api('tournament-save', { ...f, startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
+    setF(null);
+  }, 'Torneio agendado.');
+  return (
+    <div className="space-y-4">
+      {!f && <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={rooms.length === 0} onClick={() => setF(blank)}>{rooms.length === 0 ? 'Crie uma sala primeiro' : 'Agendar torneio'}</button>}
+      {f && (
+        <div className="rounded-xl p-4 grid gap-3 sm:grid-cols-2" style={panel}>
+          <label className="text-xs">Sala
+            <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} value={f.roomId} onChange={set('roomId')}>{rooms.map((r) => <option key={r.id} value={r.id} style={{ color: '#111' }}>{r.name}</option>)}</select></label>
+          <label className="text-xs">Nome
+            <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={40} value={f.name} onChange={set('name')} /></label>
+          <label className="text-xs">Início (data e hora)
+            <input type="datetime-local" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startAt} onChange={set('startAt')} /></label>
+          <label className="text-xs">Fichas iniciais
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
+          <label className="text-xs">Mínimo de inscritos (2 a 10)
+            <input type="number" min="2" max="10" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.minPlayers} onChange={set('minPlayers')} /></label>
+          <label className="text-xs">Máximo de inscritos (até 10)
+            <input type="number" min="2" max="10" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.maxPlayers} onChange={set('maxPlayers')} /></label>
+          <label className="text-xs">Small blind inicial
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.smallBlind} onChange={set('smallBlind')} /></label>
+          <label className="text-xs">Minutos por nível de blinds
+            <input type="number" min="1" max="60" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.levelMinutes} onChange={set('levelMinutes')} /></label>
+          <div className="flex gap-2 sm:col-span-2">
+            <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={f.name.trim().length < 2 || !f.startAt} onClick={save}>Agendar</button>
+            <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setF(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      {list.length === 0 && !f && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhum torneio agendado.</p>}
+      {list.map((t) => (
+        <div key={t.id} className="rounded-xl p-4" style={panel}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-bold">🏆 {t.name}</span>
+              <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{ST[t.status] || t.status} · {fmtDate(t.startAt)} · {t.registered}/{t.maxPlayers} inscritos (mín. {t.minPlayers}) · {t.startingChips} fichas · blinds {t.smallBlind}/{t.bigBlind}{t.cancelReason ? ` · ${t.cancelReason}` : ''}</span>
+            </div>
+            <div className="flex gap-2">
+              <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setOpen(open === t.id ? null : t.id)}>{open === t.id ? 'Fechar' : 'Inscritos'}</button>
+              {['scheduled', 'open', 'running'].includes(t.status) && (
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('danger'), minHeight: 44 }}
+                  onClick={() => { const r = window.prompt('Motivo do cancelamento (aparece para os jogadores):', 'cancelado pelo administrador'); if (r !== null) run(() => api('tournament-cancel', { id: t.id, reason: r }), 'Torneio cancelado.'); }}>Cancelar torneio</button>
+              )}
+            </div>
+          </div>
+          {open === t.id && (
+            <ol className="mt-3 pt-3 text-sm space-y-1" style={{ borderTop: '1px solid var(--panel-border)' }}>
+              {t.entries.length === 0 && <li style={{ color: 'var(--text-muted)' }}>Ninguém inscrito.</li>}
+              {t.entries.map((e) => <li key={e.userId}>{e.place ? `${e.place}º · ` : ''}{e.username}</li>)}
+            </ol>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HandsTab() {
+  const [q, setQ] = useState('');
+  const [hands, setHands] = useState(null);
+  const [hand, setHand] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const search = async () => {
+    if (busy) return;
+    setBusy(true); setErr(null); setHand(null);
+    try {
+      const text = q.trim().replace(/^#/, '');
+      if (/^\d+$/.test(text)) { const d = await api('hand', { id: Number(text) }); setHand(d.hand); setHands(null); }
+      else { const d = await api('hands', { q: text }); setHands(d.hands); }
+    } catch (e) { setErr(e.message === ERRORS.not_found ? 'Nenhuma mão com esse ID.' : e.message); setHands(null); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { search(); /* lista as últimas ao abrir */ }, []); // eslint-disable-line
+  return (
+    <div className="space-y-4">
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); search(); }}>
+        <input className="flex-1 min-w-0 rounded-lg px-3 text-sm" style={{ ...input, minHeight: 44 }} placeholder="ID da mão (ex.: 123) ou nome de jogador/mesa" value={q} onChange={(e) => setQ(e.target.value)} data-testid="hand-search" />
+        <button type="submit" disabled={busy} className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }}>{busy ? 'Buscando…' : 'Buscar'}</button>
+      </form>
+      {err && <p role="alert" className="text-sm" style={{ color: '#ff8a8a' }}>{err}</p>}
+      {hand && <HandView hand={hand} />}
+      {hands && hands.length === 0 && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhuma mão encontrada.</p>}
+      {hands && hands.map((h) => (
+        <button key={h.id} className="w-full text-left rounded-xl p-3 text-sm" style={{ ...panel, minHeight: 44 }} onClick={() => { setHand(h); }}>
+          <b>#{h.id}</b> · {h.lobbyName} · {fmtDate(h.endedAt)} · pote {h.pot} · {h.result.winners || '—'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function HandView({ hand }) {
+  return (
+    <div className="rounded-xl p-4 text-sm" style={panel} data-testid="hand-view">
+      <div className="font-bold mb-1">Mão #{hand.id} · {hand.lobbyName}</div>
+      <div style={{ color: 'var(--text-muted)' }}>{fmtDate(hand.endedAt)} · {hand.mode === 'cash' ? 'mesa livre' : 'torneio'} · pote {hand.pot}</div>
+      <div className="mt-2">Mesa: {hand.board.length ? hand.board.join(' ') : '—'}</div>
+      <div>Resultado: {hand.result.winners || '—'}{hand.result.handName ? ` (${hand.result.handName})` : ''}</div>
+      <table className="mt-2 w-full text-xs">
+        <thead><tr style={{ color: 'var(--text-muted)', textAlign: 'left' }}><th>Jogador</th><th>Cartas</th><th>Apostou</th><th>Fichas</th><th></th></tr></thead>
+        <tbody>{hand.players.map((p) => (
+          <tr key={p.name}><td>{p.name}</td><td>{p.cards.join(' ') || '—'}</td><td>{p.bet}</td><td>{p.chips}</td><td>{p.folded ? 'desistiu' : p.allIn ? 'all-in' : ''}</td></tr>
+        ))}</tbody>
+      </table>
     </div>
   );
 }
