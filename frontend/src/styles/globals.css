@@ -791,3 +791,10 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 }
 .theme-submundo .ov-toast { background: rgba(10, 11, 14, 0.94) !important; color: #f1f2f4 !important; border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important; }
 .theme-submundo .ov-toast * { color: inherit !important; }
+
+/* Mobile: o resultado da mão não cobre cartas comunitárias nem o pote; fica na faixa livre entre o pote e o assento local. */
+@media (max-width: 640px) {
+  .winner-overlay { top: 66% !important; max-width: 92vw; }
+  .winner-overlay .winner-themed { font-size: 18px !important; letter-spacing: .06em; }
+  .winner-overlay [data-testid="winner-banner"] { font-size: 13px !important; margin-top: 4px !important; padding: 4px 10px !important; background: rgba(8,9,12,.88) !important; }
+}

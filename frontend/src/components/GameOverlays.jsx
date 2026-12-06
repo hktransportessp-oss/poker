@@ -81,7 +81,7 @@ const GameOverlays = React.memo(function GameOverlays({
       )}
 
       {winningHandName && (
-        <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
+        <div className="winner-overlay fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
           <div className="winner-themed text-xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-wider whitespace-nowrap">
             {handNamePt(winningHandName)}
           </div>

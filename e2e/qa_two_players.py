@@ -81,7 +81,7 @@ with sync_playwright() as p:
         leaks = [h['name'] for m in gs for h in m['holes'] if h['name'] != n and not h['revealed'] and any(c != '?' for c in h['cards'])]
         results[n] = {'conexoes': log['opens'], 'onde_abriu': [u[1] for u in log['urls']], 'fechamentos': log['closes'], 'gameStates': len(gs),
                       'maior_lacuna_ms': max(gaps) if gaps else None, 'vazou_cartas_alheias': sorted(set(leaks)), 'erros_js': pg.errors}
-    a.screenshot(path='/tmp/two_a.png'); bb.screenshot(path='/tmp/two_b.png')
+    a.screenshot(path='docs/screenshots/submundo-estilo/dois_jogadores_a.png'); bb.screenshot(path='docs/screenshots/submundo-estilo/dois_jogadores_b.png')
     b.close()
 
 bal1 = {n: post('/me', {'token': tok[n]})['chips'] for n in names}
