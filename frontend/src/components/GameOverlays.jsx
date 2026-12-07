@@ -33,6 +33,7 @@ const GameOverlays = React.memo(function GameOverlays({
   sitIn,
   dealerMessage,
   wallet,
+  walletKind = 'training',
 }) {
   const [showBuyIn, setShowBuyIn] = useState(false);
   const [displayedDealerMsg, setDisplayedDealerMsg] = useState(null);
@@ -148,7 +149,7 @@ const GameOverlays = React.memo(function GameOverlays({
           <div className="font-bold mb-2 text-sm" style={{ color: 'var(--accent)' }}>Modo espectador</div>
  {gameState.training && <div className="text-xs mb-2" data-testid="training-note" style={{ color: 'var(--text-muted)' }}>Mesa de treino · fichas de demonstração</div>}
           {gameState.mode === 'cash' && !gameState.training && wallet != null && (
-            <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Carteira: <b style={{ color: 'var(--accent)' }}>{formatChips(wallet)}</b></div>
+            <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{walletKind === 'purchased' ? 'Fichas compradas' : 'Fichas de treino'}: <b style={{ color: 'var(--accent)' }} data-testid="seat-wallet">{formatChips(wallet)}</b></div>
           )}
           <button className="action-btn action-btn--call" disabled={gameState.closing} onClick={() => {
             if (gameState.mode === 'cash' && gameState.maxBuyIn > gameState.minBuyIn) setShowBuyIn(true); else sitIn();
@@ -165,7 +166,7 @@ const GameOverlays = React.memo(function GameOverlays({
       )}
 
       {showBuyIn && (
-        <BuyInModal min={gameState.minBuyIn} max={gameState.maxBuyIn} wallet={wallet} training={!!gameState.training}
+        <BuyInModal min={gameState.minBuyIn} max={gameState.maxBuyIn} wallet={wallet} walletKind={walletKind} training={!!gameState.training}
           onClose={() => setShowBuyIn(false)} onConfirm={(n) => { setShowBuyIn(false); sitIn(n); }} />
       )}
 

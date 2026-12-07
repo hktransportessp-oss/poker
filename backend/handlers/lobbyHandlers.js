@@ -50,7 +50,8 @@ export function handleCreateLobby(msg, ws, clients, lobbyManager, broadcastGameS
     ws.send(JSON.stringify({ type: 'error', message: 'Escolha uma sala liberada para você antes de criar uma mesa.' }));
     return;
   }
-  const settings = { ...(msg.settings || {}), roomId: client.roomId };
+  // Mesa criada por jogador é sempre de treino: a carteira de fichas compradas só existe em mesas oficiais do painel.
+  const settings = { ...(msg.settings || {}), roomId: client.roomId, wallet: 'training', allowBots: false };
   const lobbyId = lobbyManager.createLobby(client.playerId, settings);
   const joinResult = lobbyManager.joinLobby(lobbyId, client.playerId, client.name, settings.password);
   if (joinResult.success) {

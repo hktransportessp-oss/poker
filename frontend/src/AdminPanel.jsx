@@ -25,6 +25,9 @@ const ERRORS = {
   not_found: 'Sala não encontrada.',
   too_many_requests: 'Muitas ações seguidas. Aguarde um instante.',
   bots_need_heads_up_cash: 'Bots só podem ser permitidos em mesa livre (cash) de 2 lugares.',
+  purchased_wallet_off: 'A carteira de fichas compradas está desligada no servidor (PURCHASED_WALLET).',
+  purchased_needs_cash: 'Fichas compradas só valem em mesa livre (cash), nunca em torneio.',
+  purchased_no_bots: 'Mesa de fichas compradas nunca tem adversário automático.',
   invalid_value: 'Valor inválido.',
   invalid_notice: 'Escreva o aviso antes de publicar.',
   notice_too_long: 'O aviso pode ter até 280 caracteres.',
@@ -542,7 +545,7 @@ const toLocalInput = (t) => {
   const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false };
+const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false, wallet: 'training' };
 
 function OfficialTab({ tables, rooms, run }) {
   const [f, setF] = useState(null);
@@ -552,7 +555,7 @@ function OfficialTab({ tables, rooms, run }) {
   const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt) });
   const save = () => run(async () => {
     const r = await api('official-save', {
-      ...f, allowBots: !!f.allowBots && f.mode === 'cash' && Number(f.capacity) === 2, startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
+      ...f, allowBots: !!f.allowBots && f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased', wallet: f.mode === 'cash' && f.wallet === 'purchased' ? 'purchased' : 'training', startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
       levelMinutes: Number(f.levelMinutes), capacity: Number(f.capacity), minBuy: Number(f.minBuy), maxBuy: Number(f.maxBuy), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
       password: f.password === '' && f.id ? undefined : f.password,
     });
@@ -590,9 +593,17 @@ function OfficialTab({ tables, rooms, run }) {
             <label className="text-xs">Fichas iniciais
               <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
           )}
+          <label className="text-xs sm:col-span-2">Carteira da mesa
+            <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} data-testid="form-wallet" value={f.wallet || 'training'}
+              onChange={(e) => setF({ ...f, wallet: e.target.value, allowBots: e.target.value === 'purchased' ? false : f.allowBots })} disabled={f.mode !== 'cash'}>
+              <option value="training" style={{ color: '#111' }}>Fichas de treino</option>
+              <option value="purchased" style={{ color: '#111' }}>Fichas compradas (sem adversários automáticos)</option>
+            </select>
+            <span className="text-[11px] block mt-1" style={{ color: 'var(--text-muted)' }}>Cada mesa aceita uma só carteira, e o servidor recusa a outra. Fichas compradas só em mesa livre.</span>
+          </label>
           <div className="sm:col-span-2 rounded-lg px-3 py-2" style={{ border: '1px solid var(--panel-border)' }}>
-            <label className="text-xs flex items-center gap-2" style={{ minHeight: 44, opacity: f.mode === 'cash' && Number(f.capacity) === 2 ? 1 : 0.55 }}>
-              <input type="checkbox" data-testid="form-allow-bots" checked={!!f.allowBots} disabled={!(f.mode === 'cash' && Number(f.capacity) === 2)}
+            <label className="text-xs flex items-center gap-2" style={{ minHeight: 44, opacity: f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased' ? 1 : 0.55 }}>
+              <input type="checkbox" data-testid="form-allow-bots" checked={!!f.allowBots} disabled={!(f.mode === 'cash' && Number(f.capacity) === 2) || f.wallet === 'purchased'}
                 onChange={(e) => setF({ ...f, allowBots: e.target.checked })} />
               Permitir bots (mesa de treino com fichas de demonstração)
             </label>
@@ -638,6 +649,7 @@ function OfficialTab({ tables, rooms, run }) {
         <div key={t.id} className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-2" style={panel} data-testid={`table-row-${t.name}`}>
           <div>
             <span className="font-bold">{t.name}</span>
+            {t.wallet === 'purchased' && <span className="text-xs ml-2 px-2 py-0.5 rounded-full" style={{ border: '1px solid var(--accent)', color: 'var(--accent)' }} data-testid={`table-wallet-${t.name}`}>Fichas compradas</span>}
             <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
               {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`} · {t.isPrivate ? 'privada' : 'pública'}
               {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}

@@ -7,11 +7,15 @@ import * as tournaments from './tournaments.js';
 import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
 import { claimDailyBonus, bonusReadyAt, getBalance, listLedger, walletSummary } from './wallet.js';
+import { createPurchasedRouters, purchasedView } from './purchased/routes.js';
 
 export function createAuthRouter(hooks = {}) {
   const router = express.Router();
   router.use('/admin', createAdminRouter(hooks));
+  const purchased = createPurchasedRouters();
+  router.use('/payments/webhook', purchased.webhook); // corpo cru: antes do express.json
   router.use(express.json({ limit: '4kb' }));
+  router.use(purchased.api);
 
   // O formulário pergunta aqui quais campos pedir (só o modo; nenhum segredo).
   router.get('/registration-config', (req, res) => res.json({ mode: registrationMode() }));
@@ -52,10 +56,11 @@ export function createAuthRouter(hooks = {}) {
     res.json({ avatar });
   });
   // Extrato: o jogador consulta as próprias movimentações de fichas.
-  router.post('/ledger', rateLimit(30, 60_000), (req, res) => {
+  // Carteira de treino (como sempre) + resumo da carteira de fichas compradas no campo `purchased`.
+  router.post('/ledger', rateLimit(30, 60_000), async (req, res) => {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
-    res.json({ chips: getBalance(u.id), ...walletSummary(u.id), bonusReadyAt: bonusReadyAt(u.id), entries: listLedger(u.id, req.body?.limit) });
+    res.json({ chips: getBalance(u.id), ...walletSummary(u.id), bonusReadyAt: bonusReadyAt(u.id), entries: listLedger(u.id, req.body?.limit), purchased: await purchasedView(u.id) });
   });
   // Vitrine pública da Arena (home): sem login, só contagens.
   const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList(), tables: hooks.publicTables?.() || [] }); };

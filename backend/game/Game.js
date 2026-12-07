@@ -399,6 +399,7 @@ export class Game {
         }
       }
     }
+    if (this.onHandEnd) this.onHandEnd();
 
     if (this.onStateChange) this.onStateChange();
 
@@ -463,6 +464,7 @@ export class Game {
       maxSeats: this.maxSeats || 10,
       closing: !!this.closing,
       training: !!this.training,
+      wallet: this.wallet === 'purchased' ? 'purchased' : 'training',
     };
   }
 }

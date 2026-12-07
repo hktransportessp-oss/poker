@@ -39,6 +39,7 @@ with sync_playwright() as p:
     avail = int(''.join(ch for ch in pg.get_by_test_id('wallet-available').inner_text() if ch.isdigit()))
     res['disponivel_igual_ao_saldo'] = avail == shown
     res['em_mesa_zero'] = pg.get_by_test_id('wallet-inplay').inner_text().strip() == '0'
+    pg.get_by_test_id('wallet-extrato-training').tap(); pg.wait_for_timeout(600)
     txt = modal.inner_text()
     res['mostra_extrato'] = 'Extrato' in txt and 'Bônus de boas-vindas' in txt
     res['sem_rolagem_horizontal'] = pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')

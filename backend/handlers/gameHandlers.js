@@ -1,6 +1,7 @@
 // backend/handlers/gameHandlers.js
 import { getDealerMessage } from '../game/dealerMessages.js';
 import * as wallet from '../wallet.js';
+import * as purchased from '../purchased/purchasedWallet.js';
 import * as tournaments from '../tournaments.js';
 import { syncTrainingMode, seatedBot } from '../bots/policy.js';
 
@@ -128,11 +129,24 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
   const seated = lobby.game.players.filter(p => !p.isSpectator).length;
   if (canSit && seated >= lobby.settings.maxPlayers) return err('table_full', 'Mesa cheia: todas as vagas estão ocupadas.');
   let buyIn = lobby.settings.startingChips;
+  // Carteira da mesa: quem decide é a mesa, nunca o cliente. Se o cliente indicar outra carteira, recusa.
+  const tableWallet = lobby.settings.wallet === 'purchased' ? 'purchased' : 'training';
+  if (msg.wallet !== undefined && msg.wallet !== tableWallet) {
+    return err('wrong_wallet', tableWallet === 'purchased'
+      ? 'Esta mesa usa fichas compradas. As fichas de treino não podem ser usadas aqui.'
+      : 'Esta mesa usa fichas de treino. As fichas compradas não podem ser usadas aqui.');
+  }
   if (isCash && canSit) {
     const { minBuyIn, maxBuyIn } = lobby.settings;
     buyIn = safeAmount(msg.amount) || minBuyIn;
     if (buyIn < minBuyIn || buyIn > maxBuyIn) {
       return err('buyin_range', `A entrada nesta mesa é de ${minBuyIn.toLocaleString('pt-BR')} a ${maxBuyIn.toLocaleString('pt-BR')} fichas.`);
+    }
+    if (tableWallet === 'purchased') {
+      // Fichas compradas: a reserva passa pelo livro-razão (assíncrono); o assento só é ocupado depois da confirmação.
+      sitInPurchased({ ws, client, clients, lobby, lobbyManager, buyIn, err, broadcastGameState })
+        .catch((e) => { console.error('sitInPurchased:', e); err('wallet_error', 'Não foi possível concluir a entrada agora. Nenhuma ficha foi perdida.'); });
+      return;
     }
     if (!training) {
       const bought = wallet.buyIn(client.userId, client.lobbyId, buyIn);
@@ -149,12 +163,39 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
     const player = lobby.game.players.find(p => p.id === client.playerId);
     if (player) player.chips = isCash ? buyIn : lobby.settings.startingChips;
     ws.send(JSON.stringify({ type: 'sitInSuccess' }));
-    ws.send(JSON.stringify({ type: 'wallet', chips: wallet.getBalance(client.userId) }));
+    ws.send(JSON.stringify({ type: 'wallet', wallet: 'training', chips: wallet.getBalance(client.userId) }));
     const dealerMsg = getDealerMessage('sitIn', { name: client.name });
     broadcastGameState(client.lobbyId, dealerMsg);
   } else {
     ws.send(JSON.stringify({ type: 'error', message: result.message }));
   }
+}
+
+/** Entrada numa mesa de fichas compradas: reserva no livro-razão, confirma e só então senta. Qualquer falha devolve a reserva. */
+async function sitInPurchased({ ws, client, clients, lobby, lobbyManager, buyIn, err, broadcastGameState }) {
+  const lobbyId = lobby.id;
+  const seat = lobby.game.players.filter((p) => !p.isSpectator).length + 1; // ordem de entrada
+  const r = await purchased.buyIn({ userId: client.userId, lobbyId, lobbyName: lobby.settings.name, seat, amount: buyIn });
+  if (r === 'already_seated') return err('already_seated', 'Você já está sentado em uma mesa Cash.');
+  if (r === 'insufficient') return err('insufficient_funds', `Saldo insuficiente de fichas compradas: a entrada escolhida é de ${buyIn.toLocaleString('pt-BR')} fichas.`);
+  if (r === 'wallet_off') return err('wallet_off', 'A carteira de fichas compradas está desligada.');
+  if (r === 'unavailable') return err('wallet_unavailable', 'A carteira de fichas compradas está indisponível agora. Tente de novo em instantes. Nenhuma ficha foi perdida.');
+  if (r !== 'ok') return err('wallet_error', 'Não foi possível reservar as fichas. Tente de novo.');
+  // Passou tempo desde o pedido: o jogador ainda está aqui e a mesa continua a mesma?
+  const here = clients.get(ws);
+  const stillHere = !!here && here.lobbyId === lobbyId && lobbyManager.getLobby(lobbyId) === lobby && lobby.players.has(client.playerId) && !lobby.closing;
+  if (!stillHere) { purchased.refundStake(client.userId, 'refund'); return; }
+  const result = lobby.game.sitIn(client.playerId);
+  if (!result.success) {
+    purchased.refundStake(client.userId, 'refund');
+    return err('sit_failed', result.message);
+  }
+  const player = lobby.game.players.find((p) => p.id === client.playerId);
+  if (player) player.chips = buyIn;
+  ws.send(JSON.stringify({ type: 'sitInSuccess' }));
+  const available = await purchased.getAvailable(client.userId).catch(() => null);
+  ws.send(JSON.stringify({ type: 'wallet', wallet: 'purchased', chips: available }));
+  broadcastGameState(lobbyId, getDealerMessage('sitIn', { name: client.name }));
 }
 
 export function handleToggleBeginner(msg, ws, clients, broadcastSystemMessage) {
