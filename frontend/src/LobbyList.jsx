@@ -42,6 +42,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   }, [showAppearance]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingTour] = useState(() => { try { const v = JSON.parse(sessionStorage.getItem('pokerPendingTournament') || 'null'); sessionStorage.removeItem('pokerPendingTournament'); return v; } catch { return null; } });
+  // Escolhas feitas na home (antes do login): mesa para entrar e tela para abrir.
+  const readOnce = (key) => { try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; } };
+  const [pendingTable] = useState(() => { try { return JSON.parse(readOnce('pokerPendingTable') || 'null'); } catch { return null; } });
+  const [pendingOpen] = useState(() => readOnce('pokerPendingOpen'));
+  const pendingTableRef = useRef(pendingTable);
+  const pendingJoined = useRef(false);
   const [lobbyTab, setLobbyTab] = useState(pendingTour ? 'torneios' : 'mesas');
   const [chatOpen, setChatOpen] = useState(false);
   const [tours, setTours] = useState(null);
@@ -120,7 +126,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         if (data.current !== undefined) {
           // Resposta ao pedido feito ao abrir o salão: volta para a última sala usada.
           const stored = localStorage.getItem('pokerRoomId');
-          const target = has(data.current) ? data.current : has(stored) ? stored : list.length === 1 ? list[0].id : null;
+          const wanted = pendingTableRef.current?.roomId;
+          const target = has(wanted) ? wanted : has(data.current) ? data.current : has(stored) ? stored : list.length === 1 ? list[0].id : null;
           if (target) chooseRoom(target); else setSelectedRoom(null);
         } else if (selectedRef.current && !has(selectedRef.current)) {
           setSelectedRoom(null);
@@ -184,6 +191,16 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
       onJoinLobby(lobby.id);
     }
   };
+
+  // Depois do login, entra na mesa escolhida na home assim que ela aparecer na lista (uma única vez).
+  useEffect(() => {
+    if (!pendingTable || pendingJoined.current) return;
+    const l = lobbies.find((x) => x.id === pendingTable.id);
+    if (l) { pendingJoined.current = true; pendingTableRef.current = null; handleJoin(l); }
+  }, [lobbies]);
+  useEffect(() => {
+    if (pendingOpen === 'profile' || pendingOpen === 'prefs') setShowAppearance(true);
+  }, []);
 
   const handleSendChat = () => {
     if (chatInput.trim() && ws && ws.readyState === WebSocket.OPEN) {

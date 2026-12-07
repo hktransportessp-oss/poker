@@ -4,7 +4,8 @@ import { db } from './db.js';
 import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
 import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP } from './registration.js';
 import { verifyIdentity } from './datavalid.js';
-import { manualApproval } from './settings.js';
+import { manualApproval, publicRoomId } from './settings.js';
+import { addMember } from './rooms.js';
 
 export const STARTING_CHIPS = 10000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -160,6 +161,12 @@ export function identitySummary(userId) {
   return r ? { fullName: r.full_name, cpfMasked: maskCpf(r.cpf), checkedAt: r.checked_at, attempts: r.attempts } : null;
 }
 
+// Quem entra recebe acesso à sala pública (se o admin definiu uma), sem duplicar.
+function joinPublicRoom(userId) {
+  const rid = publicRoomId();
+  if (rid) addMember(rid, userId);
+}
+
 export function login(username, password) {
   const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
   // Always run a hash to keep timing similar whether or not the user exists.
@@ -170,6 +177,7 @@ export function login(username, password) {
   if (user.status === 'blocked') return { error: 'blocked' };
   // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
   if (BLOCKING_VERIFICATION.has(user.verification)) return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
+  joinPublicRoom(user.id);
   return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin: isAdminName(user.username) };
 }
 

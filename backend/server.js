@@ -427,6 +427,16 @@ const adminHooks = {
   },
   summary: adminSummary,
   noticeChanged: broadcastNotice,
+  // Vitrine pública da home: só mesas oficiais abertas da sala pública, sem nome de sala, mesa ou jogador.
+  publicTables: () => {
+    const rid = settings.publicRoomId();
+    if (!rid) return [];
+    return lobbyManager.getLobbyList()
+      .filter((l) => l.roomId === rid && l.official && l.mode === 'cash' && !l.isPrivate && !l.closing)
+      .slice(0, 24)
+      .map((l) => ({ id: l.id, roomId: l.roomId, maxPlayers: l.maxPlayers, seated: l.seatedCount, minBuyIn: l.minBuyIn, maxBuyIn: l.maxBuyIn, training: !!l.training || !!l.allowBots }));
+  },
+  publicRoomChanged: () => { try { broadcastLobbyList(); } catch { /* sem clientes */ } },
   onUserBlocked(userId) {
     clientRegistry.forEach((ws, client) => {
       if (client.userId === userId) ws.close(4001, 'blocked');

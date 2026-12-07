@@ -15,6 +15,12 @@ export function setSetting(key, value, byName = null) {
 export function deleteSetting(key) { db.prepare('DELETE FROM app_settings WHERE key = ?').run(key); }
 
 /** Aprovação manual de novos cadastros. Desligada por padrão; só vale para cadastros novos. */
+/** Sala pública: todo jogador aprovado entra nela e as mesas dela aparecem na home (só números). */
+export function publicRoomId() {
+  const id = getSetting('public_room');
+  return id && db.prepare('SELECT 1 FROM rooms WHERE id = ?').get(id) ? id : null;
+}
+
 export const manualApproval = () => getSetting('manual_approval', '0') === '1';
 
 const NOTICE_MAX = 280;

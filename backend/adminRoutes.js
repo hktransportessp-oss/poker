@@ -202,17 +202,36 @@ export function createAdminRouter(hooks = {}) {
     manualApproval: settings.manualApproval(),
     registrationMode: registrationMode(), // só leitura aqui: a maioridade continua vindo do servidor (REGISTRATION_MODE)
     notice: settings.getNotice(),
+    publicRoomId: settings.publicRoomId(),
+    rooms: rooms.listRooms().map((r) => ({ id: r.id, name: r.name })),
   }));
 
   router.post('/settings-set', (req, res) => {
-    if (typeof req.body.manualApproval !== 'boolean') return fail(res, 'invalid_value');
-    const was = settings.manualApproval();
-    const now = req.body.manualApproval;
-    if (was !== now) {
-      settings.setSetting('manual_approval', now ? '1' : '0', req.admin.username);
-      settings.logAudit(req.admin, 'manual_approval', { targetType: 'setting', targetId: 'manual_approval', targetName: 'Aprovação manual de novos cadastros', detail: { from: was, to: now } });
+    const hasManual = req.body.manualApproval !== undefined;
+    const hasPublic = req.body.publicRoomId !== undefined;
+    if (!hasManual && !hasPublic) return fail(res, 'invalid_value');
+    if (hasManual && typeof req.body.manualApproval !== 'boolean') return fail(res, 'invalid_value');
+    if (hasPublic && req.body.publicRoomId !== null && !rooms.getRoom(String(req.body.publicRoomId))) return fail(res, 'not_found');
+    if (hasManual) {
+      const was = settings.manualApproval();
+      const now = req.body.manualApproval;
+      if (was !== now) {
+        settings.setSetting('manual_approval', now ? '1' : '0', req.admin.username);
+        settings.logAudit(req.admin, 'manual_approval', { targetType: 'setting', targetId: 'manual_approval', targetName: 'Aprovação manual de novos cadastros', detail: { from: was, to: now } });
+      }
     }
-    ok(res, { manualApproval: now });
+    let added = 0;
+    if (hasPublic) {
+      const was = settings.publicRoomId();
+      const now = req.body.publicRoomId === null ? null : String(req.body.publicRoomId);
+      if (was !== now) {
+        if (now) { settings.setSetting('public_room', now, req.admin.username); added = rooms.addAllApproved(now); }
+        else settings.deleteSetting('public_room');
+        settings.logAudit(req.admin, 'public_room', { targetType: 'setting', targetId: 'public_room', targetName: 'Sala pública', detail: { from: was, to: now, added } });
+        hooks.publicRoomChanged?.();
+      }
+    }
+    ok(res, { manualApproval: settings.manualApproval(), publicRoomId: settings.publicRoomId(), added });
   });
 
   router.post('/notice-publish', (req, res) => {
