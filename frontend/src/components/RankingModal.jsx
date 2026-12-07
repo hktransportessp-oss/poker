@@ -23,7 +23,7 @@ export default function RankingModal({ onClose }) {
       <button type="button" className="arena-auth-close" onClick={onClose} aria-label="Fechar">×</button>
       <div className="arena-page">
         <h2>Ranking</h2>
-        <p className="arena-page-note">Total de fichas virtuais (carteira mais as fichas na mesa). Mãos de treino com bot não contam.</p>
+        <p className="arena-page-note">Total de fichas virtuais (carteira mais as fichas na mesa). Mãos de treino não contam.</p>
         {state.status === 'loading' && <p>Carregando…</p>}
         {state.status === 'error' && (<><p role="alert">Não foi possível carregar o ranking agora.</p><button type="button" className="cap cap-cream" onClick={load}>Tentar de novo</button></>)}
         {state.status === 'ok' && state.list.length === 0 && <p data-testid="ranking-empty">Ainda não há jogadores no ranking.</p>}

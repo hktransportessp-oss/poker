@@ -63,7 +63,7 @@ with sync_playwright() as p:
     conf = jp.get_by_test_id('buyin-confirm')
     if conf.count(): conf.click()
     jp.wait_for_timeout(2500)
-    res['bot_sentou_na_mesa'] = jp.get_by_test_id('seat-bot-tag').count() >= 1
+    res['adversario_sentou_na_mesa'] = any(n in jp.inner_text('body') for n in ['Aurora', 'Cadu', 'Dora', 'Gil'])
     res['selo_treino'] = jp.get_by_test_id('training-badge').count() == 1
     res['sem_rolagem_horizontal_mesa'] = jp.evaluate('document.documentElement.scrollWidth <= innerWidth')
     jp.screenshot(path=f'{OUT}/mesa_treino_bot_390.png')

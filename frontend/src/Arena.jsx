@@ -44,7 +44,7 @@ function TableCard({ t, onJoin }) {
   const chips = fmt(t.minBuyIn);
   const art = `/arena/mesa-${feltOf(t.minBuyIn)}-${t.maxPlayers <= 2 ? 'hu' : 'six'}.svg`;
   return (
-    <article className="arena-card" data-testid="arena-table" aria-label={`Mesa de ${chips} fichas, ${t.seated} de ${t.maxPlayers} lugares ocupados${t.training ? ', treino com bot' : ''}`}>
+    <article className="arena-card" data-testid="arena-table" aria-label={`Mesa de ${chips} fichas, ${t.seated} de ${t.maxPlayers} lugares ocupados${t.training ? ', treino' : ''}`}>
       <div className="arena-thumb">
         <img src={art} alt="" width="152" height="92" loading="lazy" decoding="async" />
         <div className={`arena-chips ${chips.length > 6 ? 'is-long' : ''}`}><strong>{chips}</strong><span>fichas</span></div>

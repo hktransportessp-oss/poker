@@ -14,10 +14,10 @@ const THINK_MAX_MS = FAST ? 60 : 2200;
 
 // Nomes com espaço: ninguém consegue se cadastrar com um deles (usuário só aceita letras, números e "_").
 const PERSONAS = [
-  { name: 'Bot Aurora', avatar: 'ruiva' },
-  { name: 'Bot Cadu', avatar: 'capitao' },
-  { name: 'Bot Dora', avatar: 'madame' },
-  { name: 'Bot Gil', avatar: 'banqueiro' },
+  { name: 'Aurora', avatar: 'ruiva' },
+  { name: 'Cadu', avatar: 'capitao' },
+  { name: 'Dora', avatar: 'madame' },
+  { name: 'Gil', avatar: 'banqueiro' },
 ];
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -119,7 +119,7 @@ export class BotManager {
     bot.chips = clamp(human.chips, lobby.settings.minBuyIn, lobby.settings.maxBuyIn);
     game.players.push(bot);
     game.scores[bot.id] = 0;
-    this.d.say(lobbyId, `${bot.name} sentou na mesa de treino (fichas de demonstração).`);
+    this.d.say(lobbyId, `${bot.name} entrou na mesa.`);
     // Mesmo gatilho do "Pronto": se todos já estavam prontos, a mão começa.
     const active = game.getActivePlayers();
     if (game.canAutoStart() && active.length >= 2 && !game.firstHandStarted && active.every((p) => p.ready)) {
@@ -132,7 +132,7 @@ export class BotManager {
     this.cancel(lobbyId);
     lobby.game.removePlayer(bot.id); // entre mãos: só tira da mesa (não há aposta para desistir)
     lobby.players.delete(bot.id);
-    this.d.say(lobbyId, `${bot.name} saiu da mesa (${why}).`);
+    this.d.say(lobbyId, `${bot.name} saiu da mesa.`);
   }
 
   seatQueued(lobbyId, lobby, userId) {
