@@ -15,7 +15,7 @@ export async function purchasedView(userId, { entries = false, limit = 100 } = {
   const s = await pw.summary(userId);
   return {
     ...publicSummary(s),
-    packages: s.purchasesOpen ? pw.packages().map((p) => ({ id: p.id, chips: p.chips, cents: p.cents })) : [],
+    packages: s.purchasesOpen ? pw.packages().map((p) => ({ id: p.id, name: p.name, chips: p.chips, cents: p.cents })) : [],
     ...(entries ? { entries: pw.listStatement(userId, limit) } : {}),
   };
 }
@@ -52,7 +52,7 @@ export function createPurchasedRouters() {
   });
   api.post('/purchases/create', rateLimit(10, 60_000), (req, res) => {
     const u = user(req, res); if (!u) return;
-    const r = pw.createPurchase(u.id, req.body?.packageId);
+    const r = pw.createPurchase(u.id, req.body?.packageId, req.body?.expect && typeof req.body.expect === 'object' ? req.body.expect : null);
     if (r.error) return res.status(r.error === 'purchases_disabled' ? 403 : r.error === 'too_many_pending' ? 429 : 400).json({ error: r.error });
     res.json(r);
   });

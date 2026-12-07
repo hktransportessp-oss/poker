@@ -16,6 +16,7 @@ export const acct = {
   world: 'world',
   available: (userId) => `users:${userId}:available`,
   pool: (lobbyId) => `tables:${lobbyId}:pool`,
+  tournamentEntries: (tournamentId) => `tournaments:${tournamentId}:entries`,
   cashReceived: 'treasury:brl:received',
 };
 export const ADDRESS_RE = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$/;

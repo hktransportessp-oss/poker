@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { db } from './db.js';
 import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
+import { permissionsOf } from './permissions.js';
 import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP } from './registration.js';
 import { verifyIdentity } from './datavalid.js';
 import { manualApproval, publicRoomId } from './settings.js';
@@ -208,7 +209,8 @@ export function login(username, password, ip = '') {
   // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
   if (BLOCKING_VERIFICATION.has(user.verification)) return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
   joinPublicRoom(user.id);
-  return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin: isAdminName(user.username) };
+  const isAdmin = isAdminName(user.username);
+  return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
 }
 
 export function userFromToken(token) {

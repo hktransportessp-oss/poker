@@ -31,6 +31,22 @@ const ERRORS = {
   invalid_value: 'Valor inválido.',
   invalid_notice: 'Escreva o aviso antes de publicar.',
   notice_too_long: 'O aviso pode ter até 280 caracteres.',
+  invalid_chips: 'Informe a quantidade de fichas (número inteiro, de 1 até 1.000.000.000).',
+  invalid_price: 'Informe o preço em reais (por exemplo 10,00), de R$ 0,01 até R$ 100.000,00.',
+  invalid_order: 'A ordem de exibição deve ser um número inteiro.',
+  invalid_entry_fee: 'Informe o valor da inscrição em fichas (número inteiro maior que zero).',
+  entries_exist: 'Já há inscritos: a carteira e o valor da inscrição não podem mais mudar. Cancele o torneio e crie outro.',
+  invalid_permission: 'Permissão desconhecida.',
+  user_not_found: 'Jogador não encontrado.',
+  user_not_active: 'Só jogadores ativos podem receber permissões.',
+  owner_has_all: 'O proprietário já tem todas as permissões.',
+  tournament_not_finished: 'O prêmio só pode ser registrado depois que o torneio terminar.',
+  not_the_winner: 'Esse jogador não terminou nessa colocação.',
+  prize_exists: 'Já existe um prêmio registrado para essa colocação.',
+  prize_not_payable: 'Esse prêmio já foi pago ou cancelado.',
+  prize_not_cancellable: 'Só dá para cancelar um prêmio ainda não pago.',
+  invalid_prize_amount: 'Informe o valor do prêmio em reais (por exemplo 50,00).',
+  invalid_place: 'Colocação inválida.',
 };
 
 async function api(path, body = {}) {
@@ -87,21 +103,25 @@ const HINTS = {
   pending: 'Como aprovar um cadastro: abra a pessoa, marque as salas em que ela pode jogar e toque em Aprovar. Sem sala marcada ela entra, mas não vê mesas.',
   players: 'Aqui você bloqueia ou libera jogadores, muda as salas deles e ajusta fichas. Todo ajuste fica registrado em Movimentações.',
   rooms: 'Como liberar uma sala: crie a sala, toque em Jogadores e escolha quem pode entrar. Só quem está liberado enxerga as mesas dela.',
-  official: 'Como criar uma mesa oficial: escolha a sala, o tipo (mesa livre ou torneio), as fichas e os blinds, e salve. A mesa fica sempre aberta e volta sozinha se o servidor reiniciar.',
-  tournaments: 'Como agendar um torneio: escolha a sala, o horário, o mínimo e o máximo de inscritos, as fichas iniciais e o blind inicial. Os jogadores se inscrevem na aba Torneios do lobby; a mesa abre 15 minutos antes e o torneio só começa se o mínimo sentar.',
+  official: 'Como criar uma mesa oficial: escolha a sala, o tipo (mesa livre ou torneio), a carteira aceita (treino ou compradas), a entrada mínima e máxima, os lugares e os blinds, e salve. A mesa fica sempre aberta e volta sozinha se o servidor reiniciar.',
+  tournaments: 'Como agendar um torneio: escolha a sala, o horário, as vagas, a inscrição (gratuita ou em fichas, com a carteira cobrada e o valor) e a pilha inicial (fichas de torneio, separada da inscrição). Os jogadores se inscrevem na aba Torneios do lobby; a mesa abre 15 minutos antes e o torneio só começa se o mínimo sentar.',
+  packages: 'Pacotes de fichas que os jogadores veem em "Comprar fichas". Preço sempre em reais. Mudar um pacote não altera cobranças já feitas. Pacote desativado some da loja, mas continua aqui. Compras reais seguem desligadas: só o modo de teste.',
+  finance: 'Prêmios dos torneios e valores cobrados. Nesta etapa os pagamentos em reais são SIMULADOS: marcar como pago não move dinheiro.',
+  access: 'Você decide quem pode editar pacotes, configurar entradas das mesas e configurar inscrições dos torneios. Cada permissão é separada e tudo fica registrado.',
   hands: 'Consulta de mãos jogadas: digite o ID (aparece no histórico da mesa como #123) ou busque por nome de jogador ou de mesa. Mostra as cartas reais, só para o administrador.',
   settings: 'Regras gerais do clube. Toda alteração fica registrada com quem fez e quando.',
   ledger: 'Histórico de todas as movimentações de fichas de todos os jogadores. Não pode ser editado.',
 };
 
 /** Carrega uma seção por conta própria: erro e "carregando" isolados, sem requisições sobrepostas, pausa com a aba oculta. */
-function useSection(path, pick, intervalMs = 10000) {
+function useSection(path, pick, intervalMs = 10000, enabled = true) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const inflight = useRef(false);
   const alive = useRef(true);
   const reload = useCallback(async () => {
+    if (!enabled) { setLoading(false); return; }
     if (inflight.current) return;
     inflight.current = true;
     try {
@@ -109,7 +129,7 @@ function useSection(path, pick, intervalMs = 10000) {
       if (alive.current) { setData(pick(r)); setError(null); }
     } catch (e) { if (alive.current) setError(e.message); }
     finally { inflight.current = false; if (alive.current) setLoading(false); }
-  }, [path]);
+  }, [path, enabled]);
   useEffect(() => {
     alive.current = true;
     reload();
@@ -173,12 +193,49 @@ function SummaryBar({ sec }) {
   );
 }
 
+/** Reais ↔ centavos sem ponto flutuante: "1.234,50" → 123450. Devolve null se não for um valor válido. */
+export function parseReais(text) {
+  const t = String(text ?? '').trim().replace(/^R\$\s*/, '').replace(/\.(?=\d{3}(\D|$))/g, '');
+  const m = /^(\d{1,7})(?:,(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  const cents = Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0') || 0);
+  return cents > 0 ? cents : null;
+}
+const brl = (cents) => `R$ ${Math.floor(Number(cents || 0) / 100).toLocaleString('pt-BR')},${String(Number(cents || 0) % 100).padStart(2, '0')}`;
+const centsToInput = (c) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, '0')}`;
+const num = (n) => Number(n || 0).toLocaleString('pt-BR');
+const WALLET_PT = { training: 'Fichas de treino', purchased: 'Fichas compradas', free: 'Gratuita' };
+
+const FIELD_PT = {
+  name: 'Nome', chips: 'Fichas', priceCents: 'Preço', sortOrder: 'Ordem', active: 'Ativo', wallet: 'Carteira', minBuy: 'Entrada mínima', maxBuy: 'Entrada máxima',
+  smallBlind: 'Small blind', bigBlind: 'Big blind', capacity: 'Lugares', mode: 'Tipo', entryWallet: 'Inscrição', entryFee: 'Valor da inscrição',
+  startingChips: 'Pilha inicial', maxPlayers: 'Vagas', minPlayers: 'Mínimo de inscritos', startAt: 'Início', levelMinutes: 'Minutos por nível', status: 'Situação',
+  packages_edit: 'Editar pacotes', tables_config: 'Configurar mesas', tournaments_config: 'Configurar torneios',
+};
+function fmtChange(field, v) {
+  if (v === null || v === undefined) return '—';
+  if (field === 'priceCents') return brl(v);
+  if (field === 'wallet' || field === 'entryWallet') return WALLET_PT[v] || v;
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (field === 'startAt') return fmtDate(v);
+  if (field === 'mode') return v === 'cash' ? 'Mesa livre' : 'Torneio';
+  if (field === 'status') return { registered: 'registrado', paid_simulated: 'pago (simulado)', cancelled: 'cancelado' }[v] || v;
+  if (typeof v === 'number') return num(v);
+  return String(v);
+}
+
 const ACTION_LABEL = {
+  package_created: 'Criou pacote', package_updated: 'Alterou pacote', package_activated: 'Ativou pacote', package_deactivated: 'Desativou pacote',
+  table_created: 'Criou mesa', table_updated: 'Alterou mesa', tournament_created: 'Criou torneio', tournament_updated: 'Alterou torneio', tournament_cancelled: 'Cancelou torneio',
+  permission_granted: 'Concedeu permissão a', permission_revoked: 'Retirou permissão de', prize_registered: 'Registrou prêmio', prize_paid_simulated: 'Pagou prêmio (simulado)', prize_cancelled: 'Cancelou prêmio',
   bots_enabled: 'Permitiu bots', bots_disabled: 'Desativou bots', manual_approval: 'Aprovação manual de cadastros',
   notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby',
 };
 function auditText(e) {
   const base = ACTION_LABEL[e.action] || e.action;
+  if (e.detail?.changes && e.targetName) return `${base} "${e.targetName}"`;
+  if (e.action === 'prize_registered') return `${base} de ${brl(e.detail?.amountCents)} para ${e.detail?.winner} (${e.detail?.place}º) em "${e.targetName}"`;
+  if (e.action === 'tournament_cancelled') return `${base} "${e.targetName}"${e.detail?.refund ? ` · inscrições de ${num(e.detail.refund.fee)} fichas devolvidas` : ''}`;
   if (e.action === 'manual_approval') return `${base}: ${e.detail?.to ? 'ligada' : 'desligada'}`;
   if (e.targetName && e.targetType === 'official_table') return `${base} na mesa "${e.targetName}"`;
   return base;
@@ -243,9 +300,16 @@ function SettingsTab({ run }) {
           <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Alterações recentes</h3>
           {audit.data && audit.data.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nenhuma alteração registrada ainda.</p>}
           <ul className="space-y-1.5" data-testid="audit-list">
-            {(audit.data || []).slice(0, 15).map((e) => (
-              <li key={e.id} className="text-xs flex flex-wrap gap-x-2" style={{ color: 'var(--text-muted)' }}>
-                <span>{fmtTime(e.at)}</span><strong style={{ color: 'var(--text-primary)' }}>{e.adminName}</strong><span>{auditText(e)}</span>
+            {(audit.data || []).slice(0, 40).map((e) => (
+              <li key={e.id} className="text-xs" style={{ color: 'var(--text-muted)' }} data-testid="audit-item">
+                <div className="flex flex-wrap gap-x-2"><span>{fmtTime(e.at)}</span><strong style={{ color: 'var(--text-primary)' }}>{e.adminName}</strong><span>{auditText(e)}</span></div>
+                {e.detail?.changes && (
+                  <ul className="ml-3 mt-0.5">
+                    {Object.entries(e.detail.changes).map(([k, c]) => (
+                      <li key={k}>{FIELD_PT[k] || k}: <span>{fmtChange(k, c.from)}</span> → <strong style={{ color: 'var(--text-primary)' }}>{fmtChange(k, c.to)}</strong></li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>
@@ -257,14 +321,19 @@ function SettingsTab({ run }) {
 
 export default function AdminPanel({ onLogout }) {
   const navigate = useNavigate();
-  const [tab, setTab] = useState('pending');
+  const [tab, setTab] = useState(null);
   const [msg, setMsg] = useState(null); // { ok, text }
   const [busy, setBusy] = useState(false);
-  const usersSec = useSection('users', (r) => r.users);
-  const roomsSec = useSection('rooms', (r) => r.rooms);
-  const officialSec = useSection('official-list', (r) => r.tables);
-  const tournamentsSec = useSection('tournament-list', (r) => r.tournaments);
-  const summarySec = useSection('summary', (r) => r.summary, 5000);
+  // Quem é o proprietário e quem só tem permissões delegadas (pacotes, mesas, torneios): cada um vê só o que pode usar.
+  const meSec = useSection('my-permissions', (r) => r, 60000);
+  const owner = !!meSec.data?.owner;
+  const has = (p) => owner || !!meSec.data?.permissions?.includes(p);
+  const ready = meSec.data != null;
+  const usersSec = useSection('users', (r) => r.users, 10000, owner);
+  const roomsSec = useSection('rooms', (r) => r.rooms, 10000, ready);
+  const officialSec = useSection('official-list', (r) => r.tables, 10000, has('tables_config'));
+  const tournamentsSec = useSection('tournament-list', (r) => r.tournaments, 10000, has('tournaments_config'));
+  const summarySec = useSection('summary', (r) => r.summary, 5000, owner);
   const users = usersSec.data || [];
   const rooms = roomsSec.data || [];
   const officialTables = officialSec.data || [];
@@ -276,7 +345,7 @@ export default function AdminPanel({ onLogout }) {
     if (!sticky) flashTimer.current = setTimeout(() => setMsg(null), 5000);
   }, []);
 
-  const reloadAll = () => { usersSec.reload(); roomsSec.reload(); officialSec.reload(); summarySec.reload(); };
+  const reloadAll = () => { usersSec.reload(); roomsSec.reload(); officialSec.reload(); summarySec.reload(); tournamentsSec.reload(); };
 
   /** Executa uma ação: mostra "Processando…", trava os botões (sem duplo envio) e informa sucesso ou o motivo da falha. */
   const run = async (fn, okText) => {
@@ -317,7 +386,7 @@ export default function AdminPanel({ onLogout }) {
             </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={downloadBackup} className="px-4 py-2 rounded-lg text-sm" style={btn('ghost')} title="Baixa uma cópia de todas as contas e fichas">Baixar backup</button>
+            {owner && <button onClick={downloadBackup} className="px-4 py-2 rounded-lg text-sm" style={btn('ghost')} title="Baixa uma cópia de todas as contas e fichas">Baixar backup</button>}
             <button onClick={() => navigate('/lobby')} className="px-4 py-2 rounded-lg text-sm font-semibold" style={btn('primary')}>Ir para o salão</button>
             <button onClick={onLogout} className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm" style={btn('danger')}><IconLogout /> Sair</button>
           </div>
@@ -327,14 +396,27 @@ export default function AdminPanel({ onLogout }) {
           <div role="status" className="mb-4 px-4 py-2 rounded-lg text-sm" style={{ color: msg.ok ? '#5fd08a' : '#ff8a8a', border: `1px solid ${msg.ok ? '#2f7a4d' : '#7a2f2f'}`, background: 'rgba(0,0,0,0.25)' }}>{msg.text}</div>
         )}
 
-        <SummaryBar sec={summarySec} />
+        {owner && <SummaryBar sec={summarySec} />}
 
-        <div className="flex gap-1 mb-3 border-b overflow-x-auto whitespace-nowrap" role="tablist" style={{ borderColor: 'var(--panel-border)' }}>
-          {[['pending', `Pendentes (${pending.length})`], ['players', `Jogadores (${players.length})`], ['rooms', `Salas (${rooms.length})`], ['official', `Mesas oficiais (${officialTables.length})`], ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`], ['hands', 'Mãos'], ['ledger', 'Movimentações'], ['settings', 'Configurações']].map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="px-4 text-sm font-semibold shrink-0" data-testid={`tab-${id}`}
-              style={{ minHeight: 44, color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
-          ))}
-        </div>
+        {(() => {
+          const tabs = [
+            owner && ['pending', `Pendentes (${pending.length})`], owner && ['players', `Jogadores (${players.length})`], owner && ['rooms', `Salas (${rooms.length})`],
+            has('tables_config') && ['official', `Mesas oficiais (${officialTables.length})`],
+            has('tournaments_config') && ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`],
+            has('packages_edit') && ['packages', 'Pacotes'],
+            owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
+          ].filter(Boolean);
+          if (!ready) return meSec.error ? <SectionState sec={meSec}><span /></SectionState> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
+          if (tab == null || !tabs.some(([id]) => id === tab)) queueMicrotask(() => setTab(tabs[0]?.[0] || 'none'));
+          return (
+            <div className="flex gap-1 mb-3 border-b overflow-x-auto whitespace-nowrap" role="tablist" style={{ borderColor: 'var(--panel-border)' }}>
+              {tabs.map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="px-4 text-sm font-semibold shrink-0" data-testid={`tab-${id}`}
+                  style={{ minHeight: 44, color: tab === id ? 'var(--accent)' : 'var(--text-muted)', borderBottom: `2px solid ${tab === id ? 'var(--accent)' : 'transparent'}` }}>{label}</button>
+              ))}
+            </div>
+          );
+        })()}
 
         <p className="text-xs mb-4" style={{ color: 'var(--text-muted)' }}>{HINTS[tab]}</p>
         <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -346,6 +428,9 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'hands' && <HandsTab />}
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
           {tab === 'settings' && <SettingsTab run={run} />}
+          {tab === 'packages' && <PackagesTab run={run} />}
+          {tab === 'finance' && <FinanceTab run={run} />}
+          {tab === 'access' && <SectionState sec={usersSec}><AccessTab players={players} run={run} /></SectionState>}
         </fieldset>
       </div>
     </div>
@@ -681,13 +766,13 @@ function OfficialTab({ tables, rooms, run }) {
 
 
 function TournamentsTab({ list, rooms, run }) {
-  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5 };
+  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5, entryKind: 'free', entryWallet: 'training', entryFee: '' };
   const [f, setF] = useState(null);
   const [open, setOpen] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ST = { scheduled: 'Agendado', open: 'Mesa aberta', running: 'Em andamento', finished: 'Encerrado', cancelled: 'Cancelado' };
   const save = () => run(async () => {
-    await api('tournament-save', { ...f, startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
+    await api('tournament-save', { ...f, entryWallet: f.entryKind === 'free' ? 'free' : f.entryWallet, entryFee: f.entryKind === 'free' ? 0 : Number(f.entryFee), startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
     setF(null);
   }, 'Torneio agendado.');
   return (
@@ -701,18 +786,33 @@ function TournamentsTab({ list, rooms, run }) {
             <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={40} value={f.name} onChange={set('name')} /></label>
           <label className="text-xs">Início (data e hora)
             <input type="datetime-local" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startAt} onChange={set('startAt')} /></label>
-          <label className="text-xs">Fichas iniciais
-            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.startingChips} onChange={set('startingChips')} /></label>
+          <label className="text-xs">Inscrição
+            <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} data-testid="t-entry-kind" value={f.entryKind} onChange={set('entryKind')}>
+              <option value="free" style={{ color: '#111' }}>Gratuita</option>
+              <option value="fee" style={{ color: '#111' }}>Em fichas</option>
+            </select></label>
+          {f.entryKind === 'fee' ? (<>
+            <label className="text-xs">Carteira cobrada na inscrição
+              <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} data-testid="t-entry-wallet" value={f.entryWallet} onChange={set('entryWallet')}>
+                <option value="training" style={{ color: '#111' }}>Fichas de treino</option>
+                <option value="purchased" style={{ color: '#111' }}>Fichas compradas</option>
+              </select></label>
+            <label className="text-xs">Valor da inscrição (fichas)
+              <input type="number" min="1" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-entry-fee" value={f.entryFee} onChange={set('entryFee')} placeholder="Ex.: 2000" /></label>
+          </>) : <div className="hidden sm:block" />}
+          <label className="text-xs">Pilha inicial (fichas de torneio)
+            <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-starting" value={f.startingChips} onChange={set('startingChips')} /></label>
+          {f.entryKind === 'fee' && <p className="text-xs sm:col-span-2" style={{ color: 'var(--text-muted)' }}>A inscrição é cobrada uma única vez, da carteira escolhida. A pilha inicial é outra coisa: são as fichas de torneio com que cada jogador começa (por exemplo, inscrição de 2.000 e pilha de 10.000). Se o torneio for cancelado, cada inscrição volta para a carteira de origem. Depois que alguém se inscrever, carteira e valor não mudam mais.</p>}
           <label className="text-xs">Mínimo de inscritos (2 a 10)
             <input type="number" min="2" max="10" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.minPlayers} onChange={set('minPlayers')} /></label>
-          <label className="text-xs">Máximo de inscritos (até 10)
+          <label className="text-xs">Vagas (máximo de inscritos, até 10)
             <input type="number" min="2" max="10" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.maxPlayers} onChange={set('maxPlayers')} /></label>
           <label className="text-xs">Small blind inicial
             <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.smallBlind} onChange={set('smallBlind')} /></label>
           <label className="text-xs">Minutos por nível de blinds
             <input type="number" min="1" max="60" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} value={f.levelMinutes} onChange={set('levelMinutes')} /></label>
           <div className="flex gap-2 sm:col-span-2">
-            <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={f.name.trim().length < 2 || !f.startAt} onClick={save}>Agendar</button>
+            <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={f.name.trim().length < 2 || !f.startAt || (f.entryKind === 'fee' && !(Number(f.entryFee) >= 1))} onClick={save}>Agendar</button>
             <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setF(null)}>Cancelar</button>
           </div>
         </div>
@@ -723,7 +823,7 @@ function TournamentsTab({ list, rooms, run }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="font-bold">🏆 {t.name}</span>
-              <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{ST[t.status] || t.status} · {fmtDate(t.startAt)} · {t.registered}/{t.maxPlayers} inscritos (mín. {t.minPlayers}) · {t.startingChips} fichas · blinds {t.smallBlind}/{t.bigBlind}{t.cancelReason ? ` · ${t.cancelReason}` : ''}</span>
+              <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{ST[t.status] || t.status} · {fmtDate(t.startAt)} · {t.registered}/{t.maxPlayers} inscritos (mín. {t.minPlayers}) · {t.entryWallet === 'free' ? 'inscrição gratuita' : `inscrição ${num(t.entryFee)} fichas (${WALLET_PT[t.entryWallet].toLowerCase()})`} · pilha inicial {num(t.startingChips)} · blinds {t.smallBlind}/{t.bigBlind}{t.cancelReason ? ` · ${t.cancelReason}` : ''}</span>
             </div>
             <div className="flex gap-2">
               <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setOpen(open === t.id ? null : t.id)}>{open === t.id ? 'Fechar' : 'Inscritos'}</button>
@@ -736,12 +836,185 @@ function TournamentsTab({ list, rooms, run }) {
           {open === t.id && (
             <ol className="mt-3 pt-3 text-sm space-y-1" style={{ borderTop: '1px solid var(--panel-border)' }}>
               {t.entries.length === 0 && <li style={{ color: 'var(--text-muted)' }}>Ninguém inscrito.</li>}
-              {t.entries.map((e) => <li key={e.userId}>{e.place ? `${e.place}º · ` : ''}{e.username}</li>)}
+              {t.entries.map((e) => <li key={e.userId}>{e.place ? `${e.place}º · ` : ''}{e.username}{e.feeAmount > 0 && <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>{{ charging: 'cobrando…', charged: `pagou ${num(e.feeAmount)}`, refunding: 'devolvendo…', refunded: `devolvido ${num(e.feeAmount)}` }[e.feeStatus] || ''}</span>}</li>)}
             </ol>
           )}
         </div>
       ))}
     </div>
+  );
+}
+
+/** Pacotes de fichas à venda: criar, editar, ativar e desativar. Preço em reais; a cobrança guarda o preço do momento. */
+function PackagesTab({ run }) {
+  const sec = useSection('package-list', (r) => r.packages, 15000);
+  const [f, setF] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const cents = f ? parseReais(f.price) : null;
+  const valid = f && f.name.trim().length >= 2 && Number(f.chips) >= 1 && Number.isInteger(Number(f.chips)) && cents != null;
+  const save = () => run(async () => {
+    await api('package-save', { id: f.id || undefined, name: f.name, chips: Number(f.chips), priceCents: cents, sortOrder: Number(f.sortOrder || 0), active: !!f.active });
+    setF(null); sec.reload();
+  }, 'Pacote salvo.');
+  const toggle = (p) => run(async () => { await api('package-toggle', { id: p.id, active: !p.active }); sec.reload(); }, p.active ? 'Pacote desativado: some da loja.' : 'Pacote ativado: já aparece na loja.');
+  const list = sec.data || [];
+  return (
+    <SectionState sec={sec}>
+      <div className="space-y-4">
+        {!f && <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} data-testid="pkg-new"
+          onClick={() => setF({ id: null, name: '', chips: '', price: '', sortOrder: (list.reduce((m, p) => Math.max(m, p.sortOrder), 0) + 1), active: true })}>Novo pacote</button>}
+        {f && (
+          <div className="rounded-xl p-4 grid gap-3 sm:grid-cols-2" style={panel}>
+            <label className="text-xs">Nome do pacote
+              <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={40} data-testid="pkg-name" value={f.name} onChange={set('name')} placeholder="Ex.: Pacote de teste" /></label>
+            <label className="text-xs">Quantidade de fichas
+              <input type="number" min="1" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="pkg-chips" value={f.chips} onChange={set('chips')} placeholder="Ex.: 10000" /></label>
+            <label className="text-xs">Preço em reais
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="pkg-price" value={f.price} onChange={set('price')} placeholder="Ex.: 10,00" />
+              <span className="block mt-1" style={{ color: 'var(--text-muted)' }}>{f.price && cents == null ? 'Use o formato 10,00 (de R$ 0,01 até R$ 100.000,00).' : cents != null ? `Será cobrado ${brl(cents)}.` : ' '}</span></label>
+            <label className="text-xs">Ordem de exibição (menor aparece primeiro)
+              <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="pkg-order" value={f.sortOrder} onChange={set('sortOrder')} /></label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2" style={{ minHeight: 44 }}>
+              <input type="checkbox" data-testid="pkg-active" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Ativo (aparece em "Comprar fichas")</label>
+            <div className="flex gap-2 sm:col-span-2">
+              <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} disabled={!valid} data-testid="pkg-save" onClick={save}>Salvar pacote</button>
+              <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setF(null)}>Cancelar</button>
+            </div>
+          </div>
+        )}
+        {list.length === 0 && !f && <p className="py-6 text-center" style={{ color: 'var(--text-muted)' }}>Nenhum pacote. Crie o primeiro (exemplo de teste: 10.000 fichas por R$ 10,00).</p>}
+        {list.map((p) => (
+          <div key={p.id} className="rounded-xl p-4 flex flex-wrap items-center justify-between gap-2" style={{ ...panel, opacity: p.active ? 1 : 0.65 }} data-testid={`pkg-row-${p.name}`}>
+            <div>
+              <span className="font-bold">{p.name}</span>
+              <span className="text-xs ml-2 px-2 py-0.5 rounded-full" style={{ border: '1px solid var(--panel-border)', color: p.active ? '#5fd08a' : 'var(--text-muted)' }}>{p.active ? 'Ativo' : 'Desativado'}</span>
+              <div className="text-sm" style={{ color: 'var(--text-muted)' }}>{num(p.chips)} fichas · {brl(p.priceCents)} · ordem {p.sortOrder}{p.updatedBy ? ` · alterado por ${p.updatedBy}` : ''}</div>
+            </div>
+            <div className="flex gap-2">
+              <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} data-testid={`pkg-edit-${p.name}`} onClick={() => setF({ id: p.id, name: p.name, chips: String(p.chips), price: centsToInput(p.priceCents), sortOrder: p.sortOrder, active: p.active })}>Editar</button>
+              <button className="px-3 rounded-lg text-sm" style={{ ...btn(p.active ? 'danger' : 'ghost'), minHeight: 44 }} data-testid={`pkg-toggle-${p.name}`} onClick={() => toggle(p)}>{p.active ? 'Desativar' : 'Ativar'}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </SectionState>
+  );
+}
+
+/** Financeiro: prêmios ligados ao torneio e ao vencedor, valores cobrados. Pagamentos em reais SIMULADOS. */
+function FinanceTab({ run }) {
+  const sec = useSection('finance-summary', (r) => r, 15000);
+  const tours = useSection('tournament-list', (r) => r.tournaments, 15000);
+  const [f, setF] = useState(null);
+  const finished = (tours.data || []).filter((t) => t.status === 'finished');
+  const picked = f && finished.find((t) => t.id === f.tournamentId);
+  const winners = picked ? picked.entries.filter((e) => e.place) : [];
+  const cents = f ? parseReais(f.amount) : null;
+  const ST = { registered: ['Registrado', '#e6b84a'], paid_simulated: ['Pago (simulado)', '#5fd08a'], cancelled: ['Cancelado', 'var(--text-muted)'] };
+  const PAY = { pending: 'Aguardando pagamento', paid: 'Pago', credited: 'Creditado', failed: 'Não concluído' };
+  const save = () => run(async () => {
+    const w = winners.find((x) => x.userId === f.userId);
+    await api('prize-save', { tournamentId: f.tournamentId, userId: f.userId, place: w.place, amountCents: cents, description: f.description });
+    setF(null); sec.reload();
+  }, 'Prêmio registrado.');
+  const d = sec.data;
+  return (
+    <SectionState sec={sec}>
+      <div className="space-y-4">
+        <p className="text-sm px-3 py-2 rounded-lg" role="note" style={{ border: '1px solid #8a6d1f', color: '#e6b84a', background: 'rgba(0,0,0,0.2)' }}>Modo de teste: nenhum pagamento em reais é feito de verdade. "Pagar (simulado)" só marca o prêmio como pago.</p>
+
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Prêmios</h3>
+          {!f && <button className="px-4 rounded-lg text-sm font-semibold mb-3" style={{ ...btn('primary'), minHeight: 44 }} data-testid="prize-new" disabled={finished.length === 0}
+            onClick={() => setF({ tournamentId: finished[0]?.id || '', userId: '', amount: '', description: '' })}>{finished.length === 0 ? 'Nenhum torneio encerrado ainda' : 'Registrar prêmio'}</button>}
+          {f && (
+            <div className="grid gap-3 sm:grid-cols-2 mb-3">
+              <label className="text-xs">Torneio
+                <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} data-testid="prize-tournament" value={f.tournamentId} onChange={(e) => setF({ ...f, tournamentId: e.target.value, userId: '' })}>
+                  {finished.map((t) => <option key={t.id} value={t.id} style={{ color: '#111' }}>{t.name} · {fmtDate(t.startAt)}</option>)}
+                </select></label>
+              <label className="text-xs">Vencedor (colocação)
+                <select className="w-full rounded-lg px-2 py-2 text-sm mt-1" style={input} data-testid="prize-winner" value={f.userId} onChange={(e) => setF({ ...f, userId: e.target.value })}>
+                  <option value="" style={{ color: '#111' }}>Escolha…</option>
+                  {winners.map((e) => <option key={e.userId} value={e.userId} style={{ color: '#111' }}>{e.place}º · {e.username}</option>)}
+                </select></label>
+              <label className="text-xs">Valor do prêmio em reais
+                <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="prize-amount" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="Ex.: 50,00" /></label>
+              <label className="text-xs">Descrição (opcional)
+                <input className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} maxLength={80} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></label>
+              <div className="flex gap-2 sm:col-span-2">
+                <button className="px-4 rounded-lg text-sm font-semibold" style={{ ...btn('primary'), minHeight: 44 }} data-testid="prize-save" disabled={!f.userId || cents == null} onClick={save}>Registrar prêmio</button>
+                <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={() => setF(null)}>Cancelar</button>
+              </div>
+            </div>
+          )}
+          {d && d.prizes.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nenhum prêmio registrado.</p>}
+          <ul className="space-y-2">
+            {(d?.prizes || []).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="prize-row">
+                <span><strong>{p.username}</strong> · {p.place}º em {p.tournamentName} · {brl(p.amountCents)}{p.description ? ` · ${p.description}` : ''}
+                  <span className="ml-2 text-xs" style={{ color: ST[p.status][1] }}>{ST[p.status][0]}</span></span>
+                {p.status === 'registered' && (
+                  <span className="flex gap-2">
+                    <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} data-testid="prize-pay" onClick={() => run(async () => { await api('prize-pay', { id: p.id }); sec.reload(); }, 'Prêmio marcado como pago (simulado).')}>Pagar (simulado)</button>
+                    <button className="px-3 rounded-lg text-sm" style={{ ...btn('danger'), minHeight: 44 }} onClick={() => run(async () => { await api('prize-cancel', { id: p.id }); sec.reload(); }, 'Prêmio cancelado.')}>Cancelar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Inscrições em fichas, por torneio</h3>
+          {d && d.summary.tournaments.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nenhum torneio com inscrição em fichas.</p>}
+          <ul className="space-y-1.5 text-sm">
+            {(d?.summary.tournaments || []).map((t) => (
+              <li key={t.id}>{t.name} · {WALLET_PT[t.wallet]} · inscrição {num(t.fee)} · cobrado {num(t.collected)} · devolvido {num(t.refunded)}</li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Compras de fichas (teste)</h3>
+          {d && d.summary.payments.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Nenhuma cobrança ainda.</p>}
+          <ul className="space-y-1.5 text-sm">
+            {(d?.summary.payments || []).map((p) => <li key={p.status}>{PAY[p.status] || p.status}: {p.count} · {brl(p.cents)} · {num(p.chips)} fichas</li>)}
+          </ul>
+        </div>
+      </div>
+    </SectionState>
+  );
+}
+
+/** Acessos: o proprietário decide quem usa cada permissão (separadas entre si). */
+function AccessTab({ players, run }) {
+  const sec = useSection('permissions-list', (r) => r, 15000);
+  const [q, setQ] = useState('');
+  const grants = new Map((sec.data?.grants || []).map((g) => [g.userId, g.permissions]));
+  const avail = sec.data?.available || [];
+  const people = players.filter((u) => !u.isAdmin && u.status === 'approved' && (grants.has(u.id) || !q.trim() || u.username.toLowerCase().includes(q.trim().toLowerCase())));
+  const shown = q.trim() ? people : people.filter((u) => grants.has(u.id));
+  const set = (u, p, allowed) => run(async () => { await api('permission-set', { userId: u.id, permission: p, allowed }); sec.reload(); }, allowed ? `Permissão concedida a ${u.username}.` : `Permissão retirada de ${u.username}.`);
+  return (
+    <SectionState sec={sec}>
+      <div className="space-y-3">
+        <input className="w-full rounded-lg px-3 py-2 text-sm" style={{ ...input, minHeight: 44 }} placeholder="Buscar jogador para dar permissões…" aria-label="Buscar jogador" data-testid="access-search" value={q} onChange={(e) => setQ(e.target.value)} />
+        {shown.length === 0 && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{q.trim() ? 'Nenhum jogador encontrado.' : 'Ninguém tem permissões delegadas. Busque um jogador acima.'}</p>}
+        {shown.map((u) => (
+          <div key={u.id} className="rounded-xl p-4" style={panel} data-testid={`access-${u.username}`}>
+            <div className="font-bold mb-1">{u.username}</div>
+            {avail.map((p) => (
+              <label key={p.id} className="flex items-center gap-3 text-sm cursor-pointer" style={{ minHeight: 44 }}>
+                <input type="checkbox" data-testid={`perm-${u.username}-${p.id}`} checked={!!grants.get(u.id)?.includes(p.id)} onChange={(e) => set(u, p.id, e.target.checked)} />
+                {p.label}
+              </label>
+            ))}
+          </div>
+        ))}
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Quem recebe uma permissão vê no painel só a parte dela. Financeiro, jogadores, ajustes de fichas e acessos continuam só com o proprietário.</p>
+      </div>
+    </SectionState>
   );
 }
 

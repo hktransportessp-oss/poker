@@ -4,6 +4,7 @@ import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar,
 import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
+import { permissionsOf } from './permissions.js';
 import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
 import { claimDailyBonus, bonusReadyAt, getBalance, listLedger, walletSummary } from './wallet.js';
@@ -45,7 +46,7 @@ export function createAuthRouter(hooks = {}) {
   router.post('/me', rateLimit(60, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
-    res.json({ username: u.username, chips: getBalance(u.id), bonusReadyAt: bonusReadyAt(u.id), isAdmin: u.isAdmin, avatar: avatarOf(u.id) });
+    res.json({ username: u.username, chips: getBalance(u.id), bonusReadyAt: bonusReadyAt(u.id), isAdmin: u.isAdmin, adminPermissions: u.isAdmin ? [] : permissionsOf(u.id), avatar: avatarOf(u.id) });
   });
   // O jogador troca o próprio personagem (contas antigas começam como neutro).
   router.post('/avatar', rateLimit(20, 60_000), (req, res) => {
@@ -81,12 +82,12 @@ export function createAuthRouter(hooks = {}) {
     res.json({ tournaments: tournaments.list({ userId: u.id, roomIds }) });
   };
   router.post('/tournaments', rateLimit(60, 60_000), (req, res) => { const u = tourUser(req, res); if (u) sendTours(u, res); });
-  router.post('/tournaments/register', rateLimit(30, 60_000), (req, res) => {
+  router.post('/tournaments/register', rateLimit(30, 60_000), async (req, res) => {
     const u = tourUser(req, res); if (!u) return;
     const t = tournaments.getRaw(String(req.body.id || ''));
     if (!t) return res.status(404).json({ error: 'not_found' });
     if (!rooms.canAccess(u.id, u.isAdmin, t.room_id)) return res.status(403).json({ error: 'no_room_access' });
-    const r = tournaments.register(t.id, u);
+    const r = await tournaments.register(t.id, u, req.body.expect && typeof req.body.expect === 'object' ? req.body.expect : null);
     if (r.error) return res.status(400).json({ error: r.error });
     hooks.tournamentChanged?.();
     sendTours(u, res);

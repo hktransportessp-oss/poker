@@ -26,7 +26,7 @@ async function sit(c, lobby, amount, extra = {}) {
   const ok = await c.wait('sitInSuccess', 3000, from);
   return { ok, err: c.msgs.slice(from).find((m) => m.type === 'error') };
 }
-const buy = async (srv, token, packageId = 'p10') => {
+const buy = async (srv, token, packageId = 'pkg-exemplo') => {
   const c = await srv.api('/purchases/create', { token, packageId });
   const r = await srv.api('/purchases/sandbox-confirm', { token, paymentId: c.payment.id });
   assert.equal(r.status, 200, JSON.stringify(r));
@@ -50,7 +50,7 @@ test('carteira desligada (padrão): nada de mesa comprada, compra bloqueada, car
     assert.ok(w.training.available > 0);
     const r = await s.mk({ name: 'Comprada', wallet: 'purchased' });
     assert.equal(r.status, 400); assert.equal(r.error, 'purchased_wallet_off');
-    const p = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'p10' });
+    const p = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'pkg-exemplo' });
     assert.notEqual(p.status, 200);
   } finally { await srv.stop(); }
 });
@@ -59,7 +59,7 @@ test('compra bloqueada sem PAYMENTS_MODE=sandbox, mesmo com a carteira ligada', 
   const srv = await startServer({ env: { PURCHASED_WALLET: 'local' } });
   try {
     const s = await setup(srv, ['Ana']);
-    const p = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'p10' });
+    const p = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'pkg-exemplo' });
     assert.equal(p.status, 403); assert.equal(p.error, 'purchases_disabled');
     const w = await wallets(srv, s.tokens.Ana);
     assert.equal(w.purchased.enabled, true); assert.equal(w.purchased.purchasesOpen, false); assert.deepEqual(w.purchased.packages, []);
@@ -70,7 +70,7 @@ test('notificação do provedor pela rede: assinatura obrigatória e repetição
   const srv = await startServer({ env: ENV });
   try {
     const s = await setup(srv, ['Ana']);
-    const c = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'p50' });
+    const c = await srv.api('/purchases/create', { token: s.tokens.Ana, packageId: 'pkg-exemplo' });
     assert.equal(c.payment.status, 'pending');
     assert.equal((await statement(srv, s.tokens.Ana))[0].status, 'pending');
     const raw = JSON.stringify({ type: 'payment.paid', eventId: 'evt-1', providerRef: c.payment.providerRef, amountCents: c.payment.amountCents });
@@ -83,13 +83,13 @@ test('notificação do provedor pela rede: assinatura obrigatória e repetição
     const b = await post(raw, sig); assert.equal(b.status, 200); assert.equal(b.duplicate, true);
     const raw2 = JSON.stringify({ type: 'payment.paid', eventId: 'evt-2', providerRef: c.payment.providerRef, amountCents: c.payment.amountCents });
     const d = await post(raw2, crypto.createHmac('sha256', SECRET).update(raw2).digest('hex')); assert.equal(d.duplicate, true);
-    assert.equal((await wallets(srv, s.tokens.Ana)).purchased.available, 55000);
+    assert.equal((await wallets(srv, s.tokens.Ana)).purchased.available, 10000);
     const st = (await statement(srv, s.tokens.Ana)).filter((e) => e.kind === 'purchase');
-    assert.equal(st.length, 1); assert.equal(st[0].status, 'completed'); assert.equal(st[0].cents, 5000);
+    assert.equal(st.length, 1); assert.equal(st[0].status, 'completed'); assert.equal(st[0].cents, 1000);
     // o extrato de treino não mistura com a carteira comprada
     const tr = await srv.api('/ledger', { token: s.tokens.Ana });
     assert.ok(tr.entries.every((e) => !String(e.reason).includes('purchase')));
-    assert.equal(tr.purchased.available, 55000);
+    assert.equal(tr.purchased.available, 10000);
   } finally { await srv.stop(); }
 });
 

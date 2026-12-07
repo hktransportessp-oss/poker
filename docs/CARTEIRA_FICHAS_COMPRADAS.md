@@ -57,8 +57,38 @@ Tudo vai em `/etc/poker.env` (modelo em `deploy/poker.env.example`). Nada disso 
 | `PAYMENTS_MODE` | `disabled` | `disabled` (padrão) ou `sandbox` (provedor simulado). **Não há modo de compra real** |
 | `PAYMENTS_SANDBOX_IN_PRODUCTION` | `yes` | confirmação para ligar o sandbox com `NODE_ENV=production` |
 | `PAYMENTS_WEBHOOK_SECRET` | *(longo e aleatório)* | assina as notificações do provedor (HMAC-SHA256). Sem ele, só o botão interno do sandbox funciona |
-| `CHIP_PACKAGES` | `[{"id":"p10","chips":10000,"cents":1000}]` | pacotes à venda. Os padrões são só exemplos de sandbox |
 | `PURCHASED_RECONCILE_MS` | `15000` | intervalo do reenvio de operações pendentes |
+
+## Preços e entradas no painel
+
+Tudo abaixo se configura no painel do administrador. Compras e pagamentos reais seguem **desligados**; os preços e as entradas funcionam no modo de teste.
+
+**Pacotes de fichas** (aba *Pacotes*): nome, quantidade de fichas, preço em reais e ordem de exibição; o administrador cria, edita, ativa e desativa. "Comprar fichas" mostra só os pacotes ativos, na ordem. O preço, a quantidade e o nome ficam gravados na própria cobrança no momento da compra: mudar um pacote depois não altera cobranças anteriores. Um pacote de exemplo (10.000 fichas por R$ 10,00) é criado só se ainda não existir nenhum. A variável `CHIP_PACKAGES` deixou de existir.
+
+**Mesas** (aba *Mesas oficiais*): carteira aceita (treino ou compradas), entrada mínima e máxima em fichas, blinds e lugares. Exemplo: entrada de 1.000 a 5.000, blinds 10/20. O servidor valida o valor e reserva as fichas da carteira da mesa ao sentar. Mesa de fichas compradas nunca tem adversários automáticos.
+
+**Torneios** (aba *Torneios*): inscrição gratuita ou em fichas; se for em fichas, a carteira (treino ou compradas) e o valor. A **pilha inicial** é outro campo (exemplo: inscrição de 2.000 e pilha de 10.000 fichas de torneio).
+- A inscrição é cobrada uma única vez. Repetir o pedido, ou pedir ao mesmo tempo, não cobra de novo.
+- O valor e a carteira cobrados ficam gravados na inscrição. Depois que alguém se inscreve, carteira e valor do torneio não mudam mais.
+- Se o torneio for cancelado (pelo administrador, por falta de jogadores ou porque o servidor reiniciou), cada inscrição cobrada volta para a carteira de origem, uma única vez. Quem desistir antes do início também recebe de volta.
+- Fichas de treino: a cobrança e a inscrição acontecem na mesma transação do SQLite. Fichas compradas: mesmo esquema de diário e referência única do livro-razão (`tfee:<torneio>:<jogador>:<rodada>` e `trefund:...`), com a conta `tournaments:<torneio>:entries`. Se o livro-razão estiver fora do ar, a inscrição fica "processando" e só vale (e só dá direito a sentar) depois de cobrada; se o torneio for cancelado nesse intervalo, a devolução acontece sozinha depois da cobrança.
+- As inscrições cobradas ficam na conta do torneio depois que ele termina. **Prêmio** é outra coisa, registrado à parte no *Financeiro*.
+
+**Financeiro** (só o proprietário): registra o prêmio ligado ao torneio (terminado) e ao vencedor (a colocação precisa bater), em reais. **O pagamento é simulado**: "Pagar (simulado)" só marca o prêmio como pago, uma única vez, sem mover dinheiro. O resumo mostra compras (teste), inscrições cobradas e devolvidas por torneio e os prêmios.
+
+**Permissões** (aba *Acessos*, só o proprietário): três permissões separadas, que ele concede e retira por jogador:
+
+| Permissão | O que libera |
+|---|---|
+| `packages_edit` | criar, editar, ativar e desativar pacotes |
+| `tables_config` | criar e editar mesas oficiais (carteira, entradas, blinds, lugares) |
+| `tournaments_config` | agendar, editar e cancelar torneios (inscrição, carteira, pilha, vagas, horário) |
+
+Quem tem só uma delas vê no painel apenas a aba dela; o resto (jogadores, ajuste de fichas, Financeiro, Acessos, auditoria) é do proprietário.
+
+**Auditoria** (aba *Configurações → Alterações recentes*): cada alteração de pacote, mesa, torneio e permissão registra quem fez, a data, o valor anterior e o novo (por exemplo `Preço: R$ 100,00 → R$ 90,00`). Salvar sem mudar nada não gera registro.
+
+**Para o jogador**: antes de confirmar, a tela mostra o preço em reais e a carteira que recebe (compra de pacote), a inscrição em fichas, a carteira usada e a pilha inicial (torneio), e a entrada em fichas com a carteira (mesa). Se o preço mudou entre a tela e o toque em confirmar, a operação é recusada (`package_changed` / `terms_changed`) e a pessoa confirma de novo com os valores novos.
 
 ## Rodar em sandbox
 

@@ -10,6 +10,9 @@ import * as official from './official.js';
 import * as tournaments from './tournaments.js';
 import * as handLog from './handLog.js';
 import * as settings from './settings.js';
+import * as packages from './packages.js';
+import * as perms from './permissions.js';
+import * as finance from './finance.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -21,11 +24,22 @@ export function createAdminRouter(hooks = {}) {
   router.use(express.json({ limit: '4kb' }));
   router.use(rateLimit(120, 60_000));
 
-  // Toda rota de admin passa por aqui: token válido + conta de administrador.
+  // Toda rota de admin passa por aqui: token válido + proprietário (conta de administrador) OU alguém com permissão delegada.
+  // Quem tem só permissões delegadas alcança apenas as rotas da sua permissão; o resto é do proprietário.
+  const ROUTE_PERMISSION = {
+    '/package-list': 'packages_edit', '/package-save': 'packages_edit', '/package-toggle': 'packages_edit',
+    '/official-list': 'tables_config', '/official-save': 'tables_config',
+    '/tournament-list': 'tournaments_config', '/tournament-save': 'tournaments_config', '/tournament-cancel': 'tournaments_config',
+    '/rooms': '*', '/my-permissions': '*',
+  };
   router.use((req, res, next) => {
     const u = userFromToken(req.body?.token);
-    if (!u || !u.isAdmin) return res.status(403).json({ error: 'forbidden' });
-    req.admin = u;
+    if (!u) return res.status(403).json({ error: 'forbidden' });
+    if (u.isAdmin) { req.admin = u; req.owner = true; req.perms = Object.keys(perms.PERMISSIONS); return next(); }
+    const mine = perms.permissionsOf(u.id);
+    const need = ROUTE_PERMISSION[req.path];
+    if (!mine.length || need === undefined || (need !== '*' && !mine.includes(need))) return res.status(403).json({ error: 'forbidden' });
+    req.admin = u; req.owner = false; req.perms = mine;
     next();
   });
 
@@ -146,6 +160,11 @@ export function createAdminRouter(hooks = {}) {
     if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
     const wasAllowed = !!before?.allow_bots;
     if (n.data.allowBots !== wasAllowed) auditBots(req.admin, r.id, n.data.name, n.data.allowBots, 'formulario');
+    // Entradas e regras da mesa: quem mudou, valor anterior, valor novo e data (a data é a do registro).
+    settings.logChanges(req.admin, id ? 'table_updated' : 'table_created', { targetType: 'official_table', targetId: r.id, targetName: n.data.name },
+      before ? { wallet: before.wallet || 'training', minBuy: before.min_buy ?? before.starting_chips, maxBuy: before.max_buy ?? before.starting_chips, smallBlind: before.small_blind, bigBlind: before.big_blind, capacity: before.capacity, mode: before.mode, name: before.name } : null,
+      { wallet: n.data.wallet, minBuy: n.data.minBuy, maxBuy: n.data.maxBuy, smallBlind: n.data.smallBlind, bigBlind: n.data.bigBlind, capacity: n.data.capacity, mode: n.data.mode, name: n.data.name },
+      ['wallet', 'minBuy', 'maxBuy', 'smallBlind', 'bigBlind', 'capacity', 'mode', 'name']);
     // A permissão de bots vale na hora, mesmo com gente sentada (não depende de reiniciar a mesa).
     hooks.botSettingChanged?.(r.id);
     // Mesa nova abre na hora; ao editar, reabre (mesa vazia) para aplicar as novas regras.
@@ -257,24 +276,101 @@ export function createAdminRouter(hooks = {}) {
     const rows = tournaments.list({ roomIds: null });
     res.json({ tournaments: rows.map((t) => ({ ...t, entries: tournaments.entries(t.id) })) });
   });
+  const TOUR_FIELDS = ['name', 'entryWallet', 'entryFee', 'startingChips', 'maxPlayers', 'minPlayers', 'startAt', 'smallBlind', 'levelMinutes'];
+  const tourSnap = (t) => t && { name: t.name, entryWallet: t.entry_wallet || 'free', entryFee: t.entry_fee || 0, startingChips: t.starting_chips, maxPlayers: t.max_players, minPlayers: t.min_players, startAt: t.start_at, smallBlind: t.small_blind, levelMinutes: t.level_minutes };
   router.post('/tournament-save', (req, res) => {
     const n = tournaments.normalize(req.body);
     if (n.error) return fail(res, n.error);
     if (req.body.id) {
+      const before = tourSnap(tournaments.getRaw(String(req.body.id)));
       const r = tournaments.update(String(req.body.id), n.data);
       if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+      settings.logChanges(req.admin, 'tournament_updated', { targetType: 'tournament', targetId: r.id, targetName: n.data.name }, before, tourSnap(tournaments.getRaw(r.id)), TOUR_FIELDS);
       return ok(res, { id: r.id });
     }
     const id = tournaments.create(n.data);
+    settings.logChanges(req.admin, 'tournament_created', { targetType: 'tournament', targetId: id, targetName: n.data.name }, null, tourSnap(tournaments.getRaw(id)), TOUR_FIELDS);
     hooks.tournamentChanged?.();
     ok(res, { id });
   });
   router.post('/tournament-cancel', (req, res) => {
     const id = String(req.body.id || '');
-    if (!tournaments.getRaw(id)) return fail(res, 'not_found', 404);
+    const t = tournaments.getRaw(id);
+    if (!t) return fail(res, 'not_found', 404);
     const done = hooks.cancelTournament?.(id, String(req.body.reason || 'cancelado pelo administrador').slice(0, 120));
     if (!done) return fail(res, 'tournament_closed');
+    settings.logAudit(req.admin, 'tournament_cancelled', { targetType: 'tournament', targetId: id, targetName: t.name, detail: { reason: String(req.body.reason || 'cancelado pelo administrador').slice(0, 120), refund: t.entry_wallet !== 'free' ? { wallet: t.entry_wallet, fee: t.entry_fee } : null } });
     ok(res);
+  });
+
+  // ---- Pacotes de fichas (permissão: packages_edit) ----
+  const PKG_ERR_STATUS = (e) => (e === 'not_found' ? 404 : 400);
+  router.post('/package-list', (req, res) => res.json({ packages: packages.listAll() }));
+  router.post('/package-save', (req, res) => {
+    const n = packages.normalize(req.body);
+    if (n.error) return fail(res, n.error);
+    if (req.body.id) {
+      const r = packages.update(String(req.body.id), n.data, req.admin.username);
+      if (r.error) return fail(res, r.error, PKG_ERR_STATUS(r.error));
+      settings.logChanges(req.admin, 'package_updated', { targetType: 'package', targetId: r.after.id, targetName: r.after.name }, r.before, r.after, packages.AUDIT_FIELDS);
+      return ok(res, { package: r.after });
+    }
+    const p = packages.create(n.data, req.admin.username);
+    settings.logChanges(req.admin, 'package_created', { targetType: 'package', targetId: p.id, targetName: p.name }, null, p, packages.AUDIT_FIELDS);
+    ok(res, { package: p });
+  });
+  router.post('/package-toggle', (req, res) => {
+    if (typeof req.body.active !== 'boolean') return fail(res, 'invalid_value');
+    const r = packages.setActive(String(req.body.id || ''), req.body.active, req.admin.username);
+    if (r.error) return fail(res, r.error, PKG_ERR_STATUS(r.error));
+    settings.logChanges(req.admin, r.after.active ? 'package_activated' : 'package_deactivated', { targetType: 'package', targetId: r.after.id, targetName: r.after.name }, r.before, r.after, ['active']);
+    ok(res, { package: r.after });
+  });
+
+  // ---- Permissões (só o proprietário decide quem usa cada uma) ----
+  router.post('/my-permissions', (req, res) => res.json({ owner: !!req.owner, permissions: req.perms }));
+  router.post('/permissions-list', (req, res) => {
+    if (!req.owner) return fail(res, 'forbidden', 403);
+    res.json({ available: Object.entries(perms.PERMISSIONS).map(([id, label]) => ({ id, label })), grants: perms.listGrants() });
+  });
+  router.post('/permission-set', (req, res) => {
+    if (!req.owner) return fail(res, 'forbidden', 403);
+    if (typeof req.body.allowed !== 'boolean') return fail(res, 'invalid_value');
+    if (!perms.isPermission(req.body.permission)) return fail(res, 'invalid_permission');
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    if (isAdminName(u.username)) return fail(res, 'owner_has_all');
+    if (req.body.allowed && u.status !== 'approved') return fail(res, 'user_not_active');
+    const r = perms.setPermission(u.id, req.body.permission, req.body.allowed, req.admin.username);
+    if (r.changed) settings.logChanges(req.admin, req.body.allowed ? 'permission_granted' : 'permission_revoked', { targetType: 'user', targetId: u.id, targetName: u.username },
+      { [req.body.permission]: !req.body.allowed }, { [req.body.permission]: req.body.allowed }, [req.body.permission]);
+    ok(res, { grants: perms.listGrants() });
+  });
+
+  // ---- Financeiro (só o proprietário): prêmios e resumo. Pagamentos em reais são SIMULADOS nesta etapa. ----
+  const ownerOnly = (req, res) => { if (req.owner) return true; fail(res, 'forbidden', 403); return false; };
+  router.post('/finance-summary', (req, res) => { if (ownerOnly(req, res)) res.json({ summary: finance.summary(), prizes: finance.listPrizes() }); });
+  router.post('/prize-save', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = finance.registerPrize(req.body, req.admin.username);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    settings.logAudit(req.admin, 'prize_registered', { targetType: 'prize', targetId: r.prize.id, targetName: r.prize.tournamentName,
+      detail: { tournamentId: r.prize.tournamentId, winner: r.prize.username, place: r.prize.place, amountCents: r.prize.amountCents } });
+    ok(res, { prize: r.prize });
+  });
+  router.post('/prize-pay', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = finance.paySimulated(String(req.body.id || ''), req.admin.username);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    settings.logChanges(req.admin, 'prize_paid_simulated', { targetType: 'prize', targetId: r.prize.id, targetName: `${r.prize.tournamentName} · ${r.prize.username}` }, { status: 'registered' }, { status: 'paid_simulated' }, ['status']);
+    ok(res, { prize: r.prize });
+  });
+  router.post('/prize-cancel', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = finance.cancelPrize(String(req.body.id || ''));
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    settings.logChanges(req.admin, 'prize_cancelled', { targetType: 'prize', targetId: r.prize.id, targetName: `${r.prize.tournamentName} · ${r.prize.username}` }, { status: 'registered' }, { status: 'cancelled' }, ['status']);
+    ok(res, { prize: r.prize });
   });
 
   // ---- Histórico de mãos (consulta por ID) ----

@@ -21,6 +21,7 @@ import { readConfig, purchasedEnabled, CHIP_ASSET, CASH_ASSET } from './config.j
 import { FormanceDriver } from './formanceClient.js';
 import { LocalLedgerDriver } from './localLedger.js';
 import { LedgerError, acct } from './ledgerDriver.js';
+import * as packagesDb from '../packages.js';
 
 let cfg = readConfig();
 let driver = null;
@@ -57,7 +58,8 @@ export function init({ env = process.env, driverOverride = null } = {}) {
 
 export const enabled = () => !!driver;
 export const settings = () => cfg;
-export const packages = () => cfg.payments.packages;
+/** Pacotes ativos cadastrados no painel, na ordem de exibição. */
+export const packages = () => packagesDb.listActive().map((p) => ({ id: p.id, name: p.name, chips: p.chips, cents: p.priceCents }));
 export const purchasesOpen = () => !!driver && cfg.payments.mode === 'sandbox';
 
 export function shutdown() { if (timer) { clearInterval(timer); timer = null; } }
@@ -126,6 +128,24 @@ function onPosted(op, txId) {
       else db.prepare("UPDATE purchased_stakes SET status = 'active', updated_at = ? WHERE id = ?").run(now(), stakeId);
     } else if (op.kind === 'cash_out') {
       setStatement(op.ref, 'completed');
+    } else if (op.kind === 'tournament_fee') {
+      const m = JSON.parse(op.payload).metadata;
+      setStatement(op.ref, 'completed');
+      const r2 = db.prepare("UPDATE tournament_entries SET fee_status = 'charged' WHERE tournament_id = ? AND user_id = ? AND round = ? AND fee_status = 'charging'")
+        .run(m.tournamentId, m.userId, Number(m.round));
+      if (Number(r2.changes) === 1) {
+        // Torneio cancelado enquanto a cobrança estava pendente: a inscrição foi cobrada, então volta na hora (uma única vez).
+        const t = db.prepare('SELECT name, status FROM tournaments WHERE id = ?').get(m.tournamentId);
+        if (!t || t.status === 'cancelled') {
+          const e = db.prepare('SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?').get(m.tournamentId, m.userId);
+          if (e && refundEntryTx(e, t?.name || '', 'tournament_cancelled')) followUp = true;
+        }
+      }
+    } else if (op.kind === 'tournament_refund') {
+      const m = JSON.parse(op.payload).metadata;
+      setStatement(op.ref, 'completed');
+      db.prepare("UPDATE tournament_entries SET fee_status = 'refunded' WHERE tournament_id = ? AND user_id = ? AND round = ? AND fee_status = 'refunding'")
+        .run(m.tournamentId, m.userId, Number(m.round));
     }
   });
   if (followUp) setImmediate(() => { reconcile().catch(() => {}); });
@@ -141,6 +161,12 @@ function onRejected(op, reason) {
       setStatement(op.ref, 'failed', { reason });
     } else if (op.kind === 'buy_in') {
       db.prepare('DELETE FROM purchased_stakes WHERE id = ?').run(op.ref.slice('buyin:'.length));
+      setStatement(op.ref, 'failed', { reason });
+    } else if (op.kind === 'tournament_fee') {
+      // Cobrança recusada (ex.: saldo insuficiente): a inscrição não vale. Se era uma nova inscrição após devolução, volta ao estado anterior.
+      const m = JSON.parse(op.payload).metadata;
+      const round = Number(m.round);
+      db.prepare("DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id = ? AND round = ? AND fee_status = 'charging'").run(m.tournamentId, m.userId, round);
       setStatement(op.ref, 'failed', { reason });
     } else {
       setStatement(op.ref, 'failed', { reason });
@@ -206,22 +232,26 @@ export async function reconcile() {
 const trainingSeated = (userId) => !!db.prepare('SELECT 1 FROM table_stakes WHERE user_id = ?').get(userId);
 
 /** Cria a cobrança (provedor simulado). Só existe com PAYMENTS_MODE=sandbox. */
-export function createPurchase(userId, packageId) {
+export function createPurchase(userId, packageId, expect = null) {
   if (!driver) return { error: 'wallet_off' };
   if (cfg.payments.mode !== 'sandbox') return { error: 'purchases_disabled' };
-  const pkg = cfg.payments.packages.find((p) => p.id === String(packageId));
-  if (!pkg) return { error: 'invalid_package' };
+  const found = packagesDb.getById(packageId);
+  if (!found || !found.active) return { error: 'invalid_package' };
+  // O jogador confirmou um preço e uma quantidade na tela: se o pacote mudou nesse intervalo, recusa e pede nova confirmação.
+  if (expect && ((expect.chips !== undefined && Number(expect.chips) !== found.chips) || (expect.cents !== undefined && Number(expect.cents) !== found.priceCents))) return { error: 'package_changed' };
+  const pkg = { id: found.id, name: found.name, chips: found.chips, cents: found.priceCents };
   const pending = Number(db.prepare("SELECT COUNT(*) AS n FROM payments WHERE user_id = ? AND status = 'pending'").get(userId).n);
   if (pending >= 5) return { error: 'too_many_pending' };
   const id = crypto.randomUUID();
   const providerRef = `sim_${crypto.randomBytes(9).toString('hex')}`;
   tx(() => {
-    db.prepare(`INSERT INTO payments (id, user_id, package_id, chips, amount_cents, currency, provider, provider_ref, status, created_at)
-                VALUES (?, ?, ?, ?, ?, 'BRL', 'simulated', ?, 'pending', ?)`)
-      .run(id, userId, pkg.id, pkg.chips, pkg.cents, providerRef, now());
-    statement(userId, { kind: 'purchase', chips: pkg.chips, status: 'pending', ref: `purchase:${id}`, cents: pkg.cents, detail: { packageId: pkg.id } });
+    // Preço, quantidade e nome do pacote ficam gravados na cobrança: mudar o pacote depois não altera esta cobrança.
+    db.prepare(`INSERT INTO payments (id, user_id, package_id, package_name, chips, amount_cents, currency, provider, provider_ref, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'BRL', 'simulated', ?, 'pending', ?)`)
+      .run(id, userId, pkg.id, pkg.name, pkg.chips, pkg.cents, providerRef, now());
+    statement(userId, { kind: 'purchase', chips: pkg.chips, status: 'pending', ref: `purchase:${id}`, cents: pkg.cents, detail: { packageId: pkg.id, packageName: pkg.name } });
   });
-  return { payment: { id, providerRef, status: 'pending', chips: pkg.chips, amountCents: pkg.cents, currency: 'BRL', provider: 'simulated' } };
+  return { payment: { id, providerRef, status: 'pending', packageName: pkg.name, chips: pkg.chips, amountCents: pkg.cents, currency: 'BRL', provider: 'simulated' } };
 }
 
 export function paymentOf(userId, paymentId) {
@@ -262,7 +292,7 @@ export async function handleProviderEvent({ provider, eventId, providerRef, stat
         { source: acct.world, destination: acct.cashReceived, asset: CASH_ASSET, amount: p.amount_cents },
       ],
       metadata: { type: 'purchase', paymentId: p.id, provider: p.provider, providerRef: p.provider_ref, userId: p.user_id,
-        packageId: p.package_id, chips: String(p.chips), chargeCents: String(p.amount_cents), currency: p.currency },
+        packageId: p.package_id, packageName: p.package_name || '', chips: String(p.chips), chargeCents: String(p.amount_cents), currency: p.currency },
     });
     setStatement(op.ref, 'processing');
     return { ok: true, op };
@@ -388,6 +418,52 @@ export function recoverAtBoot() {
   setImmediate(() => { reconcile().catch((e) => log('reconcile:', e.message)); });
   return { stakes: n };
 }
+
+// ---------------------------------------------------------------- inscrição em torneio (fichas compradas)
+
+export const feeRef = (tournamentId, userId, round) => `tfee:${tournamentId}:${userId}:${round}`;
+export const refundRef = (tournamentId, userId, round) => `trefund:${tournamentId}:${userId}:${round}`;
+
+/**
+ * Cobrança da inscrição: tira do saldo disponível e guarda na conta do torneio.
+ * Chamar DENTRO da transação que cria a inscrição; depois da confirmação do SQLite, enviar com postOp(op).
+ * A referência leva o número da rodada: inscrever de novo depois de uma devolução gera outra referência.
+ */
+export function chargeEntryTx({ userId, tournamentId, tournamentName = '', amount, round = 1 }) {
+  const ref = feeRef(tournamentId, userId, round);
+  const op = newOp('tournament_fee', userId, ref, {
+    reference: ref,
+    postings: [{ source: acct.available(userId), destination: acct.tournamentEntries(tournamentId), asset: CHIP_ASSET, amount }],
+    metadata: { type: 'tournament_fee', userId, tournamentId, round: String(round), fee: String(amount) },
+  });
+  statement(userId, { kind: 'tournament_fee', chips: -amount, status: 'processing', ref, lobbyId: tournamentId, lobbyName: tournamentName, detail: { tournamentId, fee: amount } });
+  return op;
+}
+
+/**
+ * Devolução da inscrição para o saldo de origem. Só age se a inscrição está "charged" (a troca de estado é o que garante
+ * a devolução única); devolve a operação criada ou null. Chamar dentro de uma transação aberta.
+ */
+export function refundEntryTx(entry, tournamentName = '', reason = 'refund') {
+  const r = db.prepare("UPDATE tournament_entries SET fee_status = 'refunding' WHERE tournament_id = ? AND user_id = ? AND round = ? AND fee_status = 'charged'")
+    .run(entry.tournament_id, entry.user_id, entry.round);
+  if (Number(r.changes) !== 1) return null;
+  const ref = refundRef(entry.tournament_id, entry.user_id, entry.round);
+  const op = newOp('tournament_refund', entry.user_id, ref, {
+    reference: ref,
+    postings: [{ source: acct.tournamentEntries(entry.tournament_id), destination: acct.available(entry.user_id), asset: CHIP_ASSET, amount: entry.fee_amount }],
+    metadata: { type: 'tournament_refund', userId: entry.user_id, tournamentId: entry.tournament_id, round: String(entry.round), fee: String(entry.fee_amount), reason },
+  });
+  statement(entry.user_id, { kind: 'tournament_refund', chips: entry.fee_amount, status: 'processing', ref, lobbyId: entry.tournament_id, lobbyName: tournamentName, detail: { tournamentId: entry.tournament_id, fee: entry.fee_amount, reason } });
+  return op;
+}
+
+/** Envia ao livro-razão, em segundo plano, operações criadas dentro de uma transação. */
+export function sendLater(ops) {
+  const list = (Array.isArray(ops) ? ops : [ops]).filter(Boolean);
+  if (list.length) setImmediate(() => { for (const op of list) postOp(op).catch(() => {}); });
+}
+export const postNow = (op) => postOp(op).catch(() => 'unavailable');
 
 // ---------------------------------------------------------------- saúde
 

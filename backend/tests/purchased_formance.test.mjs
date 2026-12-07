@@ -129,7 +129,7 @@ test('fluxo completo pelo cliente HTTP: compra, entrada, saída com ganho, e a r
     const mk = (n) => { const id = `fm-${n}-${Math.random().toString(16).slice(2, 6)}`; db.prepare("INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, 'x', ?)").run(id, id.slice(0, 14), Date.now()); return id; };
     const a = mk('a'); const b = mk('b');
     for (const u of [a, b]) {
-      const { payment } = pw.createPurchase(u, 'p10');
+      const { payment } = pw.createPurchase(u, 'pkg-exemplo');
       const raw = Buffer.from(JSON.stringify({ type: 'payment.paid', eventId: `e-${u}`, providerRef: payment.providerRef, amountCents: payment.amountCents }));
       assert.equal((await processWebhook(raw, signBody(raw, env.PAYMENTS_WEBHOOK_SECRET))).body.credited, true);
     }

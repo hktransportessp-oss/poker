@@ -26,6 +26,7 @@ export default function BuyInModal({ min, max, wallet, walletKind = 'training', 
           <button className="flex-1 rounded-lg text-sm" style={{ minHeight: 44, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)' }} onClick={() => setValue(String(min))}>Mínimo</button>
           <button className="flex-1 rounded-lg text-sm" style={{ minHeight: 44, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)' }} onClick={() => setValue(String(cap))}>Máximo</button>
         </div>
+        {!training && !err && <p className="text-sm mb-1" data-testid="buyin-summary">Entrada: <b>{fmt(n)} fichas</b> · Carteira: <b>{walletName}</b></p>}
         <p role="alert" className="text-xs mb-3" style={{ color: '#ff8a8a', minHeight: 16 }}>{err || ''}</p>
         <div className="flex gap-2">
           <button className="flex-1 rounded-lg" style={{ minHeight: 44, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)' }} onClick={onClose}>Cancelar</button>
