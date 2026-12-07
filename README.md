@@ -21,7 +21,7 @@ Plataforma de Texas Hold'em online, em tempo real, para 2 a 10 jogadores. Todo o
 
 Carteira de fichas compradas (Formance, sandbox): [`docs/CARTEIRA_FICHAS_COMPRADAS.md`](docs/CARTEIRA_FICHAS_COMPRADAS.md).
 
-Guia completo em [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md): um comando (`sudo bash deploy/install.sh`) instala tudo, e `deploy/auto-update.sh` atualiza sozinho a cada commit novo na `main`.
+Guia completo em [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md): `sudo bash deploy/install.sh` prepara a VPS e `deploy/deploy.sh` (timer a cada 2 minutos ou manual) publica cada commit da `main` como uma release por SHA, com verificação, rollback e `/version.json` para conferir o que está no ar.
 
 ## Como rodar
 

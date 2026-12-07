@@ -467,6 +467,14 @@ const adminHooks = {
   },
 };
 app.get('/health', (req, res) => res.json({ ok: true }));
+// Versão realmente no ar: só o identificador da release (SHA), gravado pelo deploy em ../VERSION.json. Sem dados sensíveis.
+const RELEASE = (() => {
+  try {
+    const v = JSON.parse(fs.readFileSync(new URL('../VERSION.json', import.meta.url), 'utf8'));
+    return { sha: String(v.sha || '').slice(0, 40), builtAt: String(v.builtAt || '') };
+  } catch { return { sha: 'dev', builtAt: '' }; }
+})();
+app.get('/api/version', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(RELEASE); });
 app.use('/api', createAuthRouter(adminHooks));
 
 const messageRouter = createMessageRouter({

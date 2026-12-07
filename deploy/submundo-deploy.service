@@ -1,0 +1,8 @@
+[Unit]
+Description=Publica a main do Submundo Poker (deploy/deploy.sh)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/submundo-deploy
