@@ -5,7 +5,7 @@ import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
 import * as rooms from './rooms.js';
-import { claimDailyBonus, bonusReadyAt, getBalance, listLedger } from './wallet.js';
+import { claimDailyBonus, bonusReadyAt, getBalance, listLedger, walletSummary } from './wallet.js';
 
 export function createAuthRouter(hooks = {}) {
   const router = express.Router();
@@ -54,7 +54,7 @@ export function createAuthRouter(hooks = {}) {
   router.post('/ledger', rateLimit(30, 60_000), (req, res) => {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
-    res.json({ chips: getBalance(u.id), entries: listLedger(u.id, req.body?.limit) });
+    res.json({ chips: getBalance(u.id), ...walletSummary(u.id), bonusReadyAt: bonusReadyAt(u.id), entries: listLedger(u.id, req.body?.limit) });
   });
   // Vitrine pública da Arena (home): sem login, só contagens.
   const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList() }); };
