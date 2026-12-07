@@ -160,7 +160,7 @@ const GameOverlays = React.memo(function GameOverlays({
               : `Sentar · ${formatChips(gameState.mode === 'cash' ? gameState.minBuyIn : gameState.startingChips || 1000)}`}
           </button>
           {gameState.closing && <div className="text-xs mt-2" style={{ color: '#e6b84a' }}>Mesa em encerramento</div>}
-          <div className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>{gameState.training && gameState.players.some((p) => p.isBot && !p.isSpectator) ? 'O bot sai ao fim da mão e você assume a vaga' : 'Aguarde a mão atual terminar'}</div>
+          <div className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>{gameState.training && gameState.players.some((p) => p.isBot && !p.isSpectator) ? 'O jogador da vaga sai ao fim da mão e você assume o lugar' : 'Aguarde a mão atual terminar'}</div>
         </div>
       )}
 

@@ -13,7 +13,7 @@ const PAGES = {
       ['Quem pode jogar', 'Somente maiores de 18 anos. Podemos pedir a data de nascimento e, quando configurado, dados cadastrais para conferir a idade. Contas com dados incorretos podem ser bloqueadas.'],
       ['Sua conta', 'Você é responsável pela senha e por tudo o que acontece na sua conta. Uma pessoa, uma conta. Não compartilhe a conta nem use programas automáticos para jogar no seu lugar.'],
       ['Regras de convivência', 'Não é permitido combinar jogadas com outros jogadores (conluio), explorar falhas do sistema, ofender outros jogadores ou usar o chat para spam. Podemos advertir, limitar ou bloquear contas e ajustar fichas em caso de abuso.'],
-      ['Mesas de treino', 'Algumas mesas têm um jogador controlado pelo sistema (bot), sempre identificado com o selo BOT. Mãos de treino não contam para o ranking competitivo.'],
+      ['Mesas de treino', 'Nas mesas de treino, com fichas de demonstração, alguns adversários podem ser controlados pelo sistema. Mãos de treino não contam para o ranking competitivo. Mesas com valor e torneios nunca têm adversários controlados pelo sistema.'],
       ['Disponibilidade', 'O serviço pode ficar fora do ar para manutenção. Quando possível, avisamos antes e as mãos em andamento são concluídas. Podemos alterar estes termos; a versão em vigor é a publicada nesta página.'],
       ['Contato', `Dúvidas ou pedidos: ${CONTACT}.`],
     ],
