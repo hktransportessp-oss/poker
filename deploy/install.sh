@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Instala/atualiza o Submundo Poker numa VPS Ubuntu 22.04/24.04. Rode como root:
+# Prepara o sistema do Submundo Poker numa VPS Ubuntu (pacotes, usuário, serviço, Nginx, backup, timer) e faz o primeiro deploy.
+# O código nunca é copiado daqui: quem publica é deploy/deploy.sh. Rode como root:
 #   sudo bash deploy/install.sh seudominio.com.br     (com domínio)
 #   sudo bash deploy/install.sh                        (só pelo IP, sem HTTPS)
 # Pode ser repetido sem problema (idempotente). Não grava nenhum segredo: o /etc/poker.env você edita à mão.
@@ -8,8 +9,7 @@ set -euo pipefail
 DOMAIN="${1:-_}"
 APP_USER=deploy
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_DIR=/home/$APP_USER/submundo-poker
-WEB_DIR=/var/www/submundo
+ROOT=/srv/submundo                 # releases, link current/previous e mirror do GitHub (ver docs/DEPLOY_VPS.md)
 DATA_DIR=/var/lib/submundo
 ENV_FILE=/etc/poker.env
 
@@ -27,28 +27,12 @@ fi
 
 echo "==> Usuário $APP_USER e pastas"
 id "$APP_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$APP_USER"
-mkdir -p "$DATA_DIR" "$WEB_DIR" /var/backups/submundo
+mkdir -p "$DATA_DIR" "$ROOT/releases" /var/backups/submundo
 chown "$APP_USER:$APP_USER" "$DATA_DIR" /var/backups/submundo
-
-echo "==> Código em $APP_DIR"
-if [ "$REPO_DIR" != "$APP_DIR" ]; then
-  mkdir -p "$APP_DIR"
-  rsync -a --delete --exclude node_modules --exclude dist --exclude .git "$REPO_DIR"/ "$APP_DIR"/ 2>/dev/null \
-    || { apt-get install -y rsync && rsync -a --delete --exclude node_modules --exclude dist --exclude .git "$REPO_DIR"/ "$APP_DIR"/; }
-fi
-chown -R "$APP_USER:$APP_USER" "$APP_DIR"
-
-echo "==> Dependências do backend"
-sudo -u "$APP_USER" bash -c "cd '$APP_DIR/backend' && npm ci --omit=dev"
-
-echo "==> Build do frontend (mesmo domínio)"
-sudo -u "$APP_USER" bash -c "cd '$APP_DIR/frontend' && npm ci && VITE_API_BASE=same-origin npm run build"
-rsync -a --delete "$APP_DIR/frontend/dist"/ "$WEB_DIR"/
-chmod -R a+rX "$WEB_DIR"
 
 echo "==> Arquivo de configuração $ENV_FILE"
 if [ ! -f "$ENV_FILE" ]; then
-  cp "$APP_DIR/deploy/poker.env.example" "$ENV_FILE"
+  cp "$REPO_DIR/deploy/poker.env.example" "$ENV_FILE"
   echo "   Criado a partir do exemplo."
 else
   echo "   Já existe, mantido."
@@ -58,11 +42,6 @@ chown root:"$APP_USER" "$ENV_FILE"; chmod 640 "$ENV_FILE"
 grep -q '^DB_PATH=' "$ENV_FILE" || echo "DB_PATH=$DATA_DIR/poker.db" >> "$ENV_FILE"
 grep -q '^HOST=' "$ENV_FILE" || echo "HOST=127.0.0.1" >> "$ENV_FILE"
 grep -q '^PORT=' "$ENV_FILE" || echo "PORT=3000" >> "$ENV_FILE"
-# Se já havia banco dentro da pasta do código, copia uma vez para o local persistente.
-if [ -f "$APP_DIR/backend/data/poker.db" ] && [ ! -f "$DATA_DIR/poker.db" ] && grep -q "^DB_PATH=$DATA_DIR/poker.db" "$ENV_FILE"; then
-  cp "$APP_DIR/backend/data/poker.db" "$DATA_DIR/poker.db" && chown "$APP_USER:$APP_USER" "$DATA_DIR/poker.db"
-  echo "   Banco existente copiado para $DATA_DIR."
-fi
 if ! grep -q '^ADMIN_USERNAME=.\+' "$ENV_FILE" || ! grep -q '^ADMIN_PASSWORD=.\{8,\}' "$ENV_FILE" \
    || grep -q '^ADMIN_\(USERNAME\|PASSWORD\)=troque' "$ENV_FILE"; then
   echo
@@ -72,27 +51,32 @@ if ! grep -q '^ADMIN_USERNAME=.\+' "$ENV_FILE" || ! grep -q '^ADMIN_PASSWORD=.\{
   exit 1
 fi
 
-echo "==> Serviço systemd"
-cp "$APP_DIR/deploy/poker.service" /etc/systemd/system/poker.service
+echo "==> Comando de deploy e timer"
+install -m 755 "$REPO_DIR/deploy/deploy.sh" /usr/local/sbin/submundo-deploy
+cp "$REPO_DIR/deploy/poker.service" /etc/systemd/system/poker.service
+cp "$REPO_DIR/deploy/submundo-deploy.service" "$REPO_DIR/deploy/submundo-deploy.timer" /etc/systemd/system/
+rm -f /etc/cron.d/submundo-deploy                       # agendamento antigo (auto-update.sh): só o timer publica
 systemctl daemon-reload
+
+echo "==> Primeiro deploy (release da main em $ROOT)"
+SUBMUNDO_ROOT="$ROOT" SKIP_WEB_CHECK=1 WEB_URL=http://127.0.0.1:3000 /usr/local/sbin/submundo-deploy
 systemctl enable poker >/dev/null
-systemctl reset-failed poker 2>/dev/null || true
-systemctl restart poker
 
 echo "==> nginx"
 # Só cria o site se ainda não existe: reescrever apagaria o bloco HTTPS que o certbot adicionou.
 # Para recriar de propósito: FORCE_NGINX=1 sudo bash deploy/install.sh seudominio.com.br
 if [ ! -f /etc/nginx/sites-available/submundo ] || [ "${FORCE_NGINX:-0}" = "1" ]; then
-  sed "s/__DOMINIO__/$DOMAIN/" "$APP_DIR/deploy/nginx-poker.conf" > /etc/nginx/sites-available/submundo
+  sed "s/__DOMINIO__/$DOMAIN/" "$REPO_DIR/deploy/nginx-poker.conf" > /etc/nginx/sites-available/submundo
 fi
 ln -sf /etc/nginx/sites-available/submundo /etc/nginx/sites-enabled/submundo
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 systemctl reload nginx
+systemctl enable --now submundo-deploy.timer
 
 echo "==> Backup diário do banco (03:30)"
 cat >/etc/cron.d/submundo-backup <<CRON
-30 3 * * * $APP_USER cd $APP_DIR/backend && DB_PATH=$DATA_DIR/poker.db /usr/bin/node scripts/backup.mjs /var/backups/submundo/poker-\$(date +\%F).db >/dev/null 2>&1 && find /var/backups/submundo -name 'poker-*.db' -mtime +14 -delete
+30 3 * * * $APP_USER cd $ROOT/current/backend && DB_PATH=$DATA_DIR/poker.db /usr/bin/node scripts/backup.mjs /var/backups/submundo/poker-\$(date +\%F).db >/dev/null 2>&1 && find /var/backups/submundo -name 'poker-*.db' -mtime +14 -delete
 CRON
 chmod 644 /etc/cron.d/submundo-backup
 

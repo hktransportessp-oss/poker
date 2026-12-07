@@ -5,7 +5,8 @@ After=network.target
 [Service]
 User=deploy
 Group=deploy
-WorkingDirectory=/home/deploy/submundo-poker/backend
+# "current" é o link da release ativa em /srv/submundo (ver deploy/deploy.sh). O deploy troca o link e reinicia o serviço.
+WorkingDirectory=/srv/submundo/current/backend
 EnvironmentFile=/etc/poker.env
 ExecStart=/usr/bin/node server.js
 TimeoutStopSec=90
