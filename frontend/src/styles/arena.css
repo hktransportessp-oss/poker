@@ -79,3 +79,16 @@
   .arena-title span { max-width: 100%; }
   .arena-title::before, .arena-title::after { display: none; }
 }
+
+/* Páginas em tela cheia da home: ranking e textos legais */
+.arena-page { max-width: 560px; margin: 0 auto; padding: 56px 20px 40px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.arena-page h2 { margin: 0 0 4px; font-size: 28px; }
+.arena-page h3 { margin: 6px 0 4px; font-size: 18px; }
+.arena-page p { margin: 0; font-size: 16px; line-height: 1.55; }
+.arena-page .arena-page-note { font-size: 14px; opacity: .8; }
+.arena-page .cap { align-self: flex-start; min-height: 44px; }
+.arena-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.arena-rank li { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--a-line); border-radius: 12px; background: var(--a-navy); }
+.arena-rank .pos { font-weight: 700; opacity: .85; }
+.arena-rank .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-sub-tables { scroll-margin-top: 12px; }

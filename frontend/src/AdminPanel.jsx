@@ -208,6 +208,19 @@ function SettingsTab({ run }) {
         </div>
 
         <div className="rounded-xl p-4" style={panel}>
+          <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Sala pública</h3>
+          <select className="w-full rounded-lg px-3 text-sm" style={{ ...input, minHeight: 44 }} data-testid="public-room" aria-label="Sala pública"
+            value={c?.publicRoomId || ''}
+            onChange={(e) => run(async () => { await api('settings-set', { publicRoomId: e.target.value || null }); refresh(); }, e.target.value ? 'Sala pública definida.' : 'Sala pública removida.')}>
+            <option value="">Nenhuma (a home não mostra mesas)</option>
+            {(c?.rooms || []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+          <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>
+            Todo jogador aprovado entra nesta sala ao fazer login, e as mesas livres dela aparecem na página inicial (só fichas, vagas e botão Participar, sem nomes). Ao escolher, os jogadores aprovados de hoje também são liberados nela.
+          </p>
+        </div>
+
+        <div className="rounded-xl p-4" style={panel}>
           <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Aviso geral do lobby</h3>
           {c?.notice
             ? <p className="text-sm mb-3 px-3 py-2 rounded-lg" data-testid="notice-current" style={{ border: '1px solid var(--panel-border)' }}>No ar desde {fmtTime(c.notice.publishedAt)}: “{c.notice.text}”</p>

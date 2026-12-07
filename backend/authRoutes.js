@@ -4,6 +4,7 @@ import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar,
 import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
+import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
 import { claimDailyBonus, bonusReadyAt, getBalance, listLedger } from './wallet.js';
 
@@ -57,7 +58,11 @@ export function createAuthRouter(hooks = {}) {
     res.json({ chips: getBalance(u.id), entries: listLedger(u.id, req.body?.limit) });
   });
   // Vitrine pública da Arena (home): sem login, só contagens.
-  const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList() }); };
+  const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList(), tables: hooks.publicTables?.() || [] }); };
+  // Ranking público de fichas virtuais (só nome de usuário e total).
+  const rankingRoute = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ranking: topRanking(30) }); };
+  router.get('/ranking', rateLimit(30, 60_000), rankingRoute);
+  router.post('/ranking', rateLimit(30, 60_000), rankingRoute);
   router.get('/arena', rateLimit(60, 60_000), arena);
   router.post('/arena', rateLimit(60, 60_000), arena);
   // ---- Torneios: lista, inscrição e cancelamento da inscrição ----

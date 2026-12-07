@@ -67,6 +67,14 @@ export function addMember(roomId, userId) {
   return { ok: true };
 }
 
+/** Coloca todos os jogadores aprovados na sala (sem duplicar). Retorna quantos entraram agora. */
+export function addAllApproved(roomId) {
+  if (!getRoom(roomId)) return 0;
+  const r = db.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, added_at)
+                        SELECT ?, id, ? FROM users WHERE status = 'approved'`).run(roomId, Date.now());
+  return Number(r.changes) || 0;
+}
+
 export function removeMember(roomId, userId) {
   db.prepare('DELETE FROM room_members WHERE room_id = ? AND user_id = ?').run(roomId, userId);
   return { ok: true };
