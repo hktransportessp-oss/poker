@@ -261,4 +261,52 @@ db.exec(`
     created_at INTEGER NOT NULL
   );
 `);
-db.exec('PRAGMA user_version = 7;');
+// ---- v8: pacotes de fichas no painel, preços/entradas, inscrição paga em torneios, permissões, prêmios (Financeiro) ----
+db.exec(`
+  CREATE TABLE IF NOT EXISTS chip_packages (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    chips       INTEGER NOT NULL,
+    price_cents INTEGER NOT NULL,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    updated_by  TEXT
+  );
+  CREATE TABLE IF NOT EXISTS admin_permissions (
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    permission TEXT NOT NULL,                 -- packages_edit | tables_config | tournaments_config
+    granted_by TEXT,
+    granted_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, permission)
+  );
+  CREATE TABLE IF NOT EXISTS prizes (
+    id            TEXT PRIMARY KEY,
+    tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    user_id       TEXT NOT NULL,
+    username      TEXT NOT NULL,
+    place         INTEGER NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    amount_cents  INTEGER NOT NULL,           -- prêmio em reais (centavos). Pagamento simulado nesta etapa
+    status        TEXT NOT NULL DEFAULT 'registered',  -- registered | paid_simulated | cancelled
+    created_at    INTEGER NOT NULL,
+    created_by    TEXT,
+    paid_at       INTEGER,
+    paid_by       TEXT,
+    pay_ref       TEXT,
+    UNIQUE (tournament_id, place)
+  );
+`);
+addColumn('payments', 'package_name', "TEXT NOT NULL DEFAULT ''");
+addColumn('tournaments', 'entry_wallet', "TEXT NOT NULL DEFAULT 'free'");   // free | training | purchased
+addColumn('tournaments', 'entry_fee', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('tournament_entries', 'fee_wallet', 'TEXT');
+addColumn('tournament_entries', 'fee_amount', 'INTEGER NOT NULL DEFAULT 0');           // valor cobrado NO MOMENTO da inscrição
+addColumn('tournament_entries', 'fee_status', "TEXT NOT NULL DEFAULT 'none'");         // none | charging | charged | refunding | refunded
+addColumn('tournament_entries', 'round', 'INTEGER NOT NULL DEFAULT 1');                // nova inscrição após devolução usa nova referência
+// Pacote de exemplo para a sandbox (10.000 fichas por R$ 10,00). Só entra se ainda não existir nenhum pacote; o painel edita e desativa.
+db.prepare(`INSERT INTO chip_packages (id, name, chips, price_cents, sort_order, active, created_at, updated_at, updated_by)
+            SELECT 'pkg-exemplo', 'Pacote de teste', 10000, 1000, 1, 1, ?, ?, 'sistema'
+            WHERE NOT EXISTS (SELECT 1 FROM chip_packages)`).run(Date.now(), Date.now());
+db.exec('PRAGMA user_version = 8;');

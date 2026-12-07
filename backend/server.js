@@ -306,13 +306,14 @@ function cancelTournament(id, reason) {
     });
     lobbyManager.removeLobby(t.lobby_id);
   }
-  tournaments.setStatus(id, 'cancelled', { reason });
+  tournaments.cancel(id, reason); // cancela e devolve as inscrições cobradas (uma única vez), numa transação
   broadcastLobbyList();
   return true;
 }
 
 function tournamentTick() {
   const now = Date.now();
+  tournaments.settleCancelled(); // rede de segurança: inscrição de torneio cancelado sempre volta
   for (const t of tournaments.dueForOpen(now)) openTournamentLobby(t);
   for (const t of tournaments.activeWithLobby()) {
     const lobby = lobbyManager.getLobby(t.lobby_id);

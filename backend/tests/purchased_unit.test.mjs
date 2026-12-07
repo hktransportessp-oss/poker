@@ -12,6 +12,8 @@ const { LocalLedgerDriver } = await import('../purchased/localLedger.js');
 const { LedgerError } = await import('../purchased/ledgerDriver.js');
 const { processWebhook, signBody, sandboxConfirm } = await import('../purchased/payments.js');
 const wallet = await import('../wallet.js');
+// pacote de 55.000 fichas por R$ 50,00 (o pacote de 10.000 por R$ 10,00 já vem de exemplo no banco)
+db.prepare("INSERT INTO chip_packages (id, name, chips, price_cents, sort_order, active, created_at, updated_at) VALUES ('p50','Pacote 50',55000,5000,2,1,1,1)").run();
 
 /** Livro local com falhas sob demanda: 'unavailable' (nada aplicado) ou 'applyThenFail' (aplicou, mas a resposta se perde). */
 class Flaky extends LocalLedgerDriver {
@@ -40,7 +42,7 @@ function fresh() {
 }
 
 /** Compra e confirma um pacote; devolve o evento para repetir. */
-async function buyPackage(uid, pkg = 'p10') {
+async function buyPackage(uid, pkg = 'pkg-exemplo') {
   const { payment } = pw.createPurchase(uid, pkg);
   const ev = { type: 'payment.paid', eventId: `evt-${Math.random()}`, providerRef: payment.providerRef, amountCents: payment.amountCents };
   const raw = Buffer.from(JSON.stringify(ev));
@@ -50,7 +52,7 @@ async function buyPackage(uid, pkg = 'p10') {
 
 test('compra pendente aparece como "pending" e não dá saldo', async () => {
   fresh(); const u = newUser();
-  const { payment } = pw.createPurchase(u, 'p10');
+  const { payment } = pw.createPurchase(u, 'pkg-exemplo');
   assert.equal(payment.status, 'pending');
   assert.equal(await pw.getAvailable(u), 0);
   const [row] = pw.listStatement(u);
@@ -83,7 +85,7 @@ test('compra confirmada duas vezes (mesma notificação, e outra com id novo) cr
 
 test('notificação com assinatura errada, valor diferente ou cobrança desconhecida não credita', async () => {
   fresh(); const u = newUser();
-  const { payment } = pw.createPurchase(u, 'p10');
+  const { payment } = pw.createPurchase(u, 'pkg-exemplo');
   const mk = (o) => Buffer.from(JSON.stringify({ type: 'payment.paid', eventId: `e-${Math.random()}`, providerRef: payment.providerRef, amountCents: payment.amountCents, ...o }));
   let raw = mk({});
   assert.equal((await processWebhook(raw, 'a'.repeat(64))).status, 401);
@@ -98,12 +100,12 @@ test('notificação com assinatura errada, valor diferente ou cobrança desconhe
 test('compra real/sandbox desligada: sem PAYMENTS_MODE=sandbox não cria cobrança', async () => {
   pw.init({ env: { PURCHASED_WALLET: 'local' }, driverOverride: new Flaky() });
   const u = newUser();
-  assert.deepEqual(pw.createPurchase(u, 'p10'), { error: 'purchases_disabled' });
+  assert.deepEqual(pw.createPurchase(u, 'pkg-exemplo'), { error: 'purchases_disabled' });
   // em produção, sandbox só com confirmação explícita
   pw.init({ env: { PURCHASED_WALLET: 'local', PAYMENTS_MODE: 'sandbox', NODE_ENV: 'production' }, driverOverride: new Flaky() });
-  assert.deepEqual(pw.createPurchase(u, 'p10'), { error: 'purchases_disabled' });
+  assert.deepEqual(pw.createPurchase(u, 'pkg-exemplo'), { error: 'purchases_disabled' });
   pw.init({ env: { PURCHASED_WALLET: 'local', PAYMENTS_MODE: 'live' }, driverOverride: new Flaky() });
-  assert.deepEqual(pw.createPurchase(u, 'p10'), { error: 'purchases_disabled' });
+  assert.deepEqual(pw.createPurchase(u, 'pkg-exemplo'), { error: 'purchases_disabled' });
 });
 
 test('saldo insuficiente: não reserva, não debita e o extrato registra a falha', async () => {

@@ -51,6 +51,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const [lobbyTab, setLobbyTab] = useState(pendingTour ? 'torneios' : 'mesas');
   const [chatOpen, setChatOpen] = useState(false);
   const [tours, setTours] = useState(null);
+  const [confirmTour, setConfirmTour] = useState(null); // torneio com inscrição em fichas aguardando a confirmação do jogador
   const [tourErr, setTourErr] = useState(null);
   const [tourBusy, setTourBusy] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -216,6 +217,11 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
     tournament_cancelled: 'Este torneio foi cancelado.',
     no_room_access: 'Você não tem acesso à sala deste torneio.',
     not_registered: 'Você não estava inscrito.',
+    insufficient_funds: 'Saldo insuficiente na carteira usada por este torneio. Nada foi cobrado.',
+    terms_changed: 'O valor ou a carteira da inscrição mudou. Confira os novos dados e confirme de novo.',
+    refund_pending: 'A devolução da sua inscrição anterior ainda está sendo processada. Tente de novo em instantes.',
+    entry_processing: 'A cobrança da sua inscrição ainda está sendo processada. Aguarde um instante.',
+    purchased_wallet_off: 'A carteira de fichas compradas não está disponível agora.',
     invalid_session: 'Sua sessão expirou. Entre de novo.',
   };
   const callTours = async (path, body = {}) => {
@@ -233,16 +239,36 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
     const t = setInterval(() => { if (!document.hidden) loadTours(); }, 10000);
     return () => clearInterval(t);
   }, []);
-  const tourAction = async (path, id) => {
+  const tourAction = async (path, id, extra = {}) => {
     if (tourBusy) return;
     setTourBusy(id);
-    try { const d = await callTours(path, { id }); setTours(d.tournaments); setTourErr(null); }
-    catch (e) { setTourErr(e.message); }
+    try { const d = await callTours(path, { id, ...extra }); setTours(d.tournaments); setTourErr(null); setConfirmTour(null); }
+    catch (e) { setTourErr(e.message); setConfirmTour(null); loadTours(); }
     finally { setTourBusy(null); }
   };
+  const WALLET_NAME = { training: 'Fichas de treino', purchased: 'Fichas compradas' };
 
   return (
     <div className="min-h-screen p-4 md:p-6" style={{ background: 'var(--bg-gradient)' }}>
+      {confirmTour && (
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => setConfirmTour(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Confirmar inscrição" data-testid="tour-confirm" className="w-full max-w-sm rounded-2xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-bold text-lg mb-2" style={{ fontFamily: 'var(--font-display)' }}>Confirmar inscrição</h2>
+            <p className="font-semibold mb-2">🏆 {confirmTour.name}</p>
+            <dl className="text-sm space-y-1.5 mb-3">
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Valor da inscrição</dt><dd className="font-bold" data-testid="tour-confirm-fee">{confirmTour.entryFee.toLocaleString('pt-BR')} fichas</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Carteira usada</dt><dd className="font-bold" data-testid="tour-confirm-wallet">{WALLET_NAME[confirmTour.entryWallet]}</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Pilha inicial no torneio</dt><dd>{confirmTour.startingChips.toLocaleString('pt-BR')} fichas de torneio</dd></div>
+            </dl>
+            <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>A inscrição é cobrada uma única vez. Se o torneio for cancelado ou você desistir antes do início, ela volta para esta mesma carteira.</p>
+            <div className="flex gap-2">
+              <button className="flex-1 rounded-lg" style={{ minHeight: 44, background: 'rgba(255,255,255,0.06)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }} onClick={() => setConfirmTour(null)} data-testid="tour-confirm-back">Voltar</button>
+              <button className="flex-1 rounded-lg font-semibold" style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} disabled={!!tourBusy} data-testid="tour-confirm-ok"
+                onClick={() => tourAction('/register', confirmTour.id, { expect: { fee: confirmTour.entryFee, wallet: confirmTour.entryWallet } })}>{tourBusy ? 'Inscrevendo…' : 'Confirmar inscrição'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex items-center gap-2 mb-5 lobby-header">
@@ -370,14 +396,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                     <div className="text-xs space-y-1 mb-3" style={{ color: 'var(--text-muted)' }}>
                       <div>Início: <b style={{ color: 'var(--text-primary)' }}>{new Date(t.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>
                       <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} vaga(s)` : 'sem vagas'}</div>
-                      <div>Fichas iniciais: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
+                      <div data-testid="tour-entry">Inscrição: <b style={{ color: 'var(--text-primary)' }}>{t.entryWallet === 'free' ? 'gratuita' : `${t.entryFee.toLocaleString('pt-BR')} fichas`}</b>{t.entryWallet !== 'free' && <> · carteira: <b style={{ color: 'var(--text-primary)' }}>{WALLET_NAME[t.entryWallet]}</b></>}</div>
+                      <div>Pilha inicial: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> fichas de torneio · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
                       {t.status === 'cancelled' && t.cancelReason && <div style={{ color: '#e6b84a' }}>Motivo: {t.cancelReason}</div>}
                       {t.registeredByMe && ['scheduled', 'open'].includes(t.status) && t.registered < t.minPlayers && <div style={{ color: '#e6b84a' }}>Faltam {t.minPlayers - t.registered} inscrito(s) para o torneio acontecer.</div>}
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       {canReg && !t.registeredByMe && (
-                        <button disabled={!!tourBusy || t.spotsLeft === 0} onClick={() => tourAction('/register', t.id)} className="flex-1 rounded-lg font-semibold disabled:opacity-40"
-                          style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} data-testid="tour-register">{t.spotsLeft === 0 ? 'Lotado' : tourBusy === t.id ? 'Inscrevendo…' : 'Inscrever-se'}</button>
+                        <button disabled={!!tourBusy || t.spotsLeft === 0} onClick={() => (t.entryWallet === 'free' ? tourAction('/register', t.id) : setConfirmTour(t))} className="flex-1 rounded-lg font-semibold disabled:opacity-40"
+                          style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} data-testid="tour-register">{t.spotsLeft === 0 ? 'Lotado' : tourBusy === t.id ? 'Inscrevendo…' : t.entryWallet === 'free' ? 'Inscrever-se' : `Inscrever-se · ${t.entryFee.toLocaleString('pt-BR')} fichas`}</button>
                       )}
                       {canReg && t.registeredByMe && (
                         <button disabled={!!tourBusy} onClick={() => tourAction('/unregister', t.id)} className="flex-1 rounded-lg disabled:opacity-40"
@@ -388,7 +415,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                           style={{ minHeight: 44, background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }} data-testid="tour-enter">{t.registeredByMe && t.status === 'open' ? 'Entrar e sentar' : 'Entrar na mesa'}</button>
                       )}
                     </div>
-                    {t.registeredByMe && <p className="text-xs mt-2" style={{ color: 'var(--accent)' }}>✓ Você está inscrito. Entre na mesa e sente-se antes do horário.</p>}
+                    {t.registeredByMe && t.myFeeStatus === 'charging' && <p className="text-xs mt-2" style={{ color: '#e6b84a' }} data-testid="tour-charging">Processando a cobrança da inscrição… Você só pode sentar depois que ela for confirmada.</p>}
+                    {t.registeredByMe && t.myFeeStatus !== 'charging' && <p className="text-xs mt-2" style={{ color: 'var(--accent)' }}>✓ Você está inscrito{t.entryWallet !== 'free' ? ` (pagou ${t.entryFee.toLocaleString('pt-BR')} fichas)` : ''}. Entre na mesa e sente-se antes do horário.{t.entryWallet !== 'free' && ' Se o torneio for cancelado ou você desistir antes do início, a inscrição volta para a carteira de origem.'}</p>}
                   </div>
                 );
               })}

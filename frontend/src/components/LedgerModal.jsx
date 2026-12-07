@@ -9,6 +9,8 @@ export const REASON_PT = {
   cash_buy_in_refund: 'Entrada devolvida',
   refund_server_restart: 'Devolução (servidor reiniciou)',
   admin_adjust: 'Ajuste do administrador',
+  tournament_entry: 'Inscrição em torneio',
+  tournament_refund: 'Inscrição devolvida (torneio)',
 };
 const fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -63,6 +65,8 @@ const FAIL_PT = { insufficient_funds: 'Saldo insuficiente', expired: 'Cobrança 
 function purchasedLine(e) {
   const mesa = e.lobbyName ? ` “${e.lobbyName}”` : '';
   if (e.kind === 'purchase') return { title: 'Compra de fichas', sub: e.cents ? `Cobrança de ${brl(e.cents)}` : '' };
+  if (e.kind === 'tournament_fee') return { title: `Inscrição no torneio${mesa}`, sub: `Cobrado: ${num(e.detail?.fee ?? Math.abs(e.chips))} fichas` };
+  if (e.kind === 'tournament_refund') return { title: `Inscrição devolvida${mesa}`, sub: `Voltou para a carteira: ${num(e.chips)} fichas${e.detail?.reason === 'unregistered' ? ' (desistência)' : ' (torneio cancelado)'}` };
   if (e.kind === 'buy_in') return { title: `Entrada na mesa${mesa}`, sub: `Reservado: ${num(e.detail?.reserved ?? Math.abs(e.chips))} fichas` };
   const net = e.detail?.net;
   const sub = `Voltou para a carteira: ${num(e.chips)} fichas${net ? ` (${net > 0 ? 'ganho' : 'perda'} de ${num(Math.abs(net))})` : ''}`;
@@ -125,6 +129,7 @@ export default function LedgerModal({ onClose, onBalance }) {
   const [bonusMsg, setBonusMsg] = useState('');
   const [buying, setBuying] = useState(false);
   const [payment, setPayment] = useState(null);
+  const [picked, setPicked] = useState(null); // pacote escolhido, aguardando a confirmação do preço
   const [msg, setMsg] = useState('');
 
   const loadWallets = async () => {
@@ -165,8 +170,11 @@ export default function LedgerModal({ onClose, onBalance }) {
   };
   const startPurchase = async (p) => {
     setMsg('');
-    const d = await post('purchases/create', { packageId: p.id });
+    const d = await post('purchases/create', { packageId: p.id, expect: { chips: p.chips, cents: p.cents } });
+    setPicked(null);
     if (d.payment) { setPayment(d.payment); setBuying(false); if (open.purchased) loadRows('purchased'); }
+    else if (d.error === 'package_changed') { setMsg('O preço ou a quantidade deste pacote mudou. Confira os valores atualizados e escolha de novo.'); await loadWallets(); }
+    else if (d.error === 'invalid_package') { setMsg('Este pacote não está mais à venda. Escolha outro.'); await loadWallets(); }
     else setMsg(d.error === 'purchases_disabled' ? 'A compra de fichas ainda não está disponível.' : d.error === 'too_many_pending' ? 'Você já tem cobranças aguardando pagamento.' : 'Não foi possível criar a cobrança.');
   };
   const confirmSandbox = async () => {
@@ -228,18 +236,35 @@ export default function LedgerModal({ onClose, onBalance }) {
                 {pu.enabled && !pu.purchasesOpen && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} data-testid="purchases-closed">A compra de fichas ainda não está disponível.</p>}
                 {pu.enabled && pu.purchasesOpen && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
                 <div className="flex gap-2 mb-3">
-                  <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { setBuying((b) => !b); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
+                  <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { if (!buying) loadWallets(); setBuying((b) => !b); setPicked(null); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
                   <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setOpen((o) => ({ ...o, purchased: !o.purchased }))} aria-expanded={open.purchased} data-testid="wallet-extrato-purchased">
                     {open.purchased ? 'Ocultar extrato' : 'Ver extrato'}
                   </button>
                 </div>
                 {buying && pu.purchasesOpen && (
                   <div className="space-y-2 mb-3" data-testid="purchase-packages">
-                    {(pu.packages || []).map((p) => (
-                      <button key={p.id} className="w-full flex justify-between" style={btnStyle(false)} onClick={() => startPurchase(p)} data-testid={`package-${p.id}`}>
-                        <span>{num(p.chips)} fichas</span><span>{brl(p.cents)}</span>
+                    {(pu.packages || []).length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhum pacote à venda no momento.</p>}
+                    {!picked && (pu.packages || []).map((p) => (
+                      <button key={p.id} className="w-full flex justify-between gap-3" style={btnStyle(false)} onClick={() => setPicked(p)} data-testid={`package-${p.id}`}>
+                        <span className="text-left">{p.name && <b className="block">{p.name}</b>}{num(p.chips)} fichas</span><span className="self-center">{brl(p.cents)}</span>
                       </button>
                     ))}
+                    {picked && (
+                      <div className="rounded-xl p-3" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--panel-border)' }} data-testid="purchase-confirm">
+                        <div className="font-semibold mb-2">Confirmar compra</div>
+                        <dl className="text-sm space-y-1.5 mb-3">
+                          {picked.name && <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Pacote</dt><dd>{picked.name}</dd></div>}
+                          <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Fichas</dt><dd className="font-bold">{num(picked.chips)}</dd></div>
+                          <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Preço a pagar</dt><dd className="font-bold" data-testid="purchase-confirm-price">{brl(picked.cents)}</dd></div>
+                          <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Carteira que recebe</dt><dd className="font-bold" data-testid="purchase-confirm-wallet">Fichas compradas</dd></div>
+                        </dl>
+                        <p className="text-xs mb-3" style={{ color: '#e6b84a' }}>Ambiente de teste: nenhuma cobrança real é feita.</p>
+                        <div className="flex gap-2">
+                          <button className="flex-1" style={btnStyle(false)} onClick={() => setPicked(null)} data-testid="purchase-confirm-back">Voltar</button>
+                          <button className="flex-1" style={btnStyle(true)} onClick={() => startPurchase(picked)} data-testid="purchase-confirm-ok">Confirmar compra</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 {payment && (

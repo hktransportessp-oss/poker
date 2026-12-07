@@ -1,4 +1,5 @@
 import { getDealerMessage } from '../game/dealerMessages.js';
+import { permissionsOf } from '../permissions.js';
 import { userFromToken } from '../auth.js';
 import { roomsForUser, canAccess } from '../rooms.js';
 
@@ -14,7 +15,7 @@ export function handleJoin(msg, ws, clients, broadcastLobbyList, broadcastOnline
   });
   const playerId = user.id;
   clients.set(ws, { playerId, userId: user.id, isAdmin: !!user.isAdmin, roomId: null, name: user.username, lobbyId: null, timeoutId: null });
-  ws.send(JSON.stringify({ type: 'joined', playerId, username: user.username, chips: user.chips, isAdmin: !!user.isAdmin }));
+  ws.send(JSON.stringify({ type: 'joined', playerId, username: user.username, chips: user.chips, isAdmin: !!user.isAdmin, adminPermissions: user.isAdmin ? [] : permissionsOf(user.id) }));
   ws.send(JSON.stringify({ type: 'rooms', rooms: roomsForUser(user.id, !!user.isAdmin) }));
 }
 

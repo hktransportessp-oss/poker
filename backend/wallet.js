@@ -60,6 +60,24 @@ export function debit(userId, amount, reason, ref = null) {
   });
 }
 
+/** Variantes para uso DENTRO de uma transação já aberta pelo chamador (inscrição de torneio: cobrar e inscrever juntos). */
+export function debitInTx(userId, amount, reason, ref = null) {
+  amount = Math.floor(amount);
+  if (!(amount > 0)) return false;
+  const r = db.prepare('UPDATE users SET chips = chips - ? WHERE id = ? AND chips >= ?').run(amount, userId, amount);
+  if (Number(r.changes) !== 1) return false;
+  record(userId, -amount, reason, ref);
+  return true;
+}
+export function creditInTx(userId, amount, reason, ref = null) {
+  amount = Math.floor(amount);
+  if (!(amount > 0)) return false;
+  const r = db.prepare('UPDATE users SET chips = chips + ? WHERE id = ?').run(amount, userId);
+  if (Number(r.changes) !== 1) return false;
+  record(userId, amount, reason, ref);
+  return true;
+}
+
 export function credit(userId, amount, reason, ref = null) {
   amount = Math.floor(amount);
   if (!(amount > 0)) return false;

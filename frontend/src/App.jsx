@@ -309,6 +309,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   // Com sessão salva, começa "conectando" para não perder a rota ao recarregar (F5 ou aba recarregada pelo Safari).
   const [isConnecting, setIsConnecting] = useState(() => !!(localStorage.getItem('pokerToken') && localStorage.getItem('pokerPlayerName')));
   const [isSiteAdmin, setIsSiteAdmin] = useState(false);
+  const [adminPerms, setAdminPerms] = useState([]); // permissões delegadas pelo proprietário (pacotes, mesas, torneios)
   const [reconnect, setReconnect] = useState({ status: 'online', attempt: 0 });
   const [banner, setBanner] = useState(null); // { text, kind }
   const bannerTimer = useRef(null);
@@ -338,6 +339,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       if (data.type === 'joined') {
         setPlayerId(data.playerId);
         setIsSiteAdmin(!!data.isAdmin);
+        setAdminPerms(Array.isArray(data.adminPermissions) ? data.adminPermissions : []);
         setPlayerName(data.username || name);
         localStorage.setItem('pokerPlayerName', data.username || name);
         localStorage.setItem('pokerToken', token);
@@ -521,7 +523,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           <LobbyList
             ws={ws}
             playerName={playerName}
-            isAdmin={isSiteAdmin}
+            isAdmin={isSiteAdmin || adminPerms.length > 0}
             theme={theme}
             onThemeChange={onThemeChange}
             onCreateLobby={handleCreateLobby}
@@ -541,7 +543,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       } />
       <Route path="/admin" element={
         <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
-          {isSiteAdmin ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
+          {isSiteAdmin || adminPerms.length > 0 ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
         </ProtectedRoute>
       } />
       <Route path="/game/:lobbyId" element={

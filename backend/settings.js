@@ -56,3 +56,25 @@ export function listAudit(limit = 50) {
   return db.prepare('SELECT id, at, admin_name AS adminName, action, target_type AS targetType, target_id AS targetId, target_name AS targetName, detail FROM admin_audit ORDER BY id DESC LIMIT ?')
     .all(lim).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
 }
+
+/**
+ * Compara dois objetos nos campos indicados e devolve só o que mudou: { campo: { from, to } }.
+ * Em criação (before = null) o "from" é null. Valores são guardados como estão (números, textos, booleanos).
+ */
+export function diffFields(before, after, fields) {
+  const out = {};
+  for (const f of fields) {
+    const a = before ? before[f] ?? null : null;
+    const b = after ? after[f] ?? null : null;
+    if (a !== b) out[f] = { from: a, to: b };
+  }
+  return out;
+}
+
+/** Registra uma alteração de valores com o antes e o depois. Sem mudança real, não grava nada. Devolve se gravou. */
+export function logChanges(admin, action, target, before, after, fields) {
+  const changes = diffFields(before, after, fields);
+  if (Object.keys(changes).length === 0) return false;
+  logAudit(admin, action, { ...target, detail: { changes } });
+  return true;
+}
