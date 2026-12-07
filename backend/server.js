@@ -597,7 +597,9 @@ ensureAdminAccount();
 for (const o of official.listOfficial()) if (o.enabled) openOfficial(o.id);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, '0.0.0.0', () => {
+// HOST: na VPS use 127.0.0.1 (só o nginx acessa); no Render o padrão 0.0.0.0 continua valendo.
+const HOST = process.env.HOST || '0.0.0.0';
+server.listen(PORT, HOST, () => {
   const protocol = useHttps ? 'wss' : 'ws';
-  console.log(`Poker server running on ${protocol}://0.0.0.0:${PORT}`);
+  console.log(`Poker server running on ${protocol}://${HOST}:${PORT}`);
 });
