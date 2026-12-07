@@ -259,11 +259,13 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <Avatar kind={myAvatar || 'sombra'} size={36} />
             </button>
             {chips != null && (
-              <span className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold shrink-0"
-                style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)' }}
-                title="Seu saldo de fichas virtuais" data-testid="balance">
+              <button type="button" onClick={() => setShowLedger(true)}
+                className="text-sm px-3 rounded-lg flex items-center gap-1.5 font-semibold shrink-0"
+                style={{ minHeight: 44, color: 'var(--accent)', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', cursor: 'pointer' }}
+                aria-label={`Abrir carteira. Saldo disponível: ${chips.toLocaleString('pt-BR')} fichas`}
+                title="Abrir carteira" data-testid="balance">
                 <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
-              </span>
+              </button>
             )}
           <div className="relative shrink-0">
               <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Menu"
@@ -277,7 +279,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                     {[
                       isAdmin && { label: '⚙ Painel admin', run: () => navigate('/admin'), strong: true },
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
-                      { label: 'Extrato', run: () => setShowLedger(true) },
+                      { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: '🎨 Aparência', run: () => setShowAppearance(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
@@ -533,7 +535,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           onCreate={handleCreate}
         />
       )}
-      {showLedger && <LedgerModal onClose={() => setShowLedger(false)} />}
+      {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>

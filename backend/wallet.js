@@ -35,6 +35,19 @@ export function getBalance(userId) {
   return row ? row.chips : 0;
 }
 
+/** Fichas do jogador guardadas numa mesa agora (buy-in em andamento). Não entram no saldo disponível. */
+export function getInPlay(userId) {
+  const row = db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM table_stakes WHERE user_id = ?').get(userId);
+  return Number(row?.n) || 0;
+}
+
+/** Resumo da carteira: disponível (pode usar agora), em mesa e total. */
+export function walletSummary(userId) {
+  const available = getBalance(userId);
+  const inPlay = getInPlay(userId);
+  return { available, inPlay, total: available + inPlay };
+}
+
 /** Atomically remove chips. Returns false if the balance is insufficient. */
 export function debit(userId, amount, reason, ref = null) {
   amount = Math.floor(amount);

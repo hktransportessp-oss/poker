@@ -6,7 +6,7 @@ import GameTable from './GameTable.jsx';
 import LobbyList from './LobbyList.jsx';
 import AdminPanel from './AdminPanel.jsx';
 import Logo from './components/Logo.jsx';
-import { WS_PORT, API_BASE } from './constants.js';
+import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
 
@@ -16,6 +16,7 @@ const AUTH_ERRORS = {
   username_taken: 'Esse nome de usuário já está em uso.',
   invalid_credentials: 'Usuário ou senha incorretos.',
   too_many_requests: 'Muitas tentativas. Aguarde um minuto e tente de novo.',
+  account_locked: 'Muitas senhas erradas. Por segurança, aguarde 15 minutos ou fale com o administrador.',
   pending_approval: 'Seu cadastro ainda aguarda a aprovação do administrador.',
   blocked: 'Esta conta está bloqueada. Fale com o administrador.',
   verification_pending: 'Seus dados cadastrais ainda não foram conferidos. Aguarde ou reenvie os dados corretos.',
@@ -328,7 +329,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsConnecting(true);
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(API_BASE.replace(/^http/, 'ws'));
+    const socket = new WebSocket(WS_URL);
     socket.onopen = () => {
       socket.send(JSON.stringify({ type: 'join', token }));
     };

@@ -17,6 +17,10 @@ Plataforma de Texas Hold'em online, em tempo real, para 2 a 10 jogadores. Todo o
 - **Seis temas**, versos de carta personalizáveis, sons e animações.
 - **Segurança:** embaralhamento criptográfico, limite de tentativas de login, validação de todas as ações no servidor.
 
+## Publicar numa VPS
+
+Guia completo em [`docs/DEPLOY_VPS.md`](docs/DEPLOY_VPS.md): um comando (`sudo bash deploy/install.sh`) instala tudo, e `deploy/auto-update.sh` atualiza sozinho a cada commit novo na `main`.
+
 ## Como rodar
 
 Requisitos: **Node.js 22.5 ou superior** (o banco SQLite já vem embutido).

@@ -167,12 +167,42 @@ function joinPublicRoom(userId) {
   if (rid) addMember(rid, userId);
 }
 
-export function login(username, password) {
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
+// Bloqueio por tentativas erradas: 5 senhas erradas do mesmo IP para a mesma conta (ou 30 de qualquer origem)
+// travam o login dessa conta por 15 minutos. Fica na memória: reiniciar o servidor zera.
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const FAIL_MAX_PER_IP = Number(process.env.LOGIN_MAX_FAILS) || 5;
+const FAIL_MAX_ACCOUNT = FAIL_MAX_PER_IP * 6;
+const fails = new Map();
+function failKey(name, ip) { return `${String(name).toLowerCase()}|${ip || ''}`; }
+function recentFails(key, now) {
+  const arr = (fails.get(key) || []).filter((t) => now - t < FAIL_WINDOW_MS);
+  if (arr.length) fails.set(key, arr); else fails.delete(key);
+  return arr;
+}
+function loginLocked(name, ip, now) {
+  const mine = recentFails(failKey(name, ip), now);
+  if (mine.length >= FAIL_MAX_PER_IP) return Math.ceil((mine[0] + FAIL_WINDOW_MS - now) / 1000);
+  const acc = recentFails(failKey(name, ''), now);
+  if (acc.length >= FAIL_MAX_ACCOUNT) return Math.ceil((acc[0] + FAIL_WINDOW_MS - now) / 1000);
+  return 0;
+}
+function noteLoginFail(name, ip, now) {
+  for (const k of [failKey(name, ip), failKey(name, '')]) { const a = recentFails(k, now); a.push(now); fails.set(k, a); }
+  if (fails.size > 5000) for (const k of fails.keys()) { recentFails(k, now); if (fails.size <= 4000) break; }
+}
+const clearLoginFails = (name, ip) => fails.delete(failKey(name, ip));
+
+export function login(username, password, ip = '') {
+  const now = Date.now();
+  const nameKey = String(username || '').trim();
+  const wait = loginLocked(nameKey, ip, now);
+  if (wait > 0) return { error: 'account_locked', retryAfter: wait };
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(nameKey);
   // Always run a hash to keep timing similar whether or not the user exists.
   const ok = user ? verifyPassword(String(password || ''), user.password_hash)
                   : (hashPassword('x'), false);
-  if (!ok) return { error: 'invalid_credentials' };
+  if (!ok) { noteLoginFail(nameKey, ip, now); return { error: 'invalid_credentials' }; }
+  clearLoginFails(nameKey, ip);
   if (user.status === 'pending') return { error: 'pending_approval' };
   if (user.status === 'blocked') return { error: 'blocked' };
   // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
@@ -233,7 +263,8 @@ export function rateLimit(rawMax, windowMs) {
     next();
   };
 }
-setInterval(() => hits.clear(), 10 * 60 * 1000).unref();
+// Limpa só o que já saiu da janela (zerar tudo de uma vez devolvia tentativas a quem estava no limite).
+setInterval(() => { const now = Date.now(); for (const [k, arr] of hits) { if (!arr.length || now - arr[arr.length - 1] > 10 * 60 * 1000) hits.delete(k); } }, 5 * 60 * 1000).unref();
 
 export function deleteSessionsFor(userId) {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
