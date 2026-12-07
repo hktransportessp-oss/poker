@@ -1,0 +1,402 @@
+// backend/purchased/purchasedWallet.js — carteira de FICHAS COMPRADAS.
+//
+// O saldo vive no livro-razão (Formance). O SQLite guarda só o que o jogo precisa para não perder nem duplicar nada:
+//   purchased_ops        diário de operações: cada uma tem uma referência única e o corpo exato que vai ao Formance
+//   purchased_stakes     reserva ativa do jogador (uma por jogador, em qualquer carteira) com a pilha da última mão
+//   purchased_statement  extrato mostrado ao jogador
+//   payments             cobranças e seus eventos
+//
+// Regra de ouro: primeiro grava a operação (SQLite, atômico), depois envia ao Formance com a MESMA referência.
+// Se a rede cair ou o servidor reiniciar no meio, a operação continua pendente e é reenviada; como a referência é única,
+// o Formance aplica uma única vez. Nada é devolvido duas vezes.
+//
+// Contas no Formance (ativo SMCHIP, quantidades inteiras; BRL/2 em centavos):
+//   world                      origem de toda ficha criada por compra confirmada
+//   users:<id>:available       saldo disponível do jogador
+//   tables:<mesa>:pool         fichas de todos os jogadores sentados na mesa (entradas entram, pilhas finais saem)
+//   treasury:brl:received      valor cobrado, em centavos, na mesma transação do crédito
+import crypto from 'node:crypto';
+import { db } from '../db.js';
+import { readConfig, purchasedEnabled, CHIP_ASSET, CASH_ASSET } from './config.js';
+import { FormanceDriver } from './formanceClient.js';
+import { LocalLedgerDriver } from './localLedger.js';
+import { LedgerError, acct } from './ledgerDriver.js';
+
+let cfg = readConfig();
+let driver = null;
+let timer = null;
+let reconciling = false;
+const inflight = new Set();
+const log = (...a) => console.log('[fichas-compradas]', ...a);
+
+function tx(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try { const out = fn(); db.exec('COMMIT'); return out; } catch (e) { try { db.exec('ROLLBACK'); } catch { /* sem transação */ } throw e; }
+}
+const now = () => Date.now();
+const json = (o) => JSON.stringify(o);
+
+// ---------------------------------------------------------------- inicialização
+
+/** Liga o recurso conforme o ambiente. `driverOverride` é usado nos testes. */
+export function init({ env = process.env, driverOverride = null } = {}) {
+  cfg = readConfig(env);
+  if (timer) { clearInterval(timer); timer = null; }
+  driver = null;
+  if (cfg.payments.sandboxBlockedInProduction) log('PAYMENTS_MODE=sandbox ignorado em produção (defina PAYMENTS_SANDBOX_IN_PRODUCTION=yes para permitir).');
+  if (cfg.payments.liveRequested) log('PAYMENTS_MODE=live não existe nesta versão: compra real segue desligada.');
+  if (!purchasedEnabled(cfg)) return { enabled: false };
+  driver = driverOverride
+    || (cfg.driver === 'formance' ? new FormanceDriver(cfg.formance) : new LocalLedgerDriver());
+  if (cfg.driver === 'local' && cfg.production) log('AVISO: PURCHASED_WALLET=local usa um livro simulado no SQLite. Use "formance" para o livro oficial.');
+  driver.ensureLedger().catch((e) => log('Formance indisponível na partida; seguirei tentando:', e.message));
+  timer = setInterval(() => { reconcile().catch((e) => log('reconcile:', e.message)); }, cfg.reconcileMs);
+  timer.unref?.();
+  return { enabled: true, driver: driver.name };
+}
+
+export const enabled = () => !!driver;
+export const settings = () => cfg;
+export const packages = () => cfg.payments.packages;
+export const purchasesOpen = () => !!driver && cfg.payments.mode === 'sandbox';
+
+export function shutdown() { if (timer) { clearInterval(timer); timer = null; } }
+
+// ---------------------------------------------------------------- extrato e saldo
+
+function statement(userId, { kind, chips, status, ref, lobbyId = null, lobbyName = null, detail = null, cents = null }) {
+  db.prepare(`INSERT INTO purchased_statement (user_id, kind, chips, status, ref, lobby_id, lobby_name, detail, amount_cents, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(userId, kind, chips, status, ref, lobbyId, lobbyName, detail ? json(detail) : null, cents, now(), now());
+}
+const setStatement = (ref, status, detailPatch = null) => {
+  const row = db.prepare('SELECT detail FROM purchased_statement WHERE ref = ?').get(ref);
+  const detail = detailPatch ? json({ ...(row?.detail ? JSON.parse(row.detail) : {}), ...detailPatch }) : row?.detail ?? null;
+  db.prepare('UPDATE purchased_statement SET status = ?, detail = ?, updated_at = ? WHERE ref = ?').run(status, detail, now(), ref);
+};
+
+export function listStatement(userId, limit = 100) {
+  limit = Math.min(Math.max(Math.floor(limit) || 100, 1), 300);
+  return db.prepare(`SELECT id, kind, chips, status, lobby_id AS lobbyId, lobby_name AS lobbyName, detail, amount_cents AS cents, created_at AS at
+                     FROM purchased_statement WHERE user_id = ? ORDER BY id DESC LIMIT ?`)
+    .all(userId, limit).map((r) => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null }));
+}
+
+export const getInPlay = (userId) =>
+  Number(db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM purchased_stakes WHERE user_id = ?').get(userId)?.n) || 0;
+
+/** Saldo disponível lido no livro-razão. Lança LedgerError('unavailable') se o serviço não responder. */
+export async function getAvailable(userId) {
+  if (!driver) return 0;
+  return driver.balance(acct.available(userId), CHIP_ASSET);
+}
+
+/** Resumo para a tela. Se o Formance não responder, devolve available: null (a carteira de treino segue normal). */
+export async function summary(userId) {
+  const base = { enabled: !!driver, purchasesOpen: purchasesOpen(), inPlay: getInPlay(userId), available: 0, total: 0, unavailable: false };
+  if (!driver) return base;
+  try {
+    const available = await getAvailable(userId);
+    return { ...base, available, total: available + base.inPlay };
+  } catch (e) {
+    if (e instanceof LedgerError) return { ...base, available: null, total: null, unavailable: true };
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- envio ao livro-razão
+
+/** Efeitos locais quando o Formance confirma (ou já tinha) a operação. Roda uma única vez por operação. */
+function onPosted(op, txId) {
+  let followUp = false;
+  tx(() => {
+    const r = db.prepare("UPDATE purchased_ops SET status = 'posted', posted_at = ?, ledger_tx = ?, last_error = NULL WHERE id = ? AND status = 'pending'")
+      .run(now(), txId || null, op.id);
+    if (Number(r.changes) !== 1) return; // outra chamada já finalizou
+    if (op.kind === 'purchase') {
+      const pid = op.ref.slice('purchase:'.length);
+      db.prepare("UPDATE payments SET status = 'credited', credited_at = ? WHERE id = ? AND status = 'paid'").run(now(), pid);
+      setStatement(op.ref, 'completed');
+    } else if (op.kind === 'buy_in') {
+      const stakeId = op.ref.slice('buyin:'.length);
+      const st = db.prepare('SELECT * FROM purchased_stakes WHERE id = ?').get(stakeId);
+      setStatement(op.ref, 'completed');
+      if (!st) return;
+      if (st.status === 'abandoned') { closeStakeTx(st, st.amount, 'refund'); followUp = true; } // ninguém sentou: as fichas voltam
+      else db.prepare("UPDATE purchased_stakes SET status = 'active', updated_at = ? WHERE id = ?").run(now(), stakeId);
+    } else if (op.kind === 'cash_out') {
+      setStatement(op.ref, 'completed');
+    }
+  });
+  if (followUp) setImmediate(() => { reconcile().catch(() => {}); });
+}
+
+/** A operação foi recusada de vez (ex.: saldo insuficiente). */
+function onRejected(op, reason) {
+  tx(() => {
+    const r = db.prepare("UPDATE purchased_ops SET status = 'rejected', last_error = ? WHERE id = ? AND status = 'pending'").run(reason, op.id);
+    if (Number(r.changes) !== 1) return;
+    if (op.kind === 'purchase') {
+      db.prepare("UPDATE payments SET status = 'failed', fail_reason = ? WHERE id = ?").run(reason, op.ref.slice('purchase:'.length));
+      setStatement(op.ref, 'failed', { reason });
+    } else if (op.kind === 'buy_in') {
+      db.prepare('DELETE FROM purchased_stakes WHERE id = ?').run(op.ref.slice('buyin:'.length));
+      setStatement(op.ref, 'failed', { reason });
+    } else {
+      setStatement(op.ref, 'failed', { reason });
+      console.error(`[fichas-compradas] ATENÇÃO: operação ${op.ref} recusada (${reason}). Conferir no livro-razão.`);
+    }
+  });
+}
+
+/**
+ * Envia uma operação pendente ao livro-razão. Devolve 'posted' | 'rejected' | 'unavailable' | 'busy'.
+ * Seguro de repetir: mesma referência, mesmo corpo.
+ */
+export async function postOp(op) {
+  if (!driver) return 'unavailable';
+  if (inflight.has(op.ref)) return 'busy';
+  inflight.add(op.ref);
+  try {
+    db.prepare('UPDATE purchased_ops SET attempts = attempts + 1 WHERE id = ?').run(op.id);
+    const r = await driver.post(JSON.parse(op.payload));
+    onPosted(op, r.id);
+    return 'posted';
+  } catch (e) {
+    if (!(e instanceof LedgerError)) throw e;
+    if (e.kind === 'unavailable') {
+      db.prepare('UPDATE purchased_ops SET last_error = ? WHERE id = ?').run(e.message.slice(0, 200), op.id);
+      return 'unavailable';
+    }
+    onRejected(op, e.kind === 'insufficient' ? 'insufficient_funds' : e.message.slice(0, 120));
+    return 'rejected';
+  } finally { inflight.delete(op.ref); }
+}
+
+const opByRef = (ref) => db.prepare('SELECT * FROM purchased_ops WHERE ref = ?').get(ref);
+
+function newOp(kind, userId, ref, payload) {
+  db.prepare('INSERT INTO purchased_ops (ref, kind, user_id, status, payload, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(ref, kind, userId, 'pending', json(payload), now());
+  return opByRef(ref);
+}
+
+/** Reenvia tudo o que ficou pendente (rede caiu, servidor reiniciou). */
+export async function reconcile() {
+  if (!driver || reconciling) return 0;
+  reconciling = true;
+  try {
+    // cobranças que ninguém pagou em 24 h
+    const stale = db.prepare("SELECT id, user_id FROM payments WHERE status = 'pending' AND created_at < ?").all(now() - 24 * 3600_000);
+    for (const p of stale) {
+      tx(() => {
+        db.prepare("UPDATE payments SET status = 'failed', fail_reason = 'expired' WHERE id = ? AND status = 'pending'").run(p.id);
+        setStatement(`purchase:${p.id}`, 'failed', { reason: 'expired' });
+      });
+    }
+    const ops = db.prepare("SELECT * FROM purchased_ops WHERE status = 'pending' ORDER BY id LIMIT 100").all();
+    let done = 0;
+    for (const op of ops) { if ((await postOp(op)) === 'posted') done++; }
+    return done;
+  } finally { reconciling = false; }
+}
+
+// ---------------------------------------------------------------- compra de fichas
+
+const trainingSeated = (userId) => !!db.prepare('SELECT 1 FROM table_stakes WHERE user_id = ?').get(userId);
+
+/** Cria a cobrança (provedor simulado). Só existe com PAYMENTS_MODE=sandbox. */
+export function createPurchase(userId, packageId) {
+  if (!driver) return { error: 'wallet_off' };
+  if (cfg.payments.mode !== 'sandbox') return { error: 'purchases_disabled' };
+  const pkg = cfg.payments.packages.find((p) => p.id === String(packageId));
+  if (!pkg) return { error: 'invalid_package' };
+  const pending = Number(db.prepare("SELECT COUNT(*) AS n FROM payments WHERE user_id = ? AND status = 'pending'").get(userId).n);
+  if (pending >= 5) return { error: 'too_many_pending' };
+  const id = crypto.randomUUID();
+  const providerRef = `sim_${crypto.randomBytes(9).toString('hex')}`;
+  tx(() => {
+    db.prepare(`INSERT INTO payments (id, user_id, package_id, chips, amount_cents, currency, provider, provider_ref, status, created_at)
+                VALUES (?, ?, ?, ?, ?, 'BRL', 'simulated', ?, 'pending', ?)`)
+      .run(id, userId, pkg.id, pkg.chips, pkg.cents, providerRef, now());
+    statement(userId, { kind: 'purchase', chips: pkg.chips, status: 'pending', ref: `purchase:${id}`, cents: pkg.cents, detail: { packageId: pkg.id } });
+  });
+  return { payment: { id, providerRef, status: 'pending', chips: pkg.chips, amountCents: pkg.cents, currency: 'BRL', provider: 'simulated' } };
+}
+
+export function paymentOf(userId, paymentId) {
+  return db.prepare('SELECT id, user_id, provider_ref AS providerRef, chips, amount_cents AS amountCents, status FROM payments WHERE id = ? AND user_id = ?').get(String(paymentId), userId) || null;
+}
+
+/**
+ * Notificação do provedor (já com a assinatura conferida pela rota). Credita as fichas UMA vez:
+ *  - evento repetido (mesmo event_id) → ignorado;
+ *  - cobrança já paga/creditada (mesmo com outro event_id) → ignorada;
+ *  - a operação de crédito tem referência única (purchase:<cobrança>), no SQLite e no Formance.
+ */
+export async function handleProviderEvent({ provider, eventId, providerRef, status, amountCents }) {
+  if (!driver) return { error: 'wallet_off' };
+  if (!eventId || !providerRef) return { error: 'invalid_event' };
+  const out = tx(() => {
+    if (db.prepare('SELECT 1 FROM payment_events WHERE event_id = ?').get(String(eventId))) return { duplicate: true };
+    const p = db.prepare('SELECT * FROM payments WHERE provider_ref = ? AND provider = ?').get(String(providerRef), String(provider));
+    db.prepare('INSERT INTO payment_events (event_id, provider, payment_id, received_at, outcome) VALUES (?, ?, ?, ?, ?)')
+      .run(String(eventId), String(provider), p?.id ?? null, now(), p ? 'received' : 'unknown_payment');
+    if (!p) return { error: 'unknown_payment' };
+    if (p.status !== 'pending') return { duplicate: true, status: p.status };
+    if (status !== 'paid') {
+      db.prepare("UPDATE payments SET status = 'failed', fail_reason = ? WHERE id = ?").run(String(status).slice(0, 40), p.id);
+      setStatement(`purchase:${p.id}`, 'failed', { reason: String(status).slice(0, 40) });
+      return { ok: true, credited: false };
+    }
+    if (Number(amountCents) !== p.amount_cents) {
+      db.prepare("UPDATE payments SET status = 'failed', fail_reason = 'amount_mismatch' WHERE id = ?").run(p.id);
+      setStatement(`purchase:${p.id}`, 'failed', { reason: 'amount_mismatch' });
+      return { error: 'amount_mismatch' };
+    }
+    db.prepare("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?").run(now(), p.id);
+    const op = newOp('purchase', p.user_id, `purchase:${p.id}`, {
+      reference: `purchase:${p.id}`,
+      postings: [
+        { source: acct.world, destination: acct.available(p.user_id), asset: CHIP_ASSET, amount: p.chips },
+        { source: acct.world, destination: acct.cashReceived, asset: CASH_ASSET, amount: p.amount_cents },
+      ],
+      metadata: { type: 'purchase', paymentId: p.id, provider: p.provider, providerRef: p.provider_ref, userId: p.user_id,
+        packageId: p.package_id, chips: String(p.chips), chargeCents: String(p.amount_cents), currency: p.currency },
+    });
+    setStatement(op.ref, 'processing');
+    return { ok: true, op };
+  });
+  if (out.op) {
+    const r = await postOp(out.op).catch(() => 'unavailable');
+    return { ok: true, credited: r === 'posted', pending: r !== 'posted' };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- mesa: reserva e liquidação
+
+/**
+ * Entrada na mesa: move as fichas do saldo disponível para a conta da mesa.
+ * Devolve 'ok' | 'insufficient' | 'rejected' | 'already_seated' | 'unavailable' | 'wallet_off'.
+ */
+export async function buyIn({ userId, lobbyId, lobbyName = '', seat = null, amount }) {
+  if (!driver) return 'wallet_off';
+  amount = Math.floor(amount);
+  if (!(amount > 0)) return 'insufficient';
+  const stakeId = crypto.randomUUID();
+  const ref = `buyin:${stakeId}`;
+  const op = tx(() => {
+    if (trainingSeated(userId) || db.prepare('SELECT 1 FROM purchased_stakes WHERE user_id = ?').get(userId)) return null;
+    db.prepare(`INSERT INTO purchased_stakes (id, user_id, lobby_id, lobby_name, seat, amount, stack, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'reserving', ?, ?)`).run(stakeId, userId, lobbyId, lobbyName, seat, amount, amount, now(), now());
+    const o = newOp('buy_in', userId, ref, {
+      reference: ref,
+      postings: [{ source: acct.available(userId), destination: acct.pool(lobbyId), asset: CHIP_ASSET, amount }],
+      metadata: { type: 'buy_in', userId, lobbyId, seat: String(seat ?? ''), stakeId, buyIn: String(amount) },
+    });
+    statement(userId, { kind: 'buy_in', chips: -amount, status: 'processing', ref, lobbyId, lobbyName, detail: { seat, reserved: amount } });
+    return o;
+  });
+  if (!op) return 'already_seated';
+  const r = await postOp(op).catch(() => 'unavailable');
+  if (r === 'posted') return 'ok';
+  if (r === 'rejected') return opByRef(ref)?.last_error === 'insufficient_funds' ? 'insufficient' : 'rejected';
+  // Resultado desconhecido (rede caiu): ninguém vai sentar com esta reserva. Marca como abandonada; quando o
+  // livro-razão confirmar, as fichas voltam sozinhas para o saldo (ou a reserva some se foi recusada).
+  db.prepare("UPDATE purchased_stakes SET status = 'abandoned', updated_at = ? WHERE id = ? AND status = 'reserving'").run(now(), stakeId);
+  return 'unavailable';
+}
+
+export const stakeOf = (userId) => db.prepare('SELECT * FROM purchased_stakes WHERE user_id = ?').get(userId) || null;
+
+/** Fecha a reserva e cria a operação de saída (dentro de uma transação já aberta). Devolve o valor a devolver. */
+function closeStakeTx(st, finalAmount, reason) {
+  db.prepare('DELETE FROM purchased_stakes WHERE id = ?').run(st.id);
+  const amount = Number.isFinite(finalAmount) ? Math.max(0, Math.floor(finalAmount)) : 0;
+  const ref = `cashout:${st.id}`;
+  const detail = { buyIn: st.amount, finalStack: amount, net: amount - st.amount, reason, seat: st.seat };
+  if (amount > 0) {
+    newOp('cash_out', st.user_id, ref, {
+      reference: ref,
+      postings: [{ source: acct.pool(st.lobby_id), destination: acct.available(st.user_id), asset: CHIP_ASSET, amount }],
+      metadata: { type: 'cash_out', userId: st.user_id, lobbyId: st.lobby_id, seat: String(st.seat ?? ''), stakeId: st.id,
+        buyIn: String(st.amount), finalStack: String(amount), net: String(amount - st.amount), reason },
+    });
+    statement(st.user_id, { kind: 'cash_out', chips: amount, status: 'processing', ref, lobbyId: st.lobby_id, lobbyName: st.lobby_name, detail });
+  } else {
+    // saiu sem nada: nada a mover no livro-razão (a perda ficou com quem ganhou as fichas na mesa)
+    statement(st.user_id, { kind: 'cash_out', chips: 0, status: 'completed', ref, lobbyId: st.lobby_id, lobbyName: st.lobby_name, detail });
+  }
+  return amount;
+}
+
+/**
+ * Saída da mesa: liquida a pilha final (maior ou menor que a entrada). Idempotente: sem reserva, não faz nada.
+ * Síncrono para os chamadores atuais; o envio ao livro-razão segue em segundo plano e é repetido se falhar.
+ */
+export function closeStake(userId, finalAmount, reason = 'cash_out') {
+  if (!driver) return 0;
+  let amount = 0; let created = null;
+  tx(() => {
+    const st = db.prepare('SELECT * FROM purchased_stakes WHERE user_id = ?').get(userId);
+    if (!st) return;
+    if (st.status !== 'active') {
+      // A entrada ainda não foi confirmada no livro-razão: não dá para liquidar. Quando confirmar, as fichas voltam.
+      db.prepare("UPDATE purchased_stakes SET status = 'abandoned', updated_at = ? WHERE id = ?").run(now(), st.id);
+      return;
+    }
+    amount = closeStakeTx(st, finalAmount, reason);
+    created = amount > 0 ? opByRef(`cashout:${st.id}`) : null;
+  });
+  if (created) setImmediate(() => { postOp(created).catch(() => {}); });
+  return amount;
+}
+
+/** O assento não saiu (sentar foi recusado): devolve a entrada inteira. */
+export const refundStake = (userId, reason = 'refund') => {
+  const st = stakeOf(userId);
+  return st ? closeStake(userId, st.amount, reason) : 0;
+};
+
+/** Jogador ficou sem fichas: a reserva acaba sem devolução. */
+export const bustStake = (userId) => closeStake(userId, 0, 'bust');
+
+/** Fim de mão: guarda a pilha confirmada de cada jogador sentado (base da devolução se o servidor cair). */
+export function checkpoint(players) {
+  if (!driver) return;
+  const up = db.prepare("UPDATE purchased_stakes SET stack = ?, updated_at = ? WHERE user_id = ? AND status = 'active'");
+  for (const p of players) {
+    if (p.isSpectator || !Number.isFinite(p.chips)) continue;
+    up.run(Math.max(0, Math.floor(p.chips)), now(), p.id);
+  }
+}
+
+/**
+ * Ao iniciar o servidor nenhuma mesa está aberta: toda reserva ativa devolve a pilha da última mão (uma única vez).
+ * Reservas sem confirmação seguem o caminho de "abandonada". Depois reenvia o que estiver pendente.
+ */
+export function recoverAtBoot() {
+  if (!driver) return { stakes: 0 };
+  let n = 0;
+  tx(() => {
+    for (const st of db.prepare('SELECT * FROM purchased_stakes').all()) {
+      if (st.status === 'active') { closeStakeTx(st, st.stack, 'restart'); n++; }
+      else db.prepare("UPDATE purchased_stakes SET status = 'abandoned', updated_at = ? WHERE id = ?").run(now(), st.id);
+    }
+  });
+  setImmediate(() => { reconcile().catch((e) => log('reconcile:', e.message)); });
+  return { stakes: n };
+}
+
+// ---------------------------------------------------------------- saúde
+
+export async function health() {
+  const out = { driver: driver?.name || 'off', paymentsMode: cfg.payments.mode };
+  if (!driver) return out;
+  out.ledgerReachable = await driver.ping().catch(() => false);
+  out.pendingOps = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'pending'").get().n);
+  out.rejectedOps = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'rejected' AND kind = 'cash_out'").get().n);
+  out.activeStakes = Number(db.prepare('SELECT COUNT(*) AS n FROM purchased_stakes').get().n);
+  return out;
+}

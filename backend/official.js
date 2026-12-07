@@ -1,6 +1,7 @@
 // backend/official.js — definições das mesas oficiais do clube (criadas pelo administrador).
 import crypto from 'node:crypto';
 import { db } from './db.js';
+import * as purchased from './purchased/purchasedWallet.js';
 
 const clamp = (v, min, max, def) => {
   const n = Math.floor(Number(v));
@@ -14,6 +15,7 @@ function row(r) {
     hasPassword: !!r.password, startAt: r.start_at, levelMinutes: r.level_minutes,
     capacity: r.capacity, minBuy: r.min_buy ?? r.starting_chips, maxBuy: r.max_buy ?? r.starting_chips,
     isPrivate: !!r.is_private, enabled: !!r.enabled, allowBots: !!r.allow_bots,
+    wallet: r.wallet === 'purchased' ? 'purchased' : 'training',
   };
 }
 
@@ -37,12 +39,19 @@ export function normalize(b) {
   const maxBuy = Math.max(minBuy, clamp(b.maxBuy, 1, 1_000_000, minBuy));
   const isPrivate = !!b.isPrivate;
   const allowBots = !!b.allowBots;
+  // Carteira da mesa: treino (padrão) ou fichas compradas. Só mesa livre (cash); nunca com bots.
+  const wallet = b.wallet === 'purchased' ? 'purchased' : 'training';
+  if (wallet === 'purchased') {
+    if (!purchased.enabled()) return { error: 'purchased_wallet_off' };
+    if (mode !== 'cash') return { error: 'purchased_needs_cash' };
+    if (allowBots) return { error: 'purchased_no_bots' };
+  }
   // Bots só em mesa livre (cash) de 2 lugares. Qualquer outra combinação é recusada, não ajustada em silêncio.
   if (allowBots && !(mode === 'cash' && capacity === 2)) return { error: 'bots_need_heads_up_cash' };
   if (isPrivate && b.password !== undefined && !String(b.password || '').trim()) return { error: 'password_required' };
   return {
     data: {
-      capacity, minBuy, maxBuy, isPrivate, allowBots,
+      capacity, minBuy, maxBuy, isPrivate, allowBots, wallet,
       roomId: String(b.roomId), name, description: String(b.description || '').trim().slice(0, 120), mode,
       startingChips, smallBlind, bigBlind, startAt, levelMinutes: clamp(b.levelMinutes, 1, 60, 5),
       password: b.password === undefined ? undefined : (String(b.password || '').slice(0, 40) || null),
@@ -56,15 +65,15 @@ export function saveOfficial(id, d) {
     if (!cur) return { error: 'not_found' };
     const password = d.password === undefined ? cur.password : d.password;
     if (d.isPrivate && !password) return { error: 'password_required' };
-    db.prepare(`UPDATE official_tables SET room_id=?, name=?, description=?, mode=?, starting_chips=?, small_blind=?, big_blind=?, password=?, start_at=?, level_minutes=?, capacity=?, min_buy=?, max_buy=?, is_private=?, allow_bots=? WHERE id=?`)
-      .run(d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, password, d.startAt, d.levelMinutes, d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, id);
+    db.prepare(`UPDATE official_tables SET room_id=?, name=?, description=?, mode=?, starting_chips=?, small_blind=?, big_blind=?, password=?, start_at=?, level_minutes=?, capacity=?, min_buy=?, max_buy=?, is_private=?, allow_bots=?, wallet=? WHERE id=?`)
+      .run(d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, password, d.startAt, d.levelMinutes, d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet, id);
     return { id };
   }
   if (d.isPrivate && !d.password) return { error: 'password_required' };
   const nid = crypto.randomUUID();
-  db.prepare(`INSERT INTO official_tables (id, room_id, name, description, mode, starting_chips, small_blind, big_blind, password, start_at, level_minutes, created_at, capacity, min_buy, max_buy, is_private, enabled, allow_bots)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`)
-    .run(nid, d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, d.password ?? null, d.startAt, d.levelMinutes, Date.now(), d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0);
+  db.prepare(`INSERT INTO official_tables (id, room_id, name, description, mode, starting_chips, small_blind, big_blind, password, start_at, level_minutes, created_at, capacity, min_buy, max_buy, is_private, enabled, allow_bots, wallet)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`)
+    .run(nid, d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, d.password ?? null, d.startAt, d.levelMinutes, Date.now(), d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet);
   return { id: nid };
 }
 
@@ -79,6 +88,7 @@ export function lobbySettings(id) {
     smallBlind: r.small_blind, bigBlind: r.big_blind, password: r.password, startAt: r.start_at, levelMinutes: r.level_minutes,
     maxPlayers: r.capacity, minBuyIn: r.min_buy ?? r.starting_chips, maxBuyIn: r.max_buy ?? r.starting_chips, isPrivate: !!r.is_private,
     allowBots: !!r.allow_bots,
+    wallet: r.wallet === 'purchased' ? 'purchased' : 'training',
   };
 }
 
@@ -88,6 +98,7 @@ export const setEnabled = (id, v) => Number(db.prepare('UPDATE official_tables S
 export function setAllowBots(id, allow) {
   const r = getOfficialRaw(id);
   if (!r) return { error: 'not_found' };
+  if (allow && r.wallet === 'purchased') return { error: 'purchased_no_bots' };
   if (allow && !(r.mode === 'cash' && r.capacity === 2)) return { error: 'bots_need_heads_up_cash' };
   db.prepare('UPDATE official_tables SET allow_bots = ? WHERE id = ?').run(allow ? 1 : 0, id);
   return { ok: true, name: r.name };

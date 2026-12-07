@@ -2,7 +2,8 @@
 /** Bots só em mesa oficial livre (cash) de 2 lugares com a permissão ligada. Torneio nunca. */
 export function botsEligible(lobby) {
   const s = lobby.settings;
-  return !!(lobby.official && s.allowBots && s.mode === 'cash' && s.maxPlayers === 2 && !lobby.tournamentId);
+  // Mesa de fichas compradas nunca tem adversário automático.
+  return !!(lobby.official && s.allowBots && s.wallet !== 'purchased' && s.mode === 'cash' && s.maxPlayers === 2 && !lobby.tournamentId);
 }
 export const seatedHumans = (game) => game.players.filter((p) => !p.isSpectator && !p.isBot);
 export const seatedBot = (game) => game.players.find((p) => p.isBot && !p.isSpectator) || null;

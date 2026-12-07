@@ -81,7 +81,9 @@ export function buyIn(userId, lobbyId, amount) {
   amount = Math.floor(amount);
   if (!(amount > 0)) return 'insufficient';
   return tx(() => {
+    // Uma mesa de cada vez, em qualquer carteira: as mesmas fichas nunca ficam em duas mesas.
     if (db.prepare('SELECT 1 FROM table_stakes WHERE user_id = ?').get(userId)) return 'already_seated';
+    if (db.prepare('SELECT 1 FROM purchased_stakes WHERE user_id = ?').get(userId)) return 'already_seated';
     const r = db.prepare('UPDATE users SET chips = chips - ? WHERE id = ? AND chips >= ?').run(amount, userId, amount);
     if (Number(r.changes) !== 1) return 'insufficient';
     record(userId, -amount, 'cash_buy_in', lobbyId);

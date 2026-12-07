@@ -46,22 +46,141 @@ export function LedgerList({ endpoint = 'ledger', body = {}, showUser = false })
 }
 
 const num = (n) => (Number(n) || 0).toLocaleString('pt-BR');
+const brl = (cents) => (Number(cents || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-/** Carteira do jogador: saldo disponível, fichas em mesa e extrato. Abre ao tocar no saldo do lobby. */
+const post = async (path, body = {}) => {
+  const token = localStorage.getItem('pokerToken');
+  const r = await fetch(`${API_BASE}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, ...body }) });
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, ...d };
+};
+
+// ---- Extrato da carteira de fichas compradas: data, quantidade, tipo e status ----
+const STATUS_PT = { pending: 'Aguardando pagamento', processing: 'Processando', completed: 'Concluída', failed: 'Não concluída' };
+const STATUS_COLOR = { pending: '#e6b84a', processing: '#e6b84a', completed: '#5fd08a', failed: '#e07a7a' };
+const FAIL_PT = { insufficient_funds: 'Saldo insuficiente', expired: 'Cobrança expirada', amount_mismatch: 'Valor diferente do cobrado' };
+
+function purchasedLine(e) {
+  const mesa = e.lobbyName ? ` “${e.lobbyName}”` : '';
+  if (e.kind === 'purchase') return { title: 'Compra de fichas', sub: e.cents ? `Cobrança de ${brl(e.cents)}` : '' };
+  if (e.kind === 'buy_in') return { title: `Entrada na mesa${mesa}`, sub: `Reservado: ${num(e.detail?.reserved ?? Math.abs(e.chips))} fichas` };
+  const net = e.detail?.net;
+  const sub = `Voltou para a carteira: ${num(e.chips)} fichas${net ? ` (${net > 0 ? 'ganho' : 'perda'} de ${num(Math.abs(net))})` : ''}`;
+  return { title: `Saída da mesa${mesa}`, sub };
+}
+
+function PurchasedRows({ rows }) {
+  if (rows.length === 0) return <p style={{ color: 'var(--text-muted)' }}>Nenhuma movimentação ainda.</p>;
+  return (
+    <div className="space-y-1.5" data-testid="purchased-statement">
+      {rows.map((e) => {
+        const { title, sub } = purchasedLine(e);
+        const reason = e.status === 'failed' && e.detail?.reason ? ` · ${FAIL_PT[e.detail.reason] || e.detail.reason}` : '';
+        return (
+          <div key={e.id} data-testid="purchased-row" className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm" style={{ background: 'rgba(255,255,255,0.04)' }}>
+            <div className="min-w-0">
+              <div className="truncate">{title}</div>
+              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmt(e.at)}{sub ? ` · ${sub}` : ''}</div>
+              <div className="text-xs font-semibold" style={{ color: STATUS_COLOR[e.status] || 'var(--text-muted)' }} data-testid="purchased-status">{STATUS_PT[e.status] || e.status}{reason}</div>
+            </div>
+            <b style={{ color: e.chips >= 0 ? '#5fd08a' : '#e07a7a' }}>{e.chips > 0 ? '+' : ''}{num(e.chips)}</b>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Balance({ label, available, inPlay, total, testPrefix, unavailable }) {
+  return (
+    <div className="rounded-xl p-4 mb-3" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--panel-border)' }}>
+      <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Saldo disponível</div>
+      <div className="text-3xl font-bold" style={{ color: 'var(--accent)' }} data-testid={`${testPrefix}-available`}>
+        {unavailable ? '—' : num(available)} <span className="text-base font-semibold">fichas</span>
+      </div>
+      <div className="mt-2 flex justify-between text-sm" style={{ color: 'var(--text-muted)' }}>
+        <span>Em jogo</span><b data-testid={`${testPrefix}-inplay`} style={{ color: 'var(--text-primary)' }}>{num(inPlay)}</b>
+      </div>
+      <div className="flex justify-between text-sm" style={{ color: 'var(--text-muted)' }}>
+        <span>Total</span><b style={{ color: 'var(--text-primary)' }}>{unavailable ? '—' : num(total)}</b>
+      </div>
+      <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>{label}</p>
+    </div>
+  );
+}
+
+const btnStyle = (primary, disabled) => ({
+  minHeight: 44, borderRadius: 10, fontWeight: 600, padding: '0 14px', opacity: disabled ? 0.45 : 1,
+  background: primary ? 'var(--button-primary)' : 'rgba(255,255,255,0.06)', color: primary ? '#10131c' : 'var(--text-primary)',
+  border: primary ? 'none' : '1px solid var(--panel-border)',
+});
+
+/** Carteira do jogador: duas carteiras (treino e fichas compradas), cada uma com saldo, fichas em jogo e extrato próprios. */
 export default function LedgerModal({ onClose, onBalance }) {
-  const [data, setData] = useState(null);
+  const [tab, setTab] = useState('training');
+  const [wallets, setWallets] = useState(null);
   const [err, setErr] = useState('');
+  const [open, setOpen] = useState({ training: false, purchased: false });
+  const [rows, setRows] = useState({ training: null, purchased: null });
+  const [bonusMsg, setBonusMsg] = useState('');
+  const [buying, setBuying] = useState(false);
+  const [payment, setPayment] = useState(null);
+  const [msg, setMsg] = useState('');
+
+  const loadWallets = async () => {
+    try {
+      const d = await post('wallets');
+      if (!d.training) { setErr('Não foi possível carregar a carteira.'); return; }
+      setErr(''); setWallets(d);
+      if (onBalance && d.training.available != null) onBalance(d.training.available);
+    } catch { setErr('Não foi possível carregar a carteira.'); }
+  };
+  const loadRows = async (which) => {
+    try {
+      const d = which === 'training' ? await post('ledger', { limit: 100 }) : await post('wallet/purchased', { limit: 100 });
+      if (d.entries) setRows((r) => ({ ...r, [which]: d.entries }));
+    } catch { /* mantém o que já está na tela */ }
+  };
+  useEffect(() => { loadWallets(); }, []);
+  useEffect(() => { if (open[tab]) loadRows(tab); }, [open[tab], tab]);
+  // compras e saídas em processamento: confere de novo até concluir
+  const processing = (rows.purchased || []).some((e) => e.status === 'processing');
   useEffect(() => {
-    const token = localStorage.getItem('pokerToken');
-    fetch(`${API_BASE}/api/ledger`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, limit: 100 }) })
-      .then((r) => r.json())
-      .then((d) => {
-        if (!d.entries) { setErr('Não foi possível carregar a carteira.'); return; }
-        setData(d);
-        if (onBalance && d.available != null) onBalance(d.available);
-      })
-      .catch(() => setErr('Não foi possível carregar a carteira.'));
-  }, []);
+    if (!processing) return undefined;
+    const t = setInterval(() => { loadRows('purchased'); loadWallets(); }, 3000);
+    return () => clearInterval(t);
+  }, [processing]);
+
+  const tr = wallets?.training; const pu = wallets?.purchased;
+  const readyAt = tr?.bonusReadyAt || 0;
+  const bonusWait = readyAt > Date.now() ? Math.max(1, Math.ceil((readyAt - Date.now()) / 3600000)) : 0;
+
+  const claimBonus = async () => {
+    setBonusMsg('');
+    const d = await post('bonus');
+    if (d.error === 'cooldown') setBonusMsg(`Volte em ${Math.max(1, Math.ceil((d.readyAt - Date.now()) / 3600000))}h`);
+    else if (d.chips != null) setBonusMsg(`+${num(d.amount)} fichas de treino!`);
+    else setBonusMsg('Não foi possível resgatar agora.');
+    await loadWallets(); if (open.training) loadRows('training');
+  };
+  const startPurchase = async (p) => {
+    setMsg('');
+    const d = await post('purchases/create', { packageId: p.id });
+    if (d.payment) { setPayment(d.payment); setBuying(false); if (open.purchased) loadRows('purchased'); }
+    else setMsg(d.error === 'purchases_disabled' ? 'A compra de fichas ainda não está disponível.' : d.error === 'too_many_pending' ? 'Você já tem cobranças aguardando pagamento.' : 'Não foi possível criar a cobrança.');
+  };
+  const confirmSandbox = async () => {
+    const d = await post('purchases/sandbox-confirm', { paymentId: payment.id });
+    if (d.ok) { setMsg(d.credited ? 'Pagamento de teste confirmado. Fichas creditadas.' : 'Pagamento de teste confirmado. Creditando as fichas…'); setPayment(null); }
+    else setMsg('Não foi possível confirmar o pagamento de teste.');
+    await loadWallets(); await loadRows('purchased');
+  };
+
+  const tabBtn = (id, label) => (
+    <button role="tab" aria-selected={tab === id} id={`tab-${id}`} aria-controls={`panel-${id}`} data-testid={`wallet-tab-${id}`} onClick={() => setTab(id)}
+      className="flex-1 rounded-lg text-sm font-semibold" style={{ minHeight: 44, background: tab === id ? 'var(--button-primary)' : 'rgba(255,255,255,0.06)', color: tab === id ? '#10131c' : 'var(--text-primary)', border: '1px solid var(--panel-border)' }}>{label}</button>
+  );
+
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="Carteira" data-testid="wallet-modal" className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
@@ -69,23 +188,74 @@ export default function LedgerModal({ onClose, onBalance }) {
           <h2 className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)' }}>Minha carteira</h2>
           <button onClick={onClose} className="stage-btn px-3 rounded-lg" style={{ color: 'var(--accent)', minHeight: 44, minWidth: 44 }} aria-label="Fechar">✕</button>
         </div>
-        {err && <p style={{ color: '#ff8a8a' }}>{err}</p>}
-        {!data && !err && <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>}
-        {data && (
+        {err && <p style={{ color: '#ff8a8a' }}>{err} <button className="underline" onClick={loadWallets}>Tentar de novo</button></p>}
+        {!wallets && !err && <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>}
+        {wallets && (
           <>
-            <div className="rounded-xl p-4 mb-3" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--panel-border)' }}>
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Saldo disponível</div>
-              <div className="text-3xl font-bold" style={{ color: 'var(--accent)' }} data-testid="wallet-available">{num(data.available)} <span className="text-base font-semibold">fichas</span></div>
-              <div className="mt-2 flex justify-between text-sm" style={{ color: 'var(--text-muted)' }}>
-                <span>Em mesas agora</span><b data-testid="wallet-inplay" style={{ color: 'var(--text-primary)' }}>{num(data.inPlay)}</b>
-              </div>
-              <div className="flex justify-between text-sm" style={{ color: 'var(--text-muted)' }}>
-                <span>Total</span><b style={{ color: 'var(--text-primary)' }}>{num(data.total)}</b>
-              </div>
-              <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>Fichas virtuais, sem valor em dinheiro. Disponível é o que você pode levar para uma mesa agora.</p>
+            <div role="tablist" aria-label="Carteiras" className="flex gap-2 mb-3">
+              {tabBtn('training', 'Fichas de treino')}
+              {tabBtn('purchased', 'Fichas compradas')}
             </div>
-            <h3 className="font-semibold mb-2">Extrato</h3>
-            <LedgerRows rows={data.entries} />
+
+            {tab === 'training' && (
+              <div role="tabpanel" id="panel-training" aria-labelledby="tab-training" data-testid="wallet-panel-training">
+                <Balance testPrefix="wallet" available={tr.available} inPlay={tr.inPlay} total={tr.total}
+                  label="Fichas virtuais, sem valor em dinheiro. Só entram em mesas de treino." />
+                <div className="flex gap-2 mb-3">
+                  <button className="flex-1" style={btnStyle(true, bonusWait > 0)} disabled={bonusWait > 0} onClick={claimBonus} data-testid="wallet-bonus">
+                    {bonusWait > 0 ? `Bônus em ${bonusWait}h` : 'Resgatar bônus'}
+                  </button>
+                  <button className="flex-1" style={btnStyle(false)} onClick={() => setOpen((o) => ({ ...o, training: !o.training }))} aria-expanded={open.training} data-testid="wallet-extrato-training">
+                    {open.training ? 'Ocultar extrato' : 'Ver extrato'}
+                  </button>
+                </div>
+                {bonusMsg && <p role="status" className="text-sm mb-2" style={{ color: 'var(--accent)' }}>{bonusMsg}</p>}
+                {open.training && (<>
+                  <h3 className="font-semibold mb-2">Extrato de treino</h3>
+                  {rows.training ? <LedgerRows rows={rows.training} /> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>}
+                </>)}
+              </div>
+            )}
+
+            {tab === 'purchased' && (
+              <div role="tabpanel" id="panel-purchased" aria-labelledby="tab-purchased" data-testid="wallet-panel-purchased">
+                <Balance testPrefix="wallet-purchased" available={pu.available} inPlay={pu.inPlay} total={pu.total} unavailable={pu.unavailable}
+                  label="Fichas compradas só entram em mesas de fichas compradas, sem adversários automáticos." />
+                {!pu.enabled && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} data-testid="purchased-off">A carteira de fichas compradas ainda não está ativa neste servidor.</p>}
+                {pu.enabled && pu.unavailable && (
+                  <p className="text-sm mb-3" style={{ color: '#e6b84a' }} role="alert">Não foi possível consultar o saldo agora. Suas fichas estão guardadas; tente de novo em instantes. <button className="underline" onClick={loadWallets}>Tentar de novo</button></p>
+                )}
+                {pu.enabled && !pu.purchasesOpen && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} data-testid="purchases-closed">A compra de fichas ainda não está disponível.</p>}
+                {pu.enabled && pu.purchasesOpen && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
+                <div className="flex gap-2 mb-3">
+                  <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { setBuying((b) => !b); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
+                  <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setOpen((o) => ({ ...o, purchased: !o.purchased }))} aria-expanded={open.purchased} data-testid="wallet-extrato-purchased">
+                    {open.purchased ? 'Ocultar extrato' : 'Ver extrato'}
+                  </button>
+                </div>
+                {buying && pu.purchasesOpen && (
+                  <div className="space-y-2 mb-3" data-testid="purchase-packages">
+                    {(pu.packages || []).map((p) => (
+                      <button key={p.id} className="w-full flex justify-between" style={btnStyle(false)} onClick={() => startPurchase(p)} data-testid={`package-${p.id}`}>
+                        <span>{num(p.chips)} fichas</span><span>{brl(p.cents)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {payment && (
+                  <div className="rounded-xl p-3 mb-3" style={{ background: 'rgba(230,184,74,0.1)', border: '1px solid #e6b84a' }} data-testid="payment-pending">
+                    <div className="font-semibold">Aguardando pagamento</div>
+                    <div className="text-sm" style={{ color: 'var(--text-muted)' }}>{num(payment.chips)} fichas · {brl(payment.amountCents)}</div>
+                    <button className="w-full mt-2" style={btnStyle(true)} onClick={confirmSandbox} data-testid="payment-sandbox-confirm">Simular pagamento (teste)</button>
+                  </div>
+                )}
+                {msg && <p role="status" className="text-sm mb-2" style={{ color: 'var(--accent)' }}>{msg}</p>}
+                {open.purchased && (<>
+                  <h3 className="font-semibold mb-2">Extrato de fichas compradas</h3>
+                  {rows.purchased ? <PurchasedRows rows={rows.purchased} /> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>}
+                </>)}
+              </div>
+            )}
           </>
         )}
       </div>

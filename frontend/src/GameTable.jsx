@@ -66,7 +66,7 @@ export default function GameTable({
   );
   const [showHelp, setShowHelp] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
-  const wallet = useWallet(ws);
+  const walletBalances = useWallet(ws);
   const [themeExpanded, setThemeExpanded] = useState(false);
   const [cardBackExpanded, setCardBackExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -739,7 +739,8 @@ export default function GameTable({
           ws={ws}
           playerId={playerId}
           sitIn={sitIn}
-          wallet={wallet}
+          wallet={walletBalances[gameState?.wallet === 'purchased' ? 'purchased' : 'training']}
+          walletKind={gameState?.wallet === 'purchased' ? 'purchased' : 'training'}
           dealerMessage={gameState?.dealerMessage}
         />
       </div>

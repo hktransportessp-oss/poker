@@ -179,4 +179,86 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_audit_at ON admin_audit(at);
 `);
-db.exec('PRAGMA user_version = 6;');
+// ---- v7: carteira de fichas compradas (o saldo fica no Formance; aqui só o diário de operações e o extrato) ----
+addColumn('official_tables', 'wallet', "TEXT NOT NULL DEFAULT 'training'"); // training | purchased
+db.exec(`
+  CREATE TABLE IF NOT EXISTS payments (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    package_id   TEXT NOT NULL,
+    chips        INTEGER NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    currency     TEXT NOT NULL DEFAULT 'BRL',
+    provider     TEXT NOT NULL,
+    provider_ref TEXT NOT NULL UNIQUE,
+    status       TEXT NOT NULL,            -- pending | paid | credited | failed
+    created_at   INTEGER NOT NULL,
+    paid_at      INTEGER,
+    credited_at  INTEGER,
+    fail_reason  TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id, created_at);
+  CREATE TABLE IF NOT EXISTS payment_events (
+    event_id    TEXT PRIMARY KEY,
+    provider    TEXT NOT NULL,
+    payment_id  TEXT,
+    received_at INTEGER NOT NULL,
+    outcome     TEXT
+  );
+  CREATE TABLE IF NOT EXISTS purchased_ops (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref        TEXT NOT NULL UNIQUE,       -- referência única da operação no Formance
+    kind       TEXT NOT NULL,              -- purchase | buy_in | cash_out
+    user_id    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending', -- pending | posted | rejected
+    payload    TEXT NOT NULL,              -- corpo exato enviado ao Formance (o mesmo em toda repetição)
+    created_at INTEGER NOT NULL,
+    posted_at  INTEGER,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    ledger_tx  TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_pops_status ON purchased_ops(status, id);
+  CREATE TABLE IF NOT EXISTS purchased_stakes (
+    id         TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    lobby_id   TEXT NOT NULL,
+    lobby_name TEXT NOT NULL DEFAULT '',
+    seat       INTEGER,
+    amount     INTEGER NOT NULL,           -- entrada
+    stack      INTEGER NOT NULL,           -- pilha confirmada no fim da última mão (base da devolução após reinício)
+    status     TEXT NOT NULL,              -- reserving | active
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS purchased_statement (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL,            -- purchase | buy_in | cash_out
+    chips        INTEGER NOT NULL,         -- efeito no saldo disponível (com sinal)
+    status       TEXT NOT NULL,            -- pending | processing | completed | failed
+    ref          TEXT UNIQUE,
+    lobby_id     TEXT,
+    lobby_name   TEXT,
+    detail       TEXT,
+    amount_cents INTEGER,
+    created_at   INTEGER NOT NULL,
+    updated_at   INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_pstmt_user ON purchased_statement(user_id, id);
+  CREATE TABLE IF NOT EXISTS local_ledger_balances (
+    address TEXT NOT NULL,
+    asset   TEXT NOT NULL,
+    balance INTEGER NOT NULL,
+    PRIMARY KEY (address, asset)
+  );
+  CREATE TABLE IF NOT EXISTS local_ledger_txs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    reference  TEXT NOT NULL UNIQUE,
+    body_hash  TEXT NOT NULL,
+    postings   TEXT NOT NULL,
+    metadata   TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+`);
+db.exec('PRAGMA user_version = 7;');

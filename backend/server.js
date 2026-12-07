@@ -18,6 +18,7 @@ import { MAX_NAME_LENGTH, CHAT_HISTORY_SIZE } from './constants.js';
 import { logger } from './utils/logger.js';
 import { createAuthRouter } from './authRoutes.js';
 import { refundOrphanedStakes } from './wallet.js';
+import * as purchasedWallet from './purchased/purchasedWallet.js';
 import { ensureAdminAccount } from './auth.js';
 import * as official from './official.js';
 import * as tournaments from './tournaments.js';
@@ -49,6 +50,12 @@ if (useHttps) {
 
 const refunded = refundOrphanedStakes();
 if (refunded) console.log(`Refunded ${refunded} buy-in(s) left over from the previous run.`);
+// Carteira de fichas compradas (desligada por padrão): devolve as pilhas da última mão, uma única vez, e reenvia o que ficou pendente.
+const purchasedInfo = purchasedWallet.init();
+if (purchasedInfo.enabled) {
+  const rec = purchasedWallet.recoverAtBoot();
+  console.log(`Fichas compradas ativas (${purchasedInfo.driver}). Reservas devolvidas no reinício: ${rec.stakes}.`);
+}
 
 const wss = new WebSocketServer({ server, maxPayload: WS_MAX_PAYLOAD });
 
@@ -434,7 +441,7 @@ const adminHooks = {
     return lobbyManager.getLobbyList()
       .filter((l) => l.roomId === rid && l.official && l.mode === 'cash' && !l.isPrivate && !l.closing)
       .slice(0, 24)
-      .map((l) => ({ id: l.id, roomId: l.roomId, maxPlayers: l.maxPlayers, seated: l.seatedCount, minBuyIn: l.minBuyIn, maxBuyIn: l.maxBuyIn, training: !!l.training || !!l.allowBots }));
+      .map((l) => ({ id: l.id, roomId: l.roomId, maxPlayers: l.maxPlayers, seated: l.seatedCount, minBuyIn: l.minBuyIn, maxBuyIn: l.maxBuyIn, training: !!l.training || !!l.allowBots, wallet: l.wallet }));
   },
   publicRoomChanged: () => { try { broadcastLobbyList(); } catch { /* sem clientes */ } },
   onUserBlocked(userId) {

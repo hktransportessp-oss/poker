@@ -417,6 +417,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <div className="lobby-card-body">
                 <h3 className="lobby-card-title">{lobby.name}{lobby.hasPassword && <span title="Protegida por senha" className="ml-2 inline-block align-middle" style={{ color: 'var(--accent)' }}><IconLock size={15} /></span>}</h3>
                 {lobby.official && <div className="lobby-card-official"><span aria-hidden="true">★</span> Oficial</div>}
+                {lobby.wallet === 'purchased' && <div className="lobby-card-official" data-testid="lobby-purchased">Fichas compradas</div>}
                 {lobby.allowBots && lobby.botsEligible && <div className="lobby-card-official" data-testid="lobby-training">Treino · fichas de demonstração{lobby.queueCount > 0 ? ` · fila ${lobby.queueCount}` : ''}</div>}
                 {lobby.description && <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{lobby.description}</p>}
                 <ul className="lobby-card-rows">

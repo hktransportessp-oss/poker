@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import * as wallet from './wallet.js';
+import * as purchased from './purchased/purchasedWallet.js';
 import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
@@ -52,7 +53,9 @@ export class LobbyManager {
         minBuyIn: null,
         maxBuyIn: null,
         isPrivate: !!settings.isPrivate,
-        allowBots: !!settings.allowBots,
+        allowBots: !!settings.allowBots && settings.wallet !== 'purchased',
+        // Carteira que a mesa aceita: 'training' (fichas de treino) ou 'purchased' (fichas compradas). Só mesa cash.
+        wallet: settings.wallet === 'purchased' && settings.mode === 'cash' ? 'purchased' : 'training',
       },
       players: new Map(),
       waitingList: [],
@@ -65,6 +68,7 @@ export class LobbyManager {
     lobby.game.bigBlind = lobby.settings.bigBlind;
     lobby.game.startingChips = lobby.settings.startingChips;
     lobby.game.mode = lobby.settings.mode;
+    lobby.game.wallet = lobby.settings.wallet;
     if (lobby.settings.mode === 'tournament') {
       const now = Date.now();
       let startAt = Number(settings.startAt);
@@ -91,7 +95,9 @@ export class LobbyManager {
     lobby.game.tournamentMin = clampInt(settings.minPlayers, 2, 10, 2);
     lobby.game.adminId = adminId;
     // Cash tables: a player who loses every chip is stood up (can re-buy via Sit In).
-    lobby.game.onBust = (p) => wallet.clearStake(p.id);
+    lobby.game.onBust = (p) => (lobby.settings.wallet === 'purchased' ? purchased.bustStake(p.id) : wallet.clearStake(p.id));
+    // Fim de mão: guarda a pilha de cada jogador (base da devolução correta se o servidor reiniciar).
+    lobby.game.onHandEnd = () => { if (lobby.settings.wallet === 'purchased') purchased.checkpoint(lobby.game.players); };
     this.lobbies.set(lobbyId, lobby);
     this.lobbyChat.set(lobbyId, []);
     return lobbyId;
@@ -157,6 +163,7 @@ export class LobbyManager {
         activePlayerCount: game.getActivePlayers().length,
         official: lobby.official || null,
         allowBots: !!lobby.settings.allowBots,
+        wallet: lobby.settings.wallet,
         botsEligible: botsEligible(lobby),
         botsSeated: seatedBot(game) ? 1 : 0,
         training: !!lobby.trainingMode,
@@ -281,6 +288,7 @@ export class LobbyManager {
     // Keep isSpectator untouched: removePlayer() may still need to fold this player.
     player.chips = 0;
     // Devolve o saldo e encerra o escrow numa só transação; repetir não paga duas vezes.
+    if (lobby.settings.wallet === 'purchased') return purchased.closeStake(player.id, amount, 'cash_out');
     return wallet.settleStake(player.id, amount, 'cash_out');
   }
 
