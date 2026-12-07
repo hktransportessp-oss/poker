@@ -6,7 +6,7 @@ import GameTable from './GameTable.jsx';
 import LobbyList from './LobbyList.jsx';
 import AdminPanel from './AdminPanel.jsx';
 import Logo from './components/Logo.jsx';
-import { WS_PORT, API_BASE } from './constants.js';
+import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
 
@@ -328,7 +328,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsConnecting(true);
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(API_BASE.replace(/^http/, 'ws'));
+    const socket = new WebSocket(WS_URL);
     socket.onopen = () => {
       socket.send(JSON.stringify({ type: 'join', token }));
     };
