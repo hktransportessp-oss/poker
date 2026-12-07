@@ -8,6 +8,7 @@ Group=deploy
 WorkingDirectory=/home/deploy/submundo-poker/backend
 EnvironmentFile=/etc/poker.env
 ExecStart=/usr/bin/node server.js
+TimeoutStopSec=90
 Restart=always
 RestartSec=3
 # Endurecimento básico

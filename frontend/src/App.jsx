@@ -16,6 +16,7 @@ const AUTH_ERRORS = {
   username_taken: 'Esse nome de usuário já está em uso.',
   invalid_credentials: 'Usuário ou senha incorretos.',
   too_many_requests: 'Muitas tentativas. Aguarde um minuto e tente de novo.',
+  account_locked: 'Muitas senhas erradas. Por segurança, aguarde 15 minutos ou fale com o administrador.',
   pending_approval: 'Seu cadastro ainda aguarda a aprovação do administrador.',
   blocked: 'Esta conta está bloqueada. Fale com o administrador.',
   verification_pending: 'Seus dados cadastrais ainda não foram conferidos. Aguarde ou reenvie os dados corretos.',

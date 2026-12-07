@@ -1,3 +1,5 @@
+> **Hospedagem atual: VPS.** Veja `docs/DEPLOY_VPS.md`. Este guia continua válido só se você voltar a usar o Render.
+
 # Publicar no Render, guardar dados e fazer backup
 
 Este guia vale para o **Submundo Poker** (fichas virtuais, sem dinheiro real).

@@ -609,6 +609,28 @@ for (const o of official.listOfficial()) if (o.enabled) openOfficial(o.id);
 const PORT = process.env.PORT || 3000;
 // HOST: na VPS use 127.0.0.1 (só o nginx acessa); no Render o padrão 0.0.0.0 continua valendo.
 const HOST = process.env.HOST || '0.0.0.0';
+// Desligamento seguro: deploy ou `systemctl restart` não corta mão em andamento.
+// Para de aceitar conexões novas, espera as mãos acabarem (até SHUTDOWN_GRACE_MS, padrão 60 s) e sai.
+let shuttingDown = false;
+const handsRunning = () => { let n = 0; for (const l of lobbyManager.lobbies.values()) if (l.game?.handInProgress) n++; return n; };
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const grace = process.env.SHUTDOWN_GRACE_MS !== undefined ? Number(process.env.SHUTDOWN_GRACE_MS) : (process.env.POKER_FAST_TEST ? 0 : 60_000);
+  console.log(`[${signal}] encerrando; ${handsRunning()} mão(s) em andamento, espera máxima ${Math.round(grace / 1000)} s.`);
+  server.close();
+  const started = Date.now();
+  const timer = setInterval(() => {
+    if (handsRunning() > 0 && Date.now() - started < grace) return;
+    clearInterval(timer);
+    for (const c of wss.clients) { try { c.close(1001, 'servidor reiniciando'); } catch { /* já fechado */ } }
+    console.log('Servidor encerrado.');
+    process.exit(0);
+  }, 250);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
 server.listen(PORT, HOST, () => {
   const protocol = useHttps ? 'wss' : 'ws';
   console.log(`Poker server running on ${protocol}://${HOST}:${PORT}`);

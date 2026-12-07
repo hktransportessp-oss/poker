@@ -19,7 +19,17 @@ sudo bash deploy/install.sh seudominio.com.br
 
 O script pode ser repetido sem problema. Ele não grava segredos e não reescreve o nginx depois que o certbot o alterou (para recriar: `FORCE_NGINX=1 sudo bash deploy/install.sh dominio`).
 
-## Atualizar depois de um PR mesclado
+## Atualização automática
+`deploy/auto-update.sh` consulta a `main` a cada 2 minutos e, só quando há commit novo, instala dependências, gera o site e reinicia o serviço. Ative uma vez (como root):
+```bash
+echo '*/2 * * * * root /home/deploy/submundo-poker/deploy/auto-update.sh >> /var/log/submundo-deploy.log 2>&1' > /etc/cron.d/submundo-deploy
+tail -f /var/log/submundo-deploy.log     # cada deploy aparece aqui, com "deploy ok" ou "ERRO"
+```
+Se o agendamento atual da VPS só faz `git pull`, troque-o por este: sem `npm ci` e sem build, mudanças de dependências e de frontend não aparecem.
+
+O serviço atende o `SIGTERM` com **desligamento seguro**: para de aceitar conexões novas, espera as mãos em andamento terminarem (até 60 s, ajustável por `SHUTDOWN_GRACE_MS`) e sai. Por isso um deploy no meio do jogo não corta a mão.
+
+## Atualizar à mão depois de um PR mesclado
 ```bash
 cd /home/deploy/submundo-poker && sudo bash deploy/update.sh
 ```
@@ -43,6 +53,9 @@ O build da VPS usa `VITE_API_BASE=same-origin`: a API fica em `/api`, o jogo em 
 
 ## Variáveis (`/etc/poker.env`)
 `PORT`, `HOST` (127.0.0.1 na VPS), `DB_PATH`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REGISTRATION_MODE` (off | declared | required), `ALLOWED_ORIGINS` (só se o site ficar em outro domínio). Nunca commite esse arquivo.
+
+## Login e tentativas erradas
+5 senhas erradas do mesmo IP para a mesma conta (ou 30 de qualquer origem) travam o login dessa conta por 15 minutos (`account_locked`). Reiniciar o servidor zera o contador. Ajustável por `LOGIN_MAX_FAILS`.
 
 ## Segurança mínima antes de abrir
 - SSH só com chave; desative senha e login root direto.

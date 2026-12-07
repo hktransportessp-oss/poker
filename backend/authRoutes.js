@@ -31,8 +31,8 @@ export function createAuthRouter(hooks = {}) {
     res.status(r.error ? (r.error === 'invalid_credentials' ? 401 : r.error === 'cpf_taken' ? 409 : 400) : 200).json(r);
   });
   router.post('/login', rateLimit(10, 60_000), (req, res) => {
-    const r = login(req.body?.username, req.body?.password);
-    res.status(r.error ? 401 : 200).json(r);
+    const r = login(req.body?.username, req.body?.password, req.ip);
+    res.status(r.error === 'account_locked' ? 429 : r.error ? 401 : 200).json(r);
   });
   router.post('/logout', (req, res) => {
     logout(req.body?.token);
