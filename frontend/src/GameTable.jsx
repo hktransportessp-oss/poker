@@ -241,19 +241,26 @@ export default function GameTable({
     const container = tableContainerRef.current;
     const cx = container ? container.clientWidth / 2 : 0;
     const cy = container ? container.clientHeight / 2 : 0;
-    /* Bet chips sit on the felt, 58% of the way from table center to each seat. */
+    /* Bet chips sit on the felt, 58% of the way from table center to each seat,
+       but never past 72% of the felt ellipse (seats far from the table used to put the chip on the rim). */
     const t = layout?.mobile ? 0.5 : 0.58;
+    const ex = layout?.mobile ? layout.a : (container ? container.clientWidth * 0.31 : 0);
+    const ey = layout?.mobile ? layout.b : (container ? container.clientHeight * 0.24 : 0);
+    const ox = layout?.mobile ? layout.cx : cx, oy = layout?.mobile ? layout.cy : cy;
     return orderedPlayerIds.map((id) => {
       const p = activePlayersList.find(ap => ap.id === id);
       if (!p) return null;
       const pos = playerPositions[id];
       if (!pos) return null;
+      const dx = pos.x - ox, dy = pos.y - oy;
+      const reach = ex > 0 && ey > 0 ? Math.hypot(dx / ex, dy / ey) : 0;
+      const k = reach > 0 ? Math.min(t, 0.72 / reach) : t;
       return {
         id,
         chips: p.chips,
         currentBet: p.folded ? 0 : (p.currentBet || 0),
-        x: cx + (pos.x - cx) * t,
-        y: cy + (pos.y - cy) * t,
+        x: ox + dx * k,
+        y: oy + dy * k,
       };
     }).filter(Boolean);
   }, [playerPositions, orderedPlayerIds, gameState, activePlayersList, layout]);
