@@ -29,13 +29,15 @@ export default function Table({
   // Mede o que está na tela e encolhe até não encostar em assento, avatar, carta ou pote.
   const [dealerBox, setDealerBox] = useState(null);
   const playersCount = gameState?.players?.length || 0;
+  const betsKey = (gameState?.players || []).map((p) => (p.folded ? 0 : p.currentBet || 0)).join(',');
   useEffect(() => {
     let raf = 0;
     const fit = () => {
       const rail = tableRef?.current; const comm = document.querySelector('[data-testid=community-cards]');
       if (!rail || !comm) return;
       const R = rail.getBoundingClientRect(), C = comm.getBoundingClientRect();
-      const obstacles = [...document.querySelectorAll('[data-testid^=seat-], .seat2-avatar')].map((e) => e.getBoundingClientRect());
+      // As fichas de aposta também contam: o dealer não pode ficar na frente de uma aposta.
+      const obstacles = [...document.querySelectorAll('[data-testid^=seat-], .seat2-avatar, [data-testid=bet-marker]')].map((e) => e.getBoundingClientRect());
       const max = layout?.mobile ? Math.round(layout.a * 0.56) : 112;
       const cx = R.left + R.width / 2, bottom = C.top - 6;
       for (let s = max; s >= 34; s -= 3) {
@@ -55,7 +57,7 @@ export default function Table({
     run();
     window.addEventListener('resize', run);
     return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); window.removeEventListener('resize', run); };
-  }, [layout, playersCount, tableRef, gameState?.handInProgress]);
+  }, [layout, playersCount, tableRef, gameState?.handInProgress, betsKey]);
   return (
     <div ref={tableContainerRef} className="relative w-full h-full">
       {/* Outer rail */}

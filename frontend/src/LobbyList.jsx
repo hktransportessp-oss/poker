@@ -342,7 +342,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         {rooms.length > 0 && (
           <div className="mb-5">
             {rooms.length === 1 ? (
-              <div className="lobby-select lobby-select--static" data-testid="room-current">{rooms[0].name}</div>
+              <div className="lobby-select lobby-select--static" data-testid="room-current"><span>Sala</span>{rooms[0].name}</div>
             ) : (
               <select className="lobby-select" aria-label="Sala" data-testid="room-select" value={selectedRoom || ''} onChange={(e) => e.target.value && chooseRoom(e.target.value)}>
                 {!selectedRoom && <option value="">Escolha uma sala</option>}
@@ -395,7 +395,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                     </div>
                     <div className="text-xs space-y-1 mb-3" style={{ color: 'var(--text-muted)' }}>
                       <div>Início: <b style={{ color: 'var(--text-primary)' }}>{new Date(t.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>
-                      <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} vaga(s)` : 'sem vagas'}</div>
+                      <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} ${t.spotsLeft === 1 ? 'vaga' : 'vagas'}` : 'sem vagas'}</div>
                       <div data-testid="tour-entry">Inscrição: <b style={{ color: 'var(--text-primary)' }}>{t.entryWallet === 'free' ? 'gratuita' : `${t.entryFee.toLocaleString('pt-BR')} fichas`}</b>{t.entryWallet !== 'free' && <> · carteira: <b style={{ color: 'var(--text-primary)' }}>{WALLET_NAME[t.entryWallet]}</b></>}</div>
                       <div>Pilha inicial: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> fichas de torneio · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
                       {t.status === 'cancelled' && t.cancelReason && <div style={{ color: '#e6b84a' }}>Motivo: {t.cancelReason}</div>}
@@ -455,17 +455,17 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                 </span></li>
                 </ul>
                 <div className="lobby-card-meta" data-testid="seats-free">
-                  <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? 'var(--ds-turn, #7ee2a8)' : '#e07a7a' }} className="font-semibold">
-                    {lobby.closing ? 'Encerrando ao fim da mão' : lobby.freeSeats > 0 ? `${lobby.freeSeats} vaga(s) livre(s)` : 'Mesa cheia'}
+                  <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }} className="font-semibold">
+                    {lobby.closing ? 'Encerrando ao fim da mão' : lobby.freeSeats > 0 ? `${lobby.freeSeats} ${lobby.freeSeats === 1 ? 'vaga livre' : 'vagas livres'}` : 'Mesa cheia'}
                   </span>
                   {lobby.isPrivate && <span>🔒 privada</span>}
                   {lobby.waitingCount > 0 && <span style={{ color: 'var(--accent)' }}>Fila: {lobby.waitingCount}</span>}
                   <span
-                  className="uppercase text-[10px] tracking-wider px-2 py-0.5 rounded-full"
-                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--panel-border)' }}
+                  className="text-xs px-2.5 py-0.5 rounded-full"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}
                 >
                   {lobby.mode === 'cash' ? 'Cash' : 'Torneio'}
-                  {lobby.tournament ? ({ registration: lobby.tournament.startAt ? ` · ${new Date(lobby.tournament.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ' · inscrições', running: ` · nível ${lobby.tournament.level}`, finished: ' · encerrado' }[lobby.tournament.status] || '') : ''}
+                  {lobby.tournament ? ({ registration: lobby.tournament.startAt ? `, começa ${new Date(lobby.tournament.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : ', inscrições abertas', running: `, nível ${lobby.tournament.level}`, finished: ', encerrado' }[lobby.tournament.status] || '') : ''}
                 </span>
                 </div>
                 {lobby.handInProgress && (

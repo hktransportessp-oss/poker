@@ -54,6 +54,8 @@ Fichas por valor (`ChipStack`): 1 azul · 5 vermelho · 25 verde · 100 preto ·
 |---|---|---|---|
 | Marca/títulos | `--font-display` (Cinzel, Georgia, serif) | 17–20 px · 700 · caixa alta · espaçamento 0,08em | "SUBMUNDO POKER", modais |
 | Interface | `--font-body` (Outfit, Segoe UI, system-ui) | 11–16 px | Todo o resto |
+
+Só duas famílias: Cinzel apenas na marca ("SUBMUNDO POKER", caixa alta, espaçamento 0,08em) e Outfit em todo o resto, inclusive títulos do salão e da página inicial. A Source Serif 4 saiu do projeto.
 | Nome no assento | body | 11 px (celular) / 12,8 px (desktop) · 700 | Truncar com reticências |
 | Fichas no assento | monoespaçada | 10 px (celular) / 12,5 px · 600 | Alinha dígitos |
 | Pote | body | 15 px · "Pote" 400 + valor 800 | Centro da mesa |
@@ -75,7 +77,7 @@ Valores grandes são abreviados (1,2K · 3M) nos assentos e escritos por extenso
 
 **Cartas comunitárias:** sempre cinco lugares reservados; vazios têm contorno tracejado (`.comm-slot`). Cartas viradas com `--card-bg`, tinta de alto contraste.
 
-**Pote** (`.pot-pill`): pílula com ficha + "Pote N". **Apostas** (`.bet-marker`): pílula pequena com ficha prata + valor, entre o assento e o centro.
+**Pote** (`.pot-pill`): pílula com ficha + "Pote N". **Apostas** (`.bet-marker`): pílula pequena com ficha prata + valor, entre o assento e o centro, sempre dentro do feltro (no máximo 72% do raio da elipse). O dealer encolhe para não ficar na frente de uma aposta.
 
 **Botões de ação** (`.action-btn`): altura `--ds-touch` (48 px), raio `--ds-radius-md`, texto 800 em caixa alta. Estados: repouso · `:hover` (brilho prata) · `:active`/toque (afunda 1 px, encolhe 2 %, fundo mais claro e anel prata) · `:focus-visible` (contorno 3 px `--ds-focus`, afastado 2 px) · `:disabled` (opacidade 45 %). O valor aparece dentro do botão (Pagar 20, All-in 1000).
 
@@ -157,6 +159,14 @@ Desfoque (`backdrop-filter`) só em painéis; o modo desempenho remove efeitos p
 - "Antes de entregar, rode `python3 e2e/qa_mobile.py 2,6,10 320x640,375x667,390x844,430x932` e confira cortes, 5 comunitárias e barra × jogador local."
 
 **Checklist de revisão:** contraste ≥ 4,5:1 · alvos ≥ 44 px · sem rolagem horizontal · sem cartas alheias no DOM · cor nunca é a única pista · variáveis em vez de valores soltos.
+
+## Página inicial (visitante)
+
+- **Mesma identidade do jogo:** grafite, prata e Outfit; nada de azul, dourado ou madeira. Os valores ficam em `styles/arena.css` (fixos: a vitrine usa sempre o tema padrão, seja qual for o tema salvo no navegador).
+- **Primeira dobra:** título "Texas Hold’em entre amigos", uma frase do que é o Submundo, a mesa e os botões **Ver as regras** (grafite) e **Criar conta** (prata). Cabem antes do menu inferior de 320 × 640 para cima.
+- **Mesa da home** (`components/HomeTable.jsx`): mão fictícia vista do seu lugar, no desenho da mesa real (feltro grafite, aro prata, retratos do jogo, cinco lugares de cartas comunitárias, selo "Sua vez"). O único movimento automático é o flop sendo distribuído e a vez acendendo; com movimento reduzido fica tudo parado.
+- **Como funciona:** três fatos reais com naipes desenhados (fichas de treino, mesas e torneios, salas do grupo). Se a vitrine pública (`/api/arena`) tiver mesas abertas ou torneio marcado, aparece uma linha com as contagens, sem nomes.
+- **Textos:** frase normal, sem caixa alta e sem prometer o que o jogo não faz. Os valores (10.000 fichas iniciais, bônus diário de 2.000) vêm de `backend/auth.js` e `backend/wallet.js`: se mudarem lá, mude aqui.
 
 ## Retratos e dealer (Submundo)
 
