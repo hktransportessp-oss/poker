@@ -46,6 +46,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const readOnce = (key) => { try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; } };
   const [pendingTable] = useState(() => { try { return JSON.parse(readOnce('pokerPendingTable') || 'null'); } catch { return null; } });
   const [pendingOpen] = useState(() => readOnce('pokerPendingOpen'));
+  // Convite por link (antes ficava no menu da mesa; a mesa agora só tem chat e "Encerrar partida").
+  const [invited, setInvited] = useState(null);
+  const copyInvite = async (lobby) => {
+    const url = `${window.location.origin}/convite/${lobby.id}`;
+    try {
+      if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) await navigator.share({ title: `Convite: ${lobby.name}`, url });
+      else { await navigator.clipboard.writeText(url); setInvited(lobby.id); setTimeout(() => setInvited(null), 2500); }
+    } catch { window.prompt('Copie o link de convite:', url); }
+  };
   const pendingTableRef = useRef(pendingTable);
   const pendingJoined = useRef(false);
   const [lobbyTab, setLobbyTab] = useState(pendingTour ? 'torneios' : 'mesas');
@@ -306,7 +315,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       isAdmin && { label: '⚙ Painel admin', run: () => navigate('/admin'), strong: true },
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
-                      { label: '🎨 Aparência', run: () => setShowAppearance(true) },
+                      { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
                     ].filter(Boolean).map((it) => (
@@ -481,7 +490,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                   </div>
                 )}
               </div>
-              <button type="button" className="lobby-silver-btn lobby-card-enter">{lobby.freeSeats === 0 && !lobby.closing ? 'Entrar na fila' : 'Entrar'}</button>
+              <div className="lobby-card-actions">
+                <button type="button" className="lobby-silver-btn lobby-card-enter">{lobby.freeSeats === 0 && !lobby.closing ? 'Entrar na fila' : 'Entrar'}</button>
+                <button type="button" className="lobby-outline-btn lobby-card-invite" data-testid="lobby-invite"
+                  aria-label={`Convidar para ${lobby.name}`}
+                  onClick={(e) => { e.stopPropagation(); copyInvite(lobby); }}>{invited === lobby.id ? 'Link copiado' : 'Convidar'}</button>
+              </div>
             </div>
           ))}
           {lobbies.length === 0 && (
