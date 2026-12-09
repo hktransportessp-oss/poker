@@ -77,7 +77,8 @@ with sync_playwright() as p:
     pg.get_by_test_id('buyin-input').fill('1200'); pg.get_by_test_id('buyin-confirm').click(); pg.wait_for_timeout(1500)
     s = json.load(urllib.request.urlopen(urllib.request.Request(BACK + '/api/wallets', json.dumps({'token': post('/login', {'username': name, 'password': 'senha12345'})['token']}).encode(), {'content-type': 'application/json'})))
     res['reserva_no_servidor'] = s['purchased']['inPlay'] == 1200 and s['purchased']['available'] == 8800 and s['training']['inPlay'] == 0
-    pg.get_by_test_id('table-back').click(); pg.wait_for_timeout(1500)
+    pg.get_by_test_id('table-back').click(); pg.wait_for_timeout(300)
+    pg.get_by_test_id('exit-confirm').click(); pg.wait_for_timeout(1500)
     pg.goto(FRONT + '/lobby'); pg.wait_for_timeout(1500)
     pg.get_by_test_id('balance').tap(); pg.wait_for_timeout(600)
     pg.get_by_test_id('wallet-tab-purchased').tap(); pg.wait_for_timeout(400)

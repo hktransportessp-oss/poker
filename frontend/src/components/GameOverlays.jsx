@@ -25,6 +25,7 @@ const GameOverlays = React.memo(function GameOverlays({
   showHistory,
   setShowHistory,
   handHistory,
+  requestHandHistory,
   resetConfirm,
   setResetConfirm,
   resetLobby,
@@ -70,6 +71,7 @@ const GameOverlays = React.memo(function GameOverlays({
           messages={chatMessages}
           playerName={currentPlayer?.name || '?'}
           onSendMessage={handleSendChat}
+          onOpenHistory={requestHandHistory}
         />
       )}
 
