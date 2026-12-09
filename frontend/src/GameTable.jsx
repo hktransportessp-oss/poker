@@ -1,20 +1,18 @@
-import { loadCardBack, saveCardBack } from './utils/prefs.js';
+import { loadCardBack, loadGamePref } from './utils/prefs.js';
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import ActionButtons from './components/ActionButtons.jsx';
 import Leaderboard from './components/Leaderboard.jsx';
 import AnimatedChip from './components/AnimatedChip.jsx';
 import PlayerSeat from './components/PlayerSeat.jsx';
-import SettingsPanel from './components/SettingsPanel.jsx';
+import ExitSheet from './components/ExitSheet.jsx';
 import Table from './components/Table.jsx';
 import GameOverlays from './components/GameOverlays.jsx';
 import ChipStack from './components/ChipStack.jsx';
 import GameContext from './context/GameContext';
 import useWallet from './hooks/useWallet.js';
-import AppearanceModal from './components/AppearanceModal.jsx';
 import TableHeader from './components/TableHeader.jsx';
 import TournamentPanel from './components/TournamentPanel.jsx';
-import HelpModal from './components/HelpModal.jsx';
-import { IconChat, IconGear, IconCheck } from './components/icons.jsx';
+import { IconChat, IconCheck, IconLogout } from './components/icons.jsx';
 import { usePlayerPositions } from './hooks/usePlayerPositions';
 import { useViewport, computeStageLayout } from './hooks/useViewport';
 import { useGameActions } from './hooks/useGameActions';
@@ -57,23 +55,18 @@ export default function GameTable({
   onLeaveLobby,
 }) {
   const [showHandInfo, setShowHandInfo] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  // A mesa só tem chat e "Encerrar partida". Aparência e preferências (som, animações, visão da mesa, dicas)
+  // são escolhidas na área do cliente e lidas aqui ao abrir a mesa.
+  const [showExit, setShowExit] = useState(false);
+  const setShowSettings = setShowExit; // useGameActions fecha o menu depois de pausar/reiniciar
   const [resetConfirm, setResetConfirm] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [cardBack, setCardBack] = useState(() => loadCardBack());
-  const [seatViewFixed, setSeatViewFixed] = useState(
-    () => localStorage.getItem('seatViewFixed') !== 'false'
-  );
-  const [showHelp, setShowHelp] = useState(false);
-  const [showAppearance, setShowAppearance] = useState(false);
+  const [soundEnabled] = useState(() => loadGamePref('sound'));
+  const [cardBack] = useState(() => loadCardBack());
+  const [seatViewFixed] = useState(() => loadGamePref('seatViewFixed'));
   const walletBalances = useWallet(ws);
-  const [themeExpanded, setThemeExpanded] = useState(false);
-  const [cardBackExpanded, setCardBackExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [animatingChips, setAnimatingChips] = useState([]);
-  const [performanceMode, setPerformanceMode] = useState(
-    () => localStorage.getItem('performanceMode') === 'true'
-  );
+  const [performanceMode] = useState(() => loadGamePref('performance'));
 
   const tableContainerRef = useRef(null);
   const playerRefs = useRef({});
@@ -96,7 +89,6 @@ export default function GameTable({
     performanceModeRef.current = performanceMode;
     maxFlyingChipsRef.current = performanceMode ? 2 : MAX_FLYING_CHIPS;
     winnerChipCountRef.current = performanceMode ? 3 : WINNER_CHIP_ANIMATION_COUNT;
-    localStorage.setItem('performanceMode', performanceMode);
   }, [performanceMode]);
 
   const {
@@ -137,6 +129,7 @@ export default function GameTable({
   );
 
   const themes = [
+    { id: 'clube', name: 'Clube Verde (padrão)', swatch: 'linear-gradient(135deg, #0e3d1d 0%, #2f9a4f 60%, #1d1e21 100%)' },
     { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
     { id: 'midnight', name: 'Meia-noite Dourada', swatch: 'linear-gradient(135deg, #0b0f1c 0%, #c9a227 100%)' },
     { id: 'emerald', name: 'Esmeralda Real', swatch: 'linear-gradient(135deg, #051d13 0%, #b08d3e 100%)' },
@@ -409,15 +402,14 @@ export default function GameTable({
     return '#ef4444';
   };
 
-  const onToggleBeginner = (checked) => {
-    setShowHandInfo(checked);
-    if (checked) sendWs({ type: 'toggleBeginner' });
-  };
-
-  const handleCardBackChange = (backId) => {
-    setCardBack(backId);
-    saveCardBack(backId);
-  };
+  // Modo Noob (chance de vitória e dicas), ligado na área do cliente.
+  const beginnerSent = useRef(false);
+  useEffect(() => {
+    if (beginnerSent.current || !gameState || !loadGamePref('beginner')) return;
+    beginnerSent.current = true;
+    setShowHandInfo(true);
+    sendWs({ type: 'toggleBeginner' });
+  }, [gameState, sendWs]);
 
   const handleSendChat = (data) => {
     if (data.type === 'private') {
@@ -426,13 +418,6 @@ export default function GameTable({
       sendWs({ type: 'chat', message: data.message });
     }
   };
-
-  const toggleSeatView = () =>
-    setSeatViewFixed((prev) => {
-      const next = !prev;
-      localStorage.setItem('seatViewFixed', next);
-      return next;
-    });
 
   const handleChatToggle = () => setShowChat((prev) => !prev);
 
@@ -551,7 +536,7 @@ export default function GameTable({
             zIndex: 70,
             width: '44px',
             height: '44px',
-            ...(layout.mobile ? { right: `calc(10px + 44px + 8px + ${viewport.safe.right}px)`, top: `calc(${viewport.safe.top}px + ${layout.landscape ? 2 : 50}px)` } : { left: 16 }),
+            ...(layout.mobile ? { right: `calc(10px + ${viewport.safe.right}px)`, top: `calc(${viewport.safe.top}px + ${layout.landscape ? 2 : 50}px)` } : { left: 16 }),
             bottom: layout.mobile ? undefined : 16,
             background: 'var(--panel-bg)',
             border: '1px solid var(--panel-border)',
@@ -579,59 +564,33 @@ export default function GameTable({
             </div>
           )}
 
-        <div className="absolute z-40" style={{ zIndex: 70, right: layout.mobile ? `calc(10px + ${viewport.safe.right}px)` : 8, top: layout.mobile ? `calc(${viewport.safe.top}px + ${layout.landscape ? 2 : 50}px)` : 8 }}>
-          <div className="relative">
-            <button
-              onClick={() => setShowSettings(!showSettings)}
-              className="rounded-full shadow-lg flex items-center justify-center transition-all hover:brightness-110"
-              title="Configurações"
-              style={{
-                width: '44px',
-                height: '44px',
-                background: 'var(--panel-bg)',
-                border: '1px solid var(--panel-border)',
-                color: showSettings ? 'var(--accent)' : 'var(--text-muted)',
-              }}
-            >
-              <IconGear />
-            </button>
-            <SettingsPanel
-              showSettings={showSettings}
-              setShowSettings={setShowSettings}
-              theme={theme}
-              themes={themes}
-              onThemeChange={onThemeChange}
-              themeExpanded={themeExpanded}
-              setThemeExpanded={setThemeExpanded}
-              cardBackExpanded={cardBackExpanded}
-              setCardBackExpanded={setCardBackExpanded}
-              cardBackOptions={cardBackOptions}
-              cardBack={cardBack}
-              handleCardBackChange={handleCardBackChange}
-              seatViewFixed={seatViewFixed}
-              toggleSeatView={toggleSeatView}
-              soundEnabled={soundEnabled}
-              setSoundEnabled={setSoundEnabled}
-              showHandInfo={showHandInfo}
-              onToggleBeginner={onToggleBeginner}
-              isPaused={isPaused}
-              togglePause={togglePause}
-              isAdmin={isAdmin}
-              setResetConfirm={setResetConfirm}
-              requestHandHistory={requestHandHistory}
-              onReturnToLobby={onReturnToLobby}
-              inviteUrl={`${window.location.origin}/convite/${lobbyId}`}
-              onOpenHelp={() => { setShowSettings(false); setShowHelp(true); }}
-              onOpenAppearance={() => { setShowSettings(false); setShowAppearance(true); }}
-              performanceMode={performanceMode}
-              setPerformanceMode={setPerformanceMode}
-            />
-          </div>
-        </div>
+        {/* Encerrar partida: no celular é a seta do cabeçalho; no desktop, este botão no canto */}
+        {!layout.mobile && (
+          <button
+            type="button"
+            onClick={() => setShowExit(true)}
+            className="table-exit-btn absolute"
+            style={{ zIndex: 70, right: 12, top: 10 }}
+            data-testid="exit-button"
+          >
+            <IconLogout /> Encerrar partida
+          </button>
+        )}
+        <ExitSheet
+          open={showExit}
+          onClose={() => setShowExit(false)}
+          onConfirm={() => { setShowExit(false); onReturnToLobby(); }}
+          seated={!!currentPlayer && !currentPlayer.isSpectator}
+          inTournament={gameState.tournament?.status === 'running'}
+          isAdmin={isAdmin}
+          isPaused={isPaused}
+          togglePause={togglePause}
+          onReset={() => setResetConfirm(true)}
+        />
 
         {layout.mobile && (
           <TableHeader layout={layout} safe={viewport.safe} tableName={gameState.tableName} smallBlind={gameState.smallBlind} bigBlind={gameState.bigBlind}
-            level={gameState.tournament?.status === 'running' ? gameState.tournament.level : null} onBack={onReturnToLobby} />
+            level={gameState.tournament?.status === 'running' ? gameState.tournament.level : null} onBack={() => setShowExit(true)} />
         )}
         <TournamentPanel
           topOffset={layout.mobile ? (viewport.safe?.top || 0) + layout.headerH + 4 : undefined}
@@ -641,8 +600,6 @@ export default function GameTable({
           safeRight={viewport.safe?.right || 0}
           onStart={() => sendWs({ type: 'startTournament' })}
         />
-        {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
-        {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onCardBackChange={handleCardBackChange} onClose={() => setShowAppearance(false)} />}
         {gameState.training
           ? <div className="training-badge" data-testid="training-badge" role="status">Treino · fichas de demonstração · sem ranking</div>
           : <Leaderboard
@@ -740,6 +697,7 @@ export default function GameTable({
           showHistory={showHistory}
           setShowHistory={setShowHistory}
           handHistory={handHistory}
+          requestHandHistory={requestHandHistory}
           resetConfirm={resetConfirm}
           setResetConfirm={setResetConfirm}
           resetLobby={resetLobby}

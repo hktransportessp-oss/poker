@@ -29,7 +29,7 @@ const QUICK_CHATS = [
   { text: 'Baralho frio' },
 ];
 
-export default function Chat({ messages, playerName, onSendMessage }) {
+export default function Chat({ messages, playerName, onSendMessage, onOpenHistory }) {
   const [input, setInput] = useState('');
   const [isVisible, setIsVisible] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -176,7 +176,11 @@ export default function Chat({ messages, playerName, onSendMessage }) {
           className="flex items-center justify-between px-2 py-1 cursor-pointer transition-colors hover:bg-white/5"
           onClick={() => setQuickChatOpen(!quickChatOpen)}
         >
-          <span className="text-xs font-medium tracking-wide uppercase" style={{ color: 'var(--text-muted)' }}>Chat rápido</span>
+          <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Chat rápido</span>
+          {onOpenHistory && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onOpenHistory(); }} data-testid="chat-history"
+              className="ml-auto mr-2 text-xs underline underline-offset-2" style={{ color: 'var(--text-muted)', minHeight: 32 }}>Mãos anteriores</button>
+          )}
           <span
             className="transition-transform duration-200"
             style={{ color: 'var(--text-muted)', transform: quickChatOpen ? 'rotate(180deg)' : 'rotate(0deg)', display: 'flex' }}

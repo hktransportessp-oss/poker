@@ -99,11 +99,10 @@ with sync_playwright() as p:
     check('assentos mantêm nome e saldo visíveis', all(s['nomeVisivel'] and s['fichas'] for s in sa + sb))
     check('cronômetro presente no assento de quem joga', any(s['relogio'] for s in sa + sb), '(na vez de alguém)')
     a.screenshot(path=f'{OUT}/avatares_assentos_celular.png')
-    # trocar de retrato pelo menu Aparência (UI) com a mesa aberta: o outro jogador vê ao vivo
-    a.get_by_title('Configurações').click(); a.wait_for_timeout(400)
-    a.get_by_text('Aparência').first.click(); a.wait_for_timeout(600)
-    a.locator('[data-testid=avatar-veterano]').click(); t_click = time.time()
-    a.wait_for_timeout(700); a.screenshot(path=f'{OUT}/aparencia_retratos_celular.png')
+    # trocar de retrato com a mesa aberta (a escolha agora fica na área do cliente; aqui vai direto pela API
+    # que a tela de Aparência usa): o outro jogador vê ao vivo
+    a.evaluate("fetch(location.protocol + '//' + location.hostname + ':3000/api/avatar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token: localStorage.getItem('pokerToken'), avatar: 'veterano'})})"); t_click = time.time()
+    a.wait_for_timeout(700)
     seen_b = bb.evaluate(SEATS)
     while {s['nome']: s['avatar'] for s in seen_b}.get(A) != 'veterano' and time.time() - t_click < 8:
         bb.wait_for_timeout(250); seen_b = bb.evaluate(SEATS)

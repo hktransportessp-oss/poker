@@ -160,11 +160,11 @@ function CardFace({ rank, suit, isRed, isCommunity, isSelf, revealAnim }) {
         style={{ background: 'linear-gradient(160deg, rgba(255,255,255,0.28) 0%, transparent 38%)' }}
       />
       {/* top-left index */}
-      <div className={`absolute top-1 left-1 flex flex-col items-center leading-none ${isRed ? 'suit-red' : 'suit-black'}`}>
+      <div className={`card-corner card-corner--tl absolute top-1 left-1 flex flex-col items-center leading-none ${isRed ? 'suit-red' : 'suit-black'}`}>
         {corner}
       </div>
       {/* bottom-right index (rotated) */}
-      <div className={`absolute bottom-1 right-1 rotate-180 flex flex-col items-center leading-none ${isRed ? 'suit-red' : 'suit-black'}`}>
+      <div className={`card-corner card-corner--br absolute bottom-1 right-1 rotate-180 flex flex-col items-center leading-none ${isRed ? 'suit-red' : 'suit-black'}`}>
         {corner}
       </div>
       {/* center pip */}
