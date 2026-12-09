@@ -203,6 +203,89 @@
 }
 
 /* --------------------------------------------------------------------------
+   CLUBE VERDE (padrão da casa)
+   Feltro verde iluminado no centro, aro de couro acolchoado, cartas de índice grande,
+   pote em dourado e saldos em azul. O resto da interface segue o grafite do Submundo
+   (botões prata, placas escuras): as regras `.theme-submundo` de globals.css valem aqui também.
+   -------------------------------------------------------------------------- */
+.theme-clube {
+  --bg-gradient: radial-gradient(120% 90% at 50% 45%, #2a2d32 0%, #16181b 55%, #0a0b0c 100%);
+  --bg-solid: #0a0b0c;
+  --accent: #c9ced6;
+  --accent-soft: rgba(201, 206, 214, 0.14);
+  --text-primary: #f1f2f4;
+  --text-muted: #9aa1ab;
+
+  --table-bg: rgba(18, 20, 24, 0.9);
+  --table-border: #0b0b0d;
+  --table-felt: radial-gradient(62% 70% at 50% 42%, #2f9a4f 0%, #237c3d 38%, #17592b 72%, #0e3d1d 100%);
+  --table-rim: linear-gradient(180deg, #3a3b3f 0%, #1d1e21 18%, #131416 60%, #0b0b0d 100%);
+  --table-glow: 0 0 0 rgba(0, 0, 0, 0);
+  --table-emblem-opacity: 0.12;
+
+  --card-bg: #ffffff;
+  --card-text: #16181c;
+  --card-suit-red: #d0202a;
+  --card-suit-black: #16181c;
+
+  --button-primary: #d5d9df;
+  --button-secondary: #3a3f48;
+
+  --pot-bg: rgba(0, 0, 0, 0.42);
+  --winner-text: #ffd56a;
+  --winner-font: var(--font-display);
+
+  --sidebet-bg: rgba(10, 11, 14, 0.9);
+  --sidebet-border: rgba(240, 200, 110, 0.35);
+  --sidebet-text: #f0e2c0;
+
+  --handinfo-bg: rgba(8, 9, 12, 0.9);
+  --handinfo-border: rgba(201, 206, 214, 0.3);
+
+  --seat-bg: rgba(20, 22, 25, 0.96);
+  --seat-border: rgba(255, 255, 255, 0.1);
+  --ds-chips-text: #8cc4ff;
+
+  --panel-bg: rgba(14, 15, 18, 0.95);
+  --panel-border: rgba(201, 206, 214, 0.2);
+
+  --action-bar-bg: rgba(10, 11, 13, 0.88);
+  --action-bar-border: rgba(201, 206, 214, 0.22);
+  --raise-panel-bg: rgba(10, 11, 13, 0.96);
+
+  --scrollbar-track: rgba(255, 255, 255, 0.04);
+  --scrollbar-thumb: rgba(201, 206, 214, 0.45);
+}
+
+/* Aro de couro: volume com brilho em cima e sombra embaixo */
+.theme-clube .game-table {
+  border-color: #050506 !important;
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.75), inset 0 3px 0 rgba(255, 255, 255, 0.12), inset 0 -6px 12px rgba(0, 0, 0, 0.8) !important;
+}
+.theme-clube .game-table::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 22%); }
+/* Feltro: textura de tecido por cima do degradê e sombra do aro sobre o pano */
+.theme-clube .game-table > div {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"),
+    var(--table-felt) !important;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55), inset 0 14px 34px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* Cartas de índice grande: valor grande no canto, naipe pequeno embaixo dele e naipe grande no canto oposto */
+.theme-clube .card-size:has(.card-corner) { container-type: inline-size; background: linear-gradient(180deg, #ffffff 0%, #f3f3f0 100%); }
+.theme-clube .card-corner--br { display: none !important; }
+.theme-clube .card-corner--tl { top: 5% !important; left: 9% !important; align-items: center; }
+.theme-clube .card-corner--tl .card-idx { font-size: 44cqw !important; letter-spacing: -0.05em; font-weight: 800; }
+.theme-clube .card-corner--tl svg { width: 25cqw !important; height: 25cqw !important; margin-top: 4cqw; }
+.theme-clube .card-pip { align-items: flex-end !important; justify-content: flex-end !important; padding: 0 7% 5% 0; }
+.theme-clube .card-pip svg { width: 52cqw !important; height: 52cqw !important; }
+
+/* Pote em dourado sobre o feltro */
+.theme-clube .pot-pill { background: rgba(0, 0, 0, 0.42) !important; border-color: rgba(240, 200, 110, 0.3) !important; color: #f0c86e !important; }
+.theme-clube .pot-pill b { color: #ffe3a1; }
+
+/* --------------------------------------------------------------------------
    EMERALD ROYALE
    -------------------------------------------------------------------------- */
 .theme-emerald {
@@ -690,3 +773,5 @@
 .chat-quick-btn:hover {
   background: rgba(255, 255, 255, 0.12);
 }
+/* Aro mais grosso que nos outros temas, como um acolchoado de verdade */
+.theme-clube .game-table { padding: clamp(10px, 1.5vw, 24px) !important; }

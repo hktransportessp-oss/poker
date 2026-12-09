@@ -3,10 +3,11 @@ import Avatar, { AVATAR_LABELS, AVATAR_IDS, normalizeAvatarId } from './Avatar.j
 import { API_BASE } from '../constants.js';
 import { patternDefs } from './Card.jsx';
 import MiniTable from './MiniTable.jsx';
-import { loadCardBack, saveCardBack } from '../utils/prefs.js';
+import { loadCardBack, saveCardBack, loadGamePref, saveGamePref } from '../utils/prefs.js';
 
 export const THEME_OPTIONS = [
-  { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
+  { id: 'clube', name: 'Clube Verde (padrão)', swatch: 'linear-gradient(135deg, #0e3d1d 0%, #2f9a4f 60%, #1d1e21 100%)' },
+    { id: 'submundo', name: 'Submundo (grafite e prata)', swatch: 'linear-gradient(135deg, #2b2e34 0%, #d3d7dc 100%)' },
   { id: 'midnight', name: 'Meia-noite Dourada', swatch: 'linear-gradient(135deg, #0b0f1c 0%, #c9a227 100%)' },
   { id: 'emerald', name: 'Esmeralda Real', swatch: 'linear-gradient(135deg, #051d13 0%, #b08d3e 100%)' },
   { id: 'crimson', name: 'Dinastia Carmesim', swatch: 'linear-gradient(135deg, #17060b 0%, #caa04a 100%)' },
@@ -25,7 +26,15 @@ function Back({ id, w = 36, h = 52 }) {
     <div style={{ width: '100%', height: '100%', borderRadius: 3, background: def.bg }} /></div>;
 }
 
-/** Aparência: escolha de tema e verso da carta, com prévia ao vivo (a escolha é salva no navegador). */
+const GAME_OPTIONS = [
+  { id: 'sound', label: 'Sons do jogo', on: 'Ligados', off: 'Desligados' },
+  { id: 'performance', label: 'Animações reduzidas', on: 'Ligado: a mesa fica mais rápida', off: 'Desligado: animações completas' },
+  { id: 'seatViewFixed', label: 'Meu lugar na mesa', on: 'Sempre embaixo', off: 'Gira com a mesa' },
+  { id: 'beginner', label: 'Modo Noob', on: 'Mostra chance de vitória e dicas', off: 'Desligado' },
+];
+
+/** Área do cliente: mesa (tema), verso da carta, retrato e preferências do jogo, com prévia ao vivo.
+ *  A mesa não tem mais menu de aparência: tudo é escolhido aqui e vale na próxima mesa aberta. */
 export default function AppearanceModal({ theme, onThemeChange, onCardBackChange, onClose }) {
   const [back, setBack] = useState(() => loadCardBack());
   const [avatar, setAvatar] = useState(null);
@@ -40,15 +49,17 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
     fetch(`${API_BASE}/api/avatar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, avatar: k }) }).catch(() => {});
   };
   const pickBack = (id) => { setBack(id); saveCardBack(id); onCardBackChange?.(id); };
+  const [game, setGame] = useState(() => Object.fromEntries(GAME_OPTIONS.map((o) => [o.id, loadGamePref(o.id)])));
+  const flip = (id) => setGame((g) => { const v = !g[id]; saveGamePref(id, v); return { ...g, [id]: v }; });
   return (
-    <div className="fixed inset-0 flex items-end sm:items-center justify-center p-3" style={{ zIndex: 100, background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Aparência">
+    <div className="fixed inset-0 flex items-end sm:items-center justify-center p-3" style={{ zIndex: 100, background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Mesa, baralho e jogo">
       <div className="w-full rounded-xl p-4 overflow-y-auto" style={{ maxWidth: 420, maxHeight: '90vh', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)' }}>Aparência</h3>
+          <h3 className="font-semibold text-lg">Mesa, baralho e jogo</h3>
           <button onClick={onClose} aria-label="Fechar" className="rounded-lg" style={{ minHeight: 44, minWidth: 44, border: '1px solid var(--panel-border)' }}>✕</button>
         </div>
         <div className="mb-4" data-testid="appearance-preview"><MiniTable height={170} backDef={patternDefs[back]} /></div>
-        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Tema</div>
+        <div className="text-sm font-semibold mb-2">Mesa</div>
         <div className="grid grid-cols-2 gap-2 mb-4">
           {THEME_OPTIONS.map((t) => (
             <button key={t.id} onClick={() => onThemeChange(t.id)} aria-pressed={theme === t.id} data-testid={`theme-${t.id}`}
@@ -58,7 +69,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
             </button>
           ))}
         </div>
-        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Verso da carta</div>
+        <div className="text-sm font-semibold mb-2">Verso da carta</div>
         <div className="grid grid-cols-3 gap-2">
           {CARD_BACK_OPTIONS.map((c) => (
             <button key={c.id} onClick={() => pickBack(c.id)} aria-pressed={back === c.id} data-testid={`back-${c.id}`}
@@ -69,7 +80,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
         </div>
         {avatar && (
           <>
-            <div className="text-xs uppercase tracking-wider mb-2 mt-4" style={{ color: 'var(--text-muted)' }}>Retrato na mesa</div>
+            <div className="text-sm font-semibold mb-2 mt-4">Retrato na mesa</div>
             <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Retrato na mesa">
               {AVATAR_IDS.map((k) => (
                 <button key={k} role="radio" aria-checked={avatar === k} onClick={() => pickAvatar(k)} data-testid={`avatar-${k}`}
@@ -81,7 +92,19 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
             <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Salvo na sua conta: os outros jogadores veem o retrato escolhido na mesa.</p>
           </>
         )}
-        <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Sua escolha fica salva neste navegador.</p>
+        <div className="text-sm font-semibold mb-2 mt-5">Jogo</div>
+        <div className="flex flex-col gap-2" data-testid="game-prefs">
+          {GAME_OPTIONS.map((o) => (
+            <button key={o.id} type="button" role="switch" aria-checked={game[o.id]} onClick={() => flip(o.id)} data-testid={`pref-${o.id}`}
+              className="flex items-center justify-between gap-3 rounded-lg px-3 text-left" style={{ minHeight: 52, border: '1px solid var(--panel-border)', background: game[o.id] ? 'var(--accent-soft)' : 'transparent' }}>
+              <span className="flex flex-col"><span className="text-sm font-medium">{o.label}</span><span className="text-xs" style={{ color: 'var(--text-muted)' }}>{game[o.id] ? o.on : o.off}</span></span>
+              <span aria-hidden="true" className="relative inline-block rounded-full" style={{ width: 40, height: 24, flex: 'none', background: game[o.id] ? 'var(--ds-turn)' : 'rgba(255,255,255,.14)' }}>
+                <span className="absolute rounded-full" style={{ top: 3, left: game[o.id] ? 19 : 3, width: 18, height: 18, background: '#fff', transition: 'left .15s' }} />
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Fica salvo neste navegador e vale a partir da próxima mesa que você abrir.</p>
       </div>
     </div>
   );
