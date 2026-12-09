@@ -18,10 +18,15 @@ with sync_playwright() as p:
         txt = pg.inner_text('body')
         check(pg.evaluate('document.documentElement.scrollWidth') <= w, f'{w}x{h}: sem rolagem horizontal')
         check('Mesa de demonstração' not in txt, f'{w}x{h}: sem "Mesa de demonstração"')
-        check('Texas Hold’em' in txt and 'Pote · 1.200 fichas' in txt and '18+' in txt or 'Proibido para menores de 18 anos' in txt, f'{w}x{h}: título, pote e aviso 18+')
+        check('Texas Hold’em entre amigos' in txt and 'Proibido para menores de 18 anos' in txt, f'{w}x{h}: título e aviso 18+')
+        check('Source Serif' not in pg.evaluate("getComputedStyle(document.querySelector('.arena')).fontFamily"), f'{w}x{h}: home em Outfit')
+        # primeira dobra: a mesa e o botão Criar conta aparecem sem rolar (celular em retrato e desktop)
+        if h >= 640 and w <= h or w >= 900:
+            reg = pg.get_by_test_id('arena-register').bounding_box(); nav_y = pg.locator('.arena-nav').bounding_box()['y']
+            check(reg['y'] + reg['height'] <= nav_y + 1 if w < 900 else reg['y'] + reg['height'] <= h, f'{w}x{h}: Criar conta visível sem rolar')
         # só o chip central do menu diz "Jogar": nenhum outro botão visível com esse texto
         check(pg.get_by_role('button', name='Jogar', exact=True).count() == 1, f'{w}x{h}: único botão "Jogar" (menu)')
-        check(pg.locator('.pill, .arena-grid, .arena-foot-grid').count() == 0, f'{w}x{h}: sem filtros, grade nem colunas do rodapé')
+        check(pg.locator('.pill, .arena-grid').count() == 0, f'{w}x{h}: sem filtros nem grade de mesas')
         navbtns = pg.locator('.arena-nav button')
         check(navbtns.count() == 5, f'{w}x{h}: cinco itens no menu')
         small = [i for i in range(navbtns.count()) if (lambda r: r['width'] < 44 or r['height'] < 44)(navbtns.nth(i).bounding_box())]
@@ -29,8 +34,8 @@ with sync_playwright() as p:
         # menu fixo não cobre o aviso 18+ nem o copyright ao rolar até o fim
         pg.evaluate('window.scrollTo(0, document.body.scrollHeight)'); pg.wait_for_timeout(200)
         nav_top = pg.locator('.arena-nav').bounding_box()['y']
-        copy_bottom = pg.locator('.arena-copy').bounding_box(); legal = pg.locator('.arena-legal').bounding_box()
-        check(legal['y'] + legal['height'] <= nav_top + 1, f'{w}x{h}: menu não cobre rodapé')
+        copy = pg.locator('.arena-copy').bounding_box()
+        check(copy['y'] + copy['height'] <= nav_top + 1, f'{w}x{h}: menu não cobre rodapé')
         pg.screenshot(path=f'docs/screenshots/nova_home/qa_{w}x{h}.png')
         pg.close()
     # navegação (visitante): itens abrem o login existente
