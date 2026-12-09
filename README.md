@@ -14,7 +14,7 @@ Plataforma de Texas Hold'em online, em tempo real, para 2 a 10 jogadores. Todo o
 - **Lobby de mesas:** mesas públicas ou com senha, lista de espera, chat geral e jogadores online.
 - **Dealer com personalidade:** comenta cada jogada com humor.
 - **Apostas paralelas** para quem já desistiu da mão, **conquistas**, **ranking**, **histórico de mãos** e **Modo Noob** (chance de vitória e dicas).
-- **Seis temas**, versos de carta personalizáveis, sons e animações.
+- **Mesa Clube Verde** como padrão e outros sete temas, versos de carta, retratos, sons e animações, escolhidos no salão em **☰ → Mesa, baralho e jogo**. Dentro da mesa ficam só o chat e **Encerrar partida**.
 - **Segurança:** embaralhamento criptográfico, limite de tentativas de login, validação de todas as ações no servidor.
 
 ## Publicar numa VPS
@@ -71,7 +71,7 @@ Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Fa
 
 * **Mesas oficiais:** no painel, aba **Mesas oficiais**. Escolha a sala, o tipo (mesa livre ou torneio), fichas, blinds e senha opcional. Elas ficam sempre abertas e voltam sozinhas quando o servidor reinicia.
 * **Torneio:** inscrição = sentar na mesa até o início. Defina data/hora de início (ou o dono usa **Iniciar torneio agora**); depois de começar não entram mais inscritos. Os blinds sobem a cada N minutos (definido na criação) e valem a partir da mão seguinte. Ao final aparece a **classificação final**; quem sai no meio é eliminado na pior posição livre.
-* **Convite por link:** dentro da mesa, **Configurações → Copiar link de convite**. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
+* **Convite por link:** no salão, botão **Convidar** no cartão da mesa. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
 * **Regras e problemas:** botão **Regras e ajuda** no salão e na mesa. Para receber relatos de problemas, defina `VITE_SUPPORT_EMAIL` ou `VITE_SUPPORT_URL` no build do site.
 
 ## Publicação, dados e backup

@@ -16,7 +16,8 @@ Sistema visual do Submundo Poker (Texas Hold'em com fichas virtuais, sem dinheir
   2. Contraste forte onde se decide (cartas, valores, botões); matizes discretos no resto.
   3. Uma única cor de "estado": o verde discreto marca de quem é a vez. Vermelho só para risco (Desistir, tempo acabando); âmbar só para aviso.
   4. Os assentos não mudam de lugar durante a mão. O jogador local fica embaixo.
-- **Temas:** `submundo` (padrão), `midnight`, `emerald`, `crimson`, `frost`, `neon`, `aurora`. Todos preenchem as mesmas variáveis; só o `submundo` é normativo neste documento.
+- **Temas:** `clube` (Clube Verde, **padrão** desde dez/2026), `submundo`, `midnight`, `emerald`, `crimson`, `frost`, `neon`, `aurora`. Todos preenchem as mesmas variáveis. O `clube` usa a interface do `submundo` (botões prata, placas grafite: as regras `.theme-submundo` valem para os dois) e muda só a mesa: feltro verde iluminado no centro com textura de tecido, aro de couro acolchoado mais grosso, cartas de índice grande (valor grande no canto, naipe grande no canto oposto), pote em dourado `#f0c86e` e saldos em azul `#8cc4ff`. Quem nunca escolheu tema vê o `clube`; escolhas feitas são respeitadas.
+- **Menu da mesa:** dentro da partida só existem o **chat** e **Encerrar partida** (seta do cabeçalho no celular, botão no canto superior direito no desktop), que abre uma confirmação explicando o que acontece com as fichas. Dono da mesa e administrador veem ali também Pausar e Reiniciar. Mesa, verso, retrato, som, animações, visão da mesa e Modo Noob ficam na área do cliente (salão → ☰ → **Mesa, baralho e jogo**) e valem a partir da próxima mesa aberta. "Mãos anteriores" fica no chat; o convite por link, no cartão da mesa no salão.
 
 ## 2. Color Palette & Roles
 
@@ -91,9 +92,9 @@ Valores grandes são abreviados (1,2K · 3M) nos assentos e escritos por extenso
 
 **Barra de espera** (`.wait-bar`): quando não é a vez, ocupa o lugar dos botões com "Vez de <nome>" para a mesa não pular.
 
-**Cabeçalho da partida (celular):** marca (46 px) + linha com voltar · nome da mesa · blinds · chat · engrenagem (todos ≥ 44 px).
+**Cabeçalho da partida (celular):** marca (46 px) + linha com seta (Encerrar partida) · nome da mesa · blinds · chat (todos ≥ 44 px). Sem engrenagem.
 
-**Prévia de temas** (`AppearanceModal` + `MiniTable`): miniatura de mesa com 6 lugares, cinco cartas e pote, renderizada com as variáveis do próprio tema (classe `theme-<id>`); uma miniatura por tema e uma grande para o tema ativo, mais o verso da carta. Aberta no lobby (☰ → Aparência) e na partida (engrenagem → Aparência). A escolha é salva no navegador.
+**Prévia de temas** (`AppearanceModal` + `MiniTable`): miniatura de mesa com 6 lugares, cinco cartas e pote, renderizada com as variáveis do próprio tema (classe `theme-<id>`); uma miniatura por tema e uma grande para o tema ativo, mais o verso da carta e as preferências do jogo. Aberta só no salão (☰ → Mesa, baralho e jogo, ou tocando no retrato). A escolha é salva no navegador.
 
 ## 5. Layout Principles
 
@@ -162,7 +163,7 @@ Desfoque (`backdrop-filter`) só em painéis; o modo desempenho remove efeitos p
 
 ## Página inicial (visitante)
 
-- **Mesma identidade do jogo:** grafite, prata e Outfit; nada de azul, dourado ou madeira. Os valores ficam em `styles/arena.css` (fixos: a vitrine usa sempre o tema padrão, seja qual for o tema salvo no navegador).
+- **Mesma identidade do jogo:** fundo grafite, Outfit, e a mesa no estilo Clube Verde (feltro verde, aro de couro, pote dourado, saldos azuis); nada de azul royal ou madeira. Os valores ficam em `styles/arena.css` (fixos: a vitrine usa sempre o tema padrão, seja qual for o tema salvo no navegador).
 - **Primeira dobra:** título "Texas Hold’em entre amigos", uma frase do que é o Submundo, a mesa e os botões **Ver as regras** (grafite) e **Criar conta** (prata). Cabem antes do menu inferior de 320 × 640 para cima.
 - **Mesa da home** (`components/HomeTable.jsx`): mão fictícia vista do seu lugar, no desenho da mesa real (feltro grafite, aro prata, retratos do jogo, cinco lugares de cartas comunitárias, selo "Sua vez"). O único movimento automático é o flop sendo distribuído e a vez acendendo; com movimento reduzido fica tudo parado.
 - **Como funciona:** três fatos reais com naipes desenhados (fichas de treino, mesas e torneios, salas do grupo). Se a vitrine pública (`/api/arena`) tiver mesas abertas ou torneio marcado, aparece uma linha com as contagens, sem nomes.
