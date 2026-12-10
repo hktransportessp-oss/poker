@@ -4,6 +4,7 @@ import * as wallet from '../wallet.js';
 import * as purchased from '../purchased/purchasedWallet.js';
 import * as tournaments from '../tournaments.js';
 import * as rg from '../rg.js';
+import * as kyc from '../kyc.js';
 import * as security from '../security.js';
 import * as timerUtils from '../utils/timerUtils.js';
 import { syncTrainingMode, seatedBot } from '../bots/policy.js';
@@ -178,6 +179,9 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
       return err('buyin_range', `A entrada nesta mesa é de ${minBuyIn.toLocaleString('pt-BR')} a ${maxBuyIn.toLocaleString('pt-BR')} fichas.`);
     }
     if (tableWallet === 'purchased') {
+      // Cadastro completo (documento com selfie, e-mail e celular) antes de jogar com fichas compradas
+      const ready = kyc.moneyReady(client.userId);
+      if (ready.error) return err(ready.error, ready.message);
       // Limite de perda do dia escolhido pelo jogador
       const lossOk = rg.canBuyIn(client.userId, buyIn);
       if (lossOk.error) return err(lossOk.error, lossOk.message);

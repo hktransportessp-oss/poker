@@ -5,6 +5,7 @@ import { userFromToken, rateLimit } from '../auth.js';
 import { getBalance, bonusReadyAt, walletSummary } from '../wallet.js';
 import * as pw from './purchasedWallet.js';
 import * as rg from '../rg.js';
+import * as kyc from '../kyc.js';
 import * as packagesDb from '../packages.js';
 import { processWebhook, sandboxConfirm } from './payments.js';
 import * as withdrawals from './withdrawals.js';
@@ -64,6 +65,8 @@ export function createPurchasedRouters() {
   api.post('/purchases/create', rateLimit(10, 60_000), (req, res) => {
     const u = user(req, res); if (!u) return;
     // Jogo responsável: pausa, autoexclusão e limites de compra do próprio jogador
+    const ready = kyc.moneyReady(u.id);
+    if (ready.error) return res.status(403).json({ error: ready.error, message: ready.message });
     const pkg = packagesDb.getById(req.body?.packageId);
     const ok = rg.canBuy(u.id, pkg?.priceCents || 0);
     if (ok.error) return res.status(403).json({ error: ok.error, message: ok.message });
@@ -97,6 +100,8 @@ export function createPurchasedRouters() {
   });
   api.post('/withdrawals/request', rateLimit(6, 60_000), async (req, res) => {
     const u = user(req, res); if (!u) return;
+    const ready = kyc.moneyReady(u.id);
+    if (ready.error) return res.status(403).json({ error: ready.error, message: ready.message });
     const r = await withdrawals.request(u.id, req.body?.cents);
     if (r.error) return wdFail(res, r, r.error === 'withdrawals_disabled' || r.error === 'identity_required' ? 403 : r.error === 'ledger_unavailable' ? 503 : 400);
     res.json(r);

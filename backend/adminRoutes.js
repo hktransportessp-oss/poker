@@ -19,6 +19,7 @@ import * as rg from './rg.js';
 import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
 import * as support from './support.js';
+import * as kyc from './kyc.js';
 import * as rakeback from './rakeback.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -376,6 +377,23 @@ export function createAdminRouter(hooks = {}) {
   router.post('/security-check', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
+  // Cadastros: documentos com selfie aguardando revisão
+  router.post('/kyc-queue', (req, res) => { if (!ownerOnly(req, res)) return; res.json({ users: kyc.adminQueue(req.body?.status || 'submitted') }); });
+  router.post('/kyc-document', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const d = kyc.readDocument(req.body?.id);
+    if (!d) return fail(res, 'not_found', 404);
+    settings.logAudit(req.admin, 'kyc_view_document', { targetType: 'document', targetId: String(req.body?.id) });
+    res.set('Cache-Control', 'no-store').json({ mime: d.mime, data: d.data.toString('base64') });
+  });
+  router.post('/kyc-review', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = kyc.review(String(req.body?.userId || ''), req.body?.decision, req.admin.username, req.body?.reason);
+    if (r.error) return fail(res, r.error, 400);
+    settings.logAudit(req.admin, `kyc_${req.body.decision}`, { targetType: 'user', targetId: String(req.body.userId), detail: String(req.body?.reason || '').slice(0, 200) });
+    res.json(r);
   });
 
   // Suporte: chamados dos jogadores

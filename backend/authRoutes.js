@@ -1,12 +1,13 @@
 // backend/authRoutes.js
 import express from 'express';
-import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar, correctIdentity } from './auth.js';
+import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar, correctIdentity, retryVerification } from './auth.js';
 import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
 import * as house from './house.js';
 import * as security from './security.js';
 import * as rg from './rg.js';
+import * as kyc from './kyc.js';
 import * as playerStats from './playerStats.js';
 import * as rakeback from './rakeback.js';
 import * as support from './support.js';
@@ -22,6 +23,12 @@ export function createAuthRouter(hooks = {}) {
   const purchased = createPurchasedRouters();
   router.use('/payments/webhook', purchased.webhook); // corpo cru: antes do express.json
   router.use('/payouts/webhook', purchased.payoutWebhook);
+  // Fotos do documento e selfie: corpo maior, só nesta rota
+  router.post('/account/documents/upload', rateLimit(20, 60_000), express.json({ limit: '8mb' }), (req, res) => {
+    const u = userFromToken(req.body?.token); if (!u) return res.status(401).json({ error: 'invalid_session' });
+    const r = kyc.uploadDocument(u.id, { kind: req.body?.kind, docType: req.body?.docType, data: req.body?.data });
+    res.status(r.error ? 400 : 200).json(r);
+  });
   router.use(express.json({ limit: '4kb' }));
   router.use(purchased.api);
 
@@ -32,8 +39,9 @@ export function createAuthRouter(hooks = {}) {
     const r = await register({
       username: req.body?.username, password: req.body?.password, avatar: req.body?.avatar,
       fullName: req.body?.fullName, cpf: req.body?.cpf, birthDate: req.body?.birthDate,
+      email: req.body?.email, phone: req.body?.phone, address: req.body?.address, declarations: req.body?.declarations,
     });
-    res.status(r.error ? (r.error === 'cpf_taken' ? 409 : 400) : 200).json(r);
+    res.status(r.error ? (['cpf_taken', 'email_taken', 'phone_taken'].includes(r.error) ? 409 : 400) : 200).json(r);
   });
   router.post('/verification/correct', rateLimit(5, 60_000), async (req, res) => {
     const r = await correctIdentity({
@@ -73,6 +81,23 @@ export function createAuthRouter(hooks = {}) {
   });
   // ---- Jogo responsável: o próprio jogador consulta e define limites, pausa e autoexclusão ----
   const rgUser = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  // Meu cadastro: situação, contato, códigos, endereço/declarações, dados pessoais e envio dos documentos
+  const acc = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  const reply = (res, r) => res.status(r.error ? (['email_taken', 'phone_taken', 'cpf_taken'].includes(r.error) ? 409 : 400) : 200).json(r);
+  router.post('/account/status', rateLimit(60, 60_000), (req, res) => { const u = acc(req, res); if (u) res.json(kyc.status(u.id)); });
+  router.post('/account/contact', rateLimit(10, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.setContact(u.id, { email: req.body?.email, phone: req.body?.phone })); });
+  router.post('/account/send-code', rateLimit(6, 60_000), async (req, res) => { const u = acc(req, res); if (u) reply(res, await kyc.sendCode(u.id, req.body?.channel)); });
+  router.post('/account/confirm-code', rateLimit(15, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.confirmCode(u.id, req.body?.channel, req.body?.code)); });
+  router.post('/account/profile', rateLimit(10, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.saveProfile(u.id, { address: req.body?.address, declarations: req.body?.declarations })); });
+  router.post('/account/identity', rateLimit(5, 60_000), async (req, res) => {
+    const u = acc(req, res); if (!u) return;
+    const r = kyc.saveIdentity(u.id, { fullName: req.body?.fullName, cpf: req.body?.cpf, birthDate: req.body?.birthDate });
+    if (r.error) return reply(res, r);
+    const v = await retryVerification(u.id).catch(() => ({}));
+    res.json({ ok: true, verification: v.verification || 'pending' });
+  });
+  router.post('/account/documents/submit', rateLimit(5, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.submitDocuments(u.id)); });
+
   // Estatísticas, rakeback e suporte do próprio jogador
   const me = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
   router.post('/me/stats', rateLimit(40, 60_000), (req, res) => { const u = me(req, res); if (u) res.json(playerStats.statsOf(u.id)); });
@@ -143,6 +168,10 @@ export function createAuthRouter(hooks = {}) {
     if (!rooms.canAccess(u.id, u.isAdmin, t.room_id)) return res.status(403).json({ error: 'no_room_access' });
     const play = rg.canPlay(u.id);
     if (play.error) return res.status(403).json({ error: play.error, message: play.message });
+    if (t.entry_wallet === 'purchased') {
+      const ready = kyc.moneyReady(u.id);
+      if (ready.error) return res.status(403).json({ error: ready.error, message: ready.message });
+    }
     const r = await tournaments.register(t.id, u, req.body.expect && typeof req.body.expect === 'object' ? req.body.expect : null);
     if (r.error) return res.status(400).json({ error: r.error });
     hooks.tournamentChanged?.();

@@ -429,3 +429,40 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_rakeback_user ON rakeback_claims(user_id, wallet, until);
 `);
 db.exec('PRAGMA user_version = 12;');
+
+// v13: cadastro completo (contato, endereço, declarações) e verificação de documentos com selfie.
+addColumn('users', 'kyc_profile', 'TEXT');           // 'complete' = conta criada (ou completada) no cadastro completo
+addColumn('users', 'email', 'TEXT');
+addColumn('users', 'email_verified_at', 'INTEGER');
+addColumn('users', 'phone', 'TEXT');
+addColumn('users', 'phone_verified_at', 'INTEGER');
+addColumn('users', 'terms_version', 'TEXT');
+addColumn('users', 'terms_at', 'INTEGER');
+addColumn('users', 'marketing_opt_in', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'kyc_status', "TEXT NOT NULL DEFAULT 'none'"); // none | submitted | approved | rejected
+addColumn('users', 'kyc_reason', 'TEXT');
+addColumn('users', 'kyc_submitted_at', 'INTEGER');
+addColumn('users', 'kyc_reviewed_at', 'INTEGER');
+addColumn('users', 'kyc_reviewed_by', 'TEXT');
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL;
+  -- Endereço e declarações: dados pessoais, fora das listas e do estado da mesa (como user_identity).
+  CREATE TABLE IF NOT EXISTS user_profile (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    cep TEXT NOT NULL, street TEXT NOT NULL, number TEXT NOT NULL, complement TEXT, district TEXT NOT NULL, city TEXT NOT NULL, uf TEXT NOT NULL,
+    nationality TEXT NOT NULL DEFAULT 'BR', occupation TEXT, pep INTEGER NOT NULL DEFAULT 0, pep_detail TEXT,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS verification_codes (
+    user_id TEXT NOT NULL, channel TEXT NOT NULL, target TEXT NOT NULL, code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL, sends_today INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, channel)
+  );
+  CREATE TABLE IF NOT EXISTS kyc_documents (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, doc_type TEXT,
+    mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, path TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_kyc_docs_user ON kyc_documents(user_id, kind, created_at);
+`);
+db.exec('PRAGMA user_version = 13;');
