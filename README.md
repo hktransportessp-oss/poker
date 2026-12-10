@@ -77,6 +77,7 @@ Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Fa
 * **Mesa e área do cliente:** banco de tempo, ausente com lugar guardado, estatísticas (VPIP/PFR) e nível, rakeback opcional, chamados para a casa e filtro de mesas. Detalhes em `docs/RECURSOS_DA_MESA.md`.
 * **Cadastro completo:** `REGISTRATION_MODE=complete` pede contato, endereço, PEP e aceites; e-mail e celular com código; documento com selfie revisado pela casa; fichas compradas só com cadastro completo. Detalhes em `docs/CADASTRO_COMPLETO.md`.
 * **App e notificações:** PWA instalável (Android e iPhone), push com VAPID, caixa de mensagens, campanhas segmentadas e painel de instalações. Detalhes e regras de Cloudflare/Nginx em `docs/PWA_E_NOTIFICACOES.md`.
+* **Acessibilidade:** texto de 100% a 200%, alto contraste, menos movimento e avisos para leitor de tela (Aparência → Acessibilidade); ranking das mãos no chat da mesa.
 * **Convite por link:** no salão, botão **Convidar** no cartão da mesa. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
 * **Regras e problemas:** botão **Regras e ajuda** no salão e na mesa. Para receber relatos de problemas, defina `VITE_SUPPORT_EMAIL` ou `VITE_SUPPORT_URL` no build do site.
 

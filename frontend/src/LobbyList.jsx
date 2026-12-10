@@ -3,19 +3,9 @@ import { API_BASE } from './constants.js';
 import Logo from './components/Logo.jsx';
 import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
-import AppearanceModal from './components/AppearanceModal.jsx';
-import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
-import StatsModal from './components/StatsModal.jsx';
-import AccountModal from './components/AccountModal.jsx';
-import AppNotificationsModal from './components/AppNotificationsModal.jsx';
-import InboxModal from './components/InboxModal.jsx';
-import SupportModal from './components/SupportModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import LedgerModal from './components/LedgerModal.jsx';
-import HelpModal from './components/HelpModal.jsx';
-import CreateLobbyModal from './CreateLobbyModal.jsx';
 import {
   IconUsers,
   IconCards,
@@ -26,6 +16,20 @@ import {
   IconLogout,
   SuitSpade,
 } from './components/icons.jsx';
+
+import { lazyComponent } from './utils/lazyComponent.jsx';
+
+// Telas abertas pelo menu: baixadas só quando o jogador abre
+const AppearanceModal = lazyComponent(() => import('./components/AppearanceModal.jsx'));
+const ResponsibleGamingModal = lazyComponent(() => import('./components/ResponsibleGamingModal.jsx'));
+const StatsModal = lazyComponent(() => import('./components/StatsModal.jsx'));
+const AccountModal = lazyComponent(() => import('./components/AccountModal.jsx'));
+const AppNotificationsModal = lazyComponent(() => import('./components/AppNotificationsModal.jsx'));
+const InboxModal = lazyComponent(() => import('./components/InboxModal.jsx'));
+const SupportModal = lazyComponent(() => import('./components/SupportModal.jsx'));
+const LedgerModal = lazyComponent(() => import('./components/LedgerModal.jsx'));
+const HelpModal = lazyComponent(() => import('./components/HelpModal.jsx'));
+const CreateLobbyModal = lazyComponent(() => import('./CreateLobbyModal.jsx'));
 
 function formatChips(amount) {
   if (amount >= 1_000_000) return (amount / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -504,7 +508,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </div>
         )}
         {lobbyTab === 'mesas' && (
-          <div className="flex items-center justify-between gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--panel-border)' }}>
+          <div className="flex items-center justify-between gap-3 mb-4 pb-3 flex-wrap" style={{ borderBottom: '1px solid var(--panel-border)' }}>
             <h2 className="lobby-h2">Mesas disponíveis</h2>
             <button onClick={() => setShowCreateModal(true)} disabled={!selectedRoom} title={selectedRoom ? undefined : 'Escolha uma sala primeiro'}
               className="lobby-outline-btn" data-testid="create-table"><IconPlus /> <span>Criar mesa</span></button>

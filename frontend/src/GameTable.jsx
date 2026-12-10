@@ -697,6 +697,7 @@ export default function GameTable({
         )}
 
         <GameOverlays
+          closeChat={() => setShowChat(false)}
           gameState={gameState}
           currentPlayer={currentPlayer}
           isPaused={isPaused}

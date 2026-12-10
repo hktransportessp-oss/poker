@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { API_BASE } from '../constants.js';
-import { REG_ERRORS } from './RegisterWizard.jsx';
+import { REG_ERRORS } from './registrationErrors.js';
 
 const post = async (path, body = {}) => {
   const r = await fetch(`${API_BASE}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), ...body }) });

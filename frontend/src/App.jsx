@@ -4,18 +4,22 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import GameTable from './GameTable.jsx';
 import LobbyList from './LobbyList.jsx';
-import AdminPanel from './AdminPanel.jsx';
 import Logo from './components/Logo.jsx';
 import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
 import { deviceId } from './utils/device.js';
-import RegisterWizard from './components/RegisterWizard.jsx';
 import UpdateBanner from './components/UpdateBanner.jsx';
 import { reportStandaloneOpen } from './pwa/install.js';
 import { relinkPush } from './pwa/push.js';
 import { setSynced } from './pwa/sync.js';
 import RealityCheck from './components/RealityCheck.jsx';
+import { lazyComponent } from './utils/lazyComponent.jsx';
+import { applyA11y } from './utils/a11y.js';
+
+// Painel do administrador e cadastro completo ficam em arquivos separados: o jogador comum não baixa esse código.
+const AdminPanel = lazyComponent(() => import('./AdminPanel.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando o painel…</div>);
+const RegisterWizard = lazyComponent(() => import('./components/RegisterWizard.jsx'));
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -462,6 +466,9 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsSiteAdmin(false);
     setIsConnecting(false);
   }, [ws, setWs, setPlayerId, setPlayerName]);
+
+  // Acessibilidade: o tamanho do texto muda ao entrar e sair da mesa (na mesa fica no máximo 125%)
+  useEffect(() => { applyA11y(location.pathname); }, [location.pathname]);
 
   // Celular: ao voltar do segundo plano, desbloquear a tela ou trocar Wi-Fi/rede móvel, a conexão pode ter morrido sem aviso.
   // Confere com um ping; sem resposta em 3 s (ou socket fechado), reconecta já e o servidor reenvia o estado da mesa.

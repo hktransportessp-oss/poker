@@ -4,6 +4,7 @@ import { API_BASE } from '../constants.js';
 import { patternDefs } from './Card.jsx';
 import MiniTable from './MiniTable.jsx';
 import { loadCardBack, saveCardBack, loadGamePref, saveGamePref } from '../utils/prefs.js';
+import { loadA11y, saveA11y, TEXT_SCALES } from '../utils/a11y.js';
 
 export const THEME_OPTIONS = [
   { id: 'clube', name: 'Clube Verde (padrão)', swatch: 'linear-gradient(135deg, #0e3d1d 0%, #2f9a4f 60%, #1d1e21 100%)' },
@@ -105,7 +106,44 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
           ))}
         </div>
         <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Fica salvo neste navegador e vale a partir da próxima mesa que você abrir.</p>
+        <A11ySection />
       </div>
     </div>
   );
 }
+
+/** Acessibilidade: tamanho do texto, contraste, movimento e avisos para leitor de tela. Vale na hora, neste aparelho. */
+function A11ySection() {
+  const [a, setA] = useState(loadA11y);
+  const put = (patch) => setA(saveA11y(patch));
+  const SW = [
+    ['highContrast', 'Alto contraste', 'Textos e bordas mais fortes, foco bem visível'],
+    ['reduceMotion', 'Menos movimento', 'Sem animações de cartas e fichas'],
+    ['announce', 'Avisos para leitor de tela', 'Anuncia sua vez, as cartas da mesa e quem ganhou'],
+  ];
+  return (
+    <div data-testid="a11y-prefs">
+      <div className="text-sm font-semibold mb-2 mt-5">Acessibilidade</div>
+      <div className="text-xs mb-1" style={{ color: 'var(--text-muted)' }} id="a11y-size">Tamanho do texto</div>
+      <div className="grid grid-cols-4 gap-2 mb-1" role="radiogroup" aria-labelledby="a11y-size">
+        {TEXT_SCALES.map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={a.textScale === v} onClick={() => put({ textScale: v })} data-testid={`a11y-size-${v}`}
+            className="rounded-lg text-sm font-semibold" style={{ minHeight: 44, border: '1px solid var(--panel-border)', background: a.textScale === v ? 'var(--accent-soft)' : 'transparent' }}>{v}%</button>
+        ))}
+      </div>
+      <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Na mesa o texto vai até 125%, para as cartas e os lugares não se sobreporem.</p>
+      <div className="flex flex-col gap-2">
+        {SW.map(([id, label, hint]) => (
+          <button key={id} type="button" role="switch" aria-checked={!!a[id]} onClick={() => put({ [id]: !a[id] })} data-testid={`a11y-${id}`}
+            className="flex items-center justify-between gap-3 rounded-lg px-3 text-left" style={{ minHeight: 52, border: '1px solid var(--panel-border)', background: a[id] ? 'var(--accent-soft)' : 'transparent' }}>
+            <span className="flex flex-col"><span className="text-sm font-medium">{label}</span><span className="text-xs" style={{ color: 'var(--text-muted)' }}>{hint}</span></span>
+            <span aria-hidden="true" className="relative inline-block rounded-full" style={{ width: 40, height: 24, flex: 'none', background: a[id] ? 'var(--ds-turn)' : 'rgba(255,255,255,.14)' }}>
+              <span className="absolute rounded-full" style={{ top: 3, left: a[id] ? 19 : 3, width: 18, height: 18, background: '#fff' }} />
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+

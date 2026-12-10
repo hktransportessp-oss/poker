@@ -937,3 +937,15 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 .login-blefe { display: block; width: 100%; max-width: 360px; margin: 0 auto 16px; }
 .login-blefe img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 12px; }
 @media (max-height: 640px) { .login-blefe { max-width: 260px; } }
+
+/* Acessibilidade (Aparência → Acessibilidade) */
+html.a11y-contrast {
+  --text-muted: #e4e6eb;
+  --panel-border: rgba(255, 255, 255, 0.55);
+}
+html.a11y-contrast body { color: #fff; }
+html.a11y-contrast :focus-visible { outline: 3px solid #ffd54a !important; outline-offset: 2px; }
+html.a11y-contrast .suit-red { color: #ff4d4d !important; }
+html.a11y-reduce-motion *, html.a11y-reduce-motion *::before, html.a11y-reduce-motion *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+}

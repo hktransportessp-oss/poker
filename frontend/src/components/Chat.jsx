@@ -29,7 +29,7 @@ const QUICK_CHATS = [
   { text: 'Baralho frio' },
 ];
 
-export default function Chat({ messages, playerName, onSendMessage, onOpenHistory }) {
+export default function Chat({ messages, playerName, onSendMessage, onOpenHistory, onOpenRankings }) {
   const [input, setInput] = useState('');
   const [isVisible, setIsVisible] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -180,6 +180,10 @@ export default function Chat({ messages, playerName, onSendMessage, onOpenHistor
           {onOpenHistory && (
             <button type="button" onClick={(e) => { e.stopPropagation(); onOpenHistory(); }} data-testid="chat-history"
               className="ml-auto mr-2 text-xs underline underline-offset-2" style={{ color: 'var(--text-muted)', minHeight: 32 }}>Mãos anteriores</button>
+          )}
+          {onOpenRankings && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onOpenRankings(); }} data-testid="chat-rankings"
+              className={`${onOpenHistory ? '' : 'ml-auto '}mr-2 text-xs underline underline-offset-2`} style={{ color: 'var(--text-muted)', minHeight: 32 }}>Ranking das mãos</button>
           )}
           <span
             className="transition-transform duration-200"
