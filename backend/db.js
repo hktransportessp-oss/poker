@@ -402,3 +402,30 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS payout_events (provider TEXT NOT NULL, event_id TEXT NOT NULL, withdrawal_id TEXT, status TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (provider, event_id));
 `);
 db.exec('PRAGMA user_version = 11;');
+
+// v12: estatísticas do jogador, suporte e rakeback.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS player_stats (
+    user_id TEXT PRIMARY KEY, hands INTEGER NOT NULL DEFAULT 0, vpip INTEGER NOT NULL DEFAULT 0, pfr INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0, showdowns INTEGER NOT NULL DEFAULT 0, biggest_win INTEGER NOT NULL DEFAULT 0,
+    net_training INTEGER NOT NULL DEFAULT 0, net_purchased INTEGER NOT NULL DEFAULT 0, hands_purchased INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS support_tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+    lobby_id TEXT, hand_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, unread_user INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_tickets_user ON support_tickets(user_id, updated_at);
+  CREATE INDEX IF NOT EXISTS idx_tickets_status ON support_tickets(status, updated_at);
+  CREATE TABLE IF NOT EXISTS support_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, author TEXT NOT NULL, from_house INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_msgs ON support_messages(ticket_id, id);
+  CREATE TABLE IF NOT EXISTS rakeback_claims (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wallet TEXT NOT NULL, rake INTEGER NOT NULL, percent INTEGER NOT NULL,
+    amount INTEGER NOT NULL, since INTEGER NOT NULL, until INTEGER NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_rakeback_user ON rakeback_claims(user_id, wallet, until);
+`);
+db.exec('PRAGMA user_version = 12;');

@@ -90,9 +90,29 @@ export function handleAction(msg, ws, clients, lobbyManager, broadcastGameState,
   if (turn && turn.playerId === client.playerId && turn.startedAt) {
     try { security.recordActionTiming(client.userId, Date.now() - turn.startedAt); } catch { /* não atrapalha a jogada */ }
   }
+  if (turn && turn.playerId === client.playerId && turn.bank) {
+    const me = lobbyManager.getLobby(client.lobbyId)?.game.players.find((p) => p.id === client.playerId);
+    timerUtils.spendTimeBank(client.lobbyId, me);
+  }
   applyPlayerAction(lobbyManager, client.lobbyId, client.playerId, client.name, action, msg.amount, {
     clients, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer,
   });
+}
+
+/** Ausente / voltar: vale a partir da próxima mão. Só em mesas cash (em torneio as fichas seguem pagando os blinds). */
+export function handleSitOut(msg, ws, clients, lobbyManager, broadcastGameState, broadcastSystemMessage) {
+  const client = clients.get(ws);
+  if (!client || !client.lobbyId) return;
+  const lobby = lobbyManager.getLobby(client.lobbyId);
+  const p = lobby?.game.players.find((x) => x.id === client.playerId);
+  if (!lobby || !p || p.isSpectator) return;
+  if (lobby.settings.mode !== 'cash') { ws.send(JSON.stringify({ type: 'error', message: 'Em torneio não dá para ficar ausente: as fichas seguem na mesa.' })); return; }
+  const on = !!msg.on;
+  p.wantSitOut = on;
+  p.missedTurns = 0;
+  // entre mãos, a troca vale na hora
+  if (!lobby.game.handInProgress) lobby.game.applySitOut();
+  broadcastGameState(client.lobbyId);
 }
 
 export function handleReady(msg, ws, clients, lobbyManager, broadcastGameState, broadcastSystemMessage) {

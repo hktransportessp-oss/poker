@@ -364,6 +364,24 @@ const realityTimer = setInterval(() => {
   });
 }, Number(process.env.REALITY_TICK_MS) || 60_000);
 realityTimer.unref?.();
+// ---- Ausente por muito tempo numa mesa cash: libera o assento (as fichas voltam para a carteira) ----
+const SIT_OUT_MAX_MS = Number(process.env.SIT_OUT_MAX_MS) || 10 * 60_000;
+const sitOutTimer = setInterval(() => {
+  for (const { lobbyId, playerId } of lobbyManager.expiredSitOuts(SIT_OUT_MAX_MS)) {
+    const name = lobbyManager.getLobby(lobbyId)?.game.players.find((p) => p.id === playerId)?.name;
+    leaveForGood(lobbyId, playerId, name);
+    clientRegistry.forEach((ws, c) => {
+      if (c.playerId === playerId && c.lobbyId === lobbyId) {
+        c.lobbyId = null;
+        if (ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'leftLobby', reason: 'sit_out_expired' }));
+          ws.send(JSON.stringify({ type: 'error', message: 'Você ficou ausente por muito tempo e saiu da mesa. Suas fichas voltaram para a carteira.' }));
+        }
+      }
+    });
+  }
+}, 30_000);
+sitOutTimer.unref?.();
 monitor.start();
 
 const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) { console.error('[torneios]', e.message); } }, 2000);

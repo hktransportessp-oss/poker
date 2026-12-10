@@ -3,6 +3,7 @@ import * as wallet from './wallet.js';
 import * as purchased from './purchased/purchasedWallet.js';
 import * as house from './house.js';
 import * as security from './security.js';
+import * as playerStats from './playerStats.js';
 import { normalizeRake } from './game/Rake.js';
 import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
@@ -114,6 +115,7 @@ export class LobbyManager {
           house.recordHandRake({ lobbyId, lobbyName: lobby.settings.name, walletKind: lobby.settings.wallet, handId: g.handId, amount: g.lastRake, by: g.lastRakeBy });
         } catch (e) { console.error('[casa] falha ao gravar a taxa da mão:', e.message); }
       }
+      try { playerStats.recordHand(g, lobby.settings.wallet); } catch (e) { console.error('[estatísticas] mão:', e.message); }
       if (lobby.settings.wallet === 'purchased') {
         purchased.checkpoint(g.players);
         // Segurança: quem perdeu para quem nesta mão (conluio e passagem de fichas)
@@ -233,6 +235,7 @@ export class LobbyManager {
     }
 
     const player = new Player(playerId, playerName);
+    try { player.level = playerStats.levelOf(playerId); } catch { /* sem estatística ainda */ }
     player.chips = lobby.settings.startingChips;
     player.avatar = avatarOf(playerId);
     player.isSpectator = true;
@@ -318,6 +321,18 @@ export class LobbyManager {
     // Devolve o saldo e encerra o escrow numa só transação; repetir não paga duas vezes.
     if (lobby.settings.wallet === 'purchased') return purchased.closeStake(player.id, amount, 'cash_out');
     return wallet.settleStake(player.id, amount, 'cash_out');
+  }
+
+  /** Jogadores ausentes há mais que `maxMs` numa mesa cash (para liberar o assento). */
+  expiredSitOuts(maxMs) {
+    const out = [];
+    for (const [lobbyId, lobby] of this.lobbies) {
+      if (lobby.settings.mode !== 'cash') continue;
+      for (const p of lobby.game.players) {
+        if (p.sittingOut && p.sitOutSince && Date.now() - p.sitOutSince > maxMs && !(lobby.game.handInProgress && !p.folded)) out.push({ lobbyId, playerId: p.id });
+      }
+    }
+    return out;
   }
 
   kickPlayer(lobbyId, targetPlayerId, requesterId) {

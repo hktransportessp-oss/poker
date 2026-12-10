@@ -92,7 +92,19 @@ export class Game {
   }
 
   getActivePlayers() {
-    return this.players.filter(p => !p.isSpectator);
+    return this.players.filter(p => !p.isSpectator && !p.sittingOut);
+  }
+
+  /** Aplica os pedidos de ausência (só entre mãos, para não mudar a lista de jogadores no meio de uma mão). Só em mesas cash. */
+  applySitOut() {
+    if (this.mode !== 'cash') { for (const p of this.players) { p.sittingOut = false; } return; }
+    for (const p of this.players) {
+      if (p.isSpectator) { p.sittingOut = false; continue; }
+      if (p.wantSitOut && !p.sittingOut) { p.sittingOut = true; p.sitOutSince = Date.now(); }
+      else if (!p.wantSitOut && p.sittingOut) { p.sittingOut = false; p.sitOutSince = null; }
+      // fora da mão: nenhuma regra que olha "quem não desistiu" pode contar com ele
+      if (p.sittingOut) { p.folded = true; p.holeCards = []; p.currentBet = 0; p.totalBet = 0; p.isAllIn = false; }
+    }
   }
 
   sitIn(playerId) {
@@ -175,6 +187,11 @@ export class Game {
     console.log(`${player.name} action: ${action}, toCall=${toCall}, chips=${player.chips}`);
 
     player.lastAction = { type: action, amount: amount || 0, timestamp: Date.now() };
+    player.missedTurns = 0;
+    if (this.currentRound === 'preflop' && (action === 'call' || action === 'raise' || action === 'allin')) {
+      player.vpipHand = true;
+      if (action !== 'call') player.pfrHand = true;
+    }
 
     if (action === 'fold') {
       player.folded = true;
@@ -446,6 +463,10 @@ export class Game {
         revealed: p.revealed,
         disconnected: !!p.disconnected,
         isBot: !!p.isBot,
+        sittingOut: !!p.sittingOut,
+        wantSitOut: !!p.wantSitOut,
+        timeBank: Math.round(p.timeBank || 0),
+        level: p.level || 1,
         stats: {
           ...p.stats,
           winRate: p.stats.handsPlayed > 0 ? Math.round((p.stats.potsWon / p.stats.handsPlayed) * 100) : 0

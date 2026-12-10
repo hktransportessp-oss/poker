@@ -7,6 +7,9 @@ import * as tournaments from './tournaments.js';
 import * as house from './house.js';
 import * as security from './security.js';
 import * as rg from './rg.js';
+import * as playerStats from './playerStats.js';
+import * as rakeback from './rakeback.js';
+import * as support from './support.js';
 import { permissionsOf } from './permissions.js';
 import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
@@ -70,6 +73,31 @@ export function createAuthRouter(hooks = {}) {
   });
   // ---- Jogo responsável: o próprio jogador consulta e define limites, pausa e autoexclusão ----
   const rgUser = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  // Estatísticas, rakeback e suporte do próprio jogador
+  const me = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  router.post('/me/stats', rateLimit(40, 60_000), (req, res) => { const u = me(req, res); if (u) res.json(playerStats.statsOf(u.id)); });
+  router.post('/rakeback/status', rateLimit(40, 60_000), (req, res) => { const u = me(req, res); if (u) res.json(rakeback.status(u.id)); });
+  router.post('/rakeback/claim', rateLimit(10, 60_000), async (req, res) => {
+    const u = me(req, res); if (!u) return;
+    const r = await rakeback.claim(u.id, req.body?.wallet);
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/support/mine', rateLimit(40, 60_000), (req, res) => {
+    const u = me(req, res); if (!u) return;
+    const out = support.mine(u.id);
+    if (req.body?.markRead) support.markRead(u.id);
+    res.json(out);
+  });
+  router.post('/support/open', rateLimit(5, 60_000), (req, res) => {
+    const u = me(req, res); if (!u) return;
+    const r = support.open(u, { topic: req.body?.topic, text: req.body?.text, lobbyId: req.body?.lobbyId, handId: req.body?.handId });
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/support/reply', rateLimit(10, 60_000), (req, res) => {
+    const u = me(req, res); if (!u) return;
+    const r = support.reply(req.body?.id, { author: u.username, fromHouse: false, text: req.body?.text, userId: u.id });
+    res.status(r.error ? (r.error === 'not_found' ? 404 : 400) : 200).json(r);
+  });
   router.post('/rg/status', rateLimit(30, 60_000), (req, res) => { const u = rgUser(req, res); if (u) res.json(rg.status(u.id)); });
   router.post('/rg/limits', rateLimit(20, 60_000), (req, res) => {
     const u = rgUser(req, res); if (!u) return;

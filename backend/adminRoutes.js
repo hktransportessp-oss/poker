@@ -18,6 +18,8 @@ import * as security from './security.js';
 import * as rg from './rg.js';
 import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
+import * as support from './support.js';
+import * as rakeback from './rakeback.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -374,6 +376,32 @@ export function createAdminRouter(hooks = {}) {
   router.post('/security-check', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
+  // Suporte: chamados dos jogadores
+  router.post('/support-list', (req, res) => { if (!ownerOnly(req, res)) return; res.json(support.adminList(req.body?.status || 'open')); });
+  router.post('/support-reply', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = support.reply(req.body?.id, { author: req.admin.username, fromHouse: true, text: req.body?.text });
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    if (req.body?.close) support.setStatus(req.body.id, 'closed');
+    res.json(r);
+  });
+  router.post('/support-status', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = support.setStatus(req.body?.id, req.body?.status);
+    if (r.error) return fail(res, r.error, 400);
+    res.json(r);
+  });
+  // Rakeback: percentual devolvido da taxa paga (0 = desligado)
+  router.post('/rakeback-settings', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    if (req.body?.percent !== undefined) {
+      const r = rakeback.setPercent(req.body.percent, req.admin.username);
+      if (r.error) return fail(res, r.error, 400);
+      settings.logAudit(req.admin, 'rakeback_percent', { detail: String(r.percent) });
+    }
+    res.json({ percent: rakeback.percent() });
   });
 
   // Saques: fila de revisão, aprovação e recusa (as fichas voltam ao jogador).
