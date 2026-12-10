@@ -4,6 +4,7 @@ import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar,
 import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
+import * as house from './house.js';
 import { permissionsOf } from './permissions.js';
 import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
@@ -62,6 +63,12 @@ export function createAuthRouter(hooks = {}) {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
     res.json({ chips: getBalance(u.id), ...walletSummary(u.id), bonusReadyAt: bonusReadyAt(u.id), entries: listLedger(u.id, req.body?.limit), purchased: await purchasedView(u.id) });
+  });
+  // Taxa da casa paga pelo jogador (mesas e inscrições), por dia e carteira.
+  router.post('/rake', rateLimit(30, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token);
+    if (!u) return res.status(401).json({ error: 'invalid_session' });
+    res.json(house.playerRake(u.id, { days: req.body?.days }));
   });
   // Vitrine pública da Arena (home): sem login, só contagens.
   const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList(), tables: hooks.publicTables?.() || [] }); };

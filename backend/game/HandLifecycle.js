@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Deck } from './Deck.js';
 
 export function startHand(game) {
@@ -6,6 +7,9 @@ export function startHand(game) {
   console.log('===== NEW HAND START =====');
   game.handInProgress = true;
   game.handNumber = (game.handNumber || 0) + 1;
+  game.handId = crypto.randomUUID();
+  game.lastRake = 0;
+  game.lastRakeBy = [];
   game.deck = new Deck();
   game.communityCards = [];
   game.pot = 0;

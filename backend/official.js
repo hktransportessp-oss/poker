@@ -16,8 +16,16 @@ function row(r) {
     capacity: r.capacity, minBuy: r.min_buy ?? r.starting_chips, maxBuy: r.max_buy ?? r.starting_chips,
     isPrivate: !!r.is_private, enabled: !!r.enabled, allowBots: !!r.allow_bots,
     wallet: r.wallet === 'purchased' ? 'purchased' : 'training',
+    rakePercent: r.rake_percent ?? null, rakeCapBB: r.rake_cap_bb ?? null,
   };
 }
+
+/** Taxa da mesa: '' / null = padrão da carteira; senão 0–20 % e teto 0–100 big blinds (0 = sem teto). */
+const rakeField = (v, max) => {
+  if (v === undefined || v === null || String(v).trim() === '') return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 100) / 100 : NaN;
+};
 
 export const listOfficial = () => db.prepare('SELECT * FROM official_tables ORDER BY created_at').all().map(row);
 export const getOfficialRaw = (id) => db.prepare('SELECT * FROM official_tables WHERE id = ?').get(id);
@@ -49,8 +57,12 @@ export function normalize(b) {
   // Bots só em mesa livre (cash) de 2 lugares. Qualquer outra combinação é recusada, não ajustada em silêncio.
   if (allowBots && !(mode === 'cash' && capacity === 2)) return { error: 'bots_need_heads_up_cash' };
   if (isPrivate && b.password !== undefined && !String(b.password || '').trim()) return { error: 'password_required' };
+  const rakePercent = rakeField(b.rakePercent, 20);
+  const rakeCapBB = rakeField(b.rakeCapBB, 100);
+  if (Number.isNaN(rakePercent) || Number.isNaN(rakeCapBB)) return { error: 'invalid_rake' };
   return {
     data: {
+      rakePercent, rakeCapBB,
       capacity, minBuy, maxBuy, isPrivate, allowBots, wallet,
       roomId: String(b.roomId), name, description: String(b.description || '').trim().slice(0, 120), mode,
       startingChips, smallBlind, bigBlind, startAt, levelMinutes: clamp(b.levelMinutes, 1, 60, 5),
@@ -65,15 +77,15 @@ export function saveOfficial(id, d) {
     if (!cur) return { error: 'not_found' };
     const password = d.password === undefined ? cur.password : d.password;
     if (d.isPrivate && !password) return { error: 'password_required' };
-    db.prepare(`UPDATE official_tables SET room_id=?, name=?, description=?, mode=?, starting_chips=?, small_blind=?, big_blind=?, password=?, start_at=?, level_minutes=?, capacity=?, min_buy=?, max_buy=?, is_private=?, allow_bots=?, wallet=? WHERE id=?`)
-      .run(d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, password, d.startAt, d.levelMinutes, d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet, id);
+    db.prepare(`UPDATE official_tables SET room_id=?, name=?, description=?, mode=?, starting_chips=?, small_blind=?, big_blind=?, password=?, start_at=?, level_minutes=?, capacity=?, min_buy=?, max_buy=?, is_private=?, allow_bots=?, wallet=?, rake_percent=?, rake_cap_bb=? WHERE id=?`)
+      .run(d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, password, d.startAt, d.levelMinutes, d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet, d.rakePercent ?? null, d.rakeCapBB ?? null, id);
     return { id };
   }
   if (d.isPrivate && !d.password) return { error: 'password_required' };
   const nid = crypto.randomUUID();
-  db.prepare(`INSERT INTO official_tables (id, room_id, name, description, mode, starting_chips, small_blind, big_blind, password, start_at, level_minutes, created_at, capacity, min_buy, max_buy, is_private, enabled, allow_bots, wallet)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`)
-    .run(nid, d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, d.password ?? null, d.startAt, d.levelMinutes, Date.now(), d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet);
+  db.prepare(`INSERT INTO official_tables (id, room_id, name, description, mode, starting_chips, small_blind, big_blind, password, start_at, level_minutes, created_at, capacity, min_buy, max_buy, is_private, enabled, allow_bots, wallet, rake_percent, rake_cap_bb)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`)
+    .run(nid, d.roomId, d.name, d.description, d.mode, d.startingChips, d.smallBlind, d.bigBlind, d.password ?? null, d.startAt, d.levelMinutes, Date.now(), d.capacity, d.minBuy, d.maxBuy, d.isPrivate ? 1 : 0, d.allowBots ? 1 : 0, d.wallet, d.rakePercent ?? null, d.rakeCapBB ?? null);
   return { id: nid };
 }
 
@@ -89,6 +101,7 @@ export function lobbySettings(id) {
     maxPlayers: r.capacity, minBuyIn: r.min_buy ?? r.starting_chips, maxBuyIn: r.max_buy ?? r.starting_chips, isPrivate: !!r.is_private,
     allowBots: !!r.allow_bots,
     wallet: r.wallet === 'purchased' ? 'purchased' : 'training',
+    rakePercent: r.rake_percent ?? null, rakeCapBB: r.rake_cap_bb ?? null,
   };
 }
 

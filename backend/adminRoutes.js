@@ -13,6 +13,7 @@ import * as settings from './settings.js';
 import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
+import * as house from './house.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -349,6 +350,11 @@ export function createAdminRouter(hooks = {}) {
 
   // ---- Financeiro (só o proprietário): prêmios e resumo. Pagamentos em reais são SIMULADOS nesta etapa. ----
   const ownerOnly = (req, res) => { if (req.owner) return true; fail(res, 'forbidden', 403); return false; };
+  // Receita da casa: taxa das mesas e das inscrições, por dia e por mesa, e saldo das contas da casa no livro-razão.
+  router.post('/house-report', async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try { res.json(await house.report({ days: req.body?.days })); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
   router.post('/finance-summary', (req, res) => { if (ownerOnly(req, res)) res.json({ summary: finance.summary(), prizes: finance.listPrizes() }); });
   router.post('/prize-save', (req, res) => {
     if (!ownerOnly(req, res)) return;

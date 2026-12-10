@@ -24,6 +24,8 @@ Nesta etapa **não existe** saque, transferência entre jogadores, conversão em
 | `users:<id>:available` | saldo disponível do jogador |
 | `tables:<mesa>:pool` | fichas de quem está sentado na mesa (entradas entram, pilhas finais saem) |
 | `treasury:brl:received` | valor cobrado, em centavos, na mesma transação do crédito |
+| `house:rake` | taxa da casa nas mesas (ver `docs/TAXA_DA_CASA.md`) |
+| `house:fees` | taxa da casa nas inscrições de torneio |
 
 **Referências únicas** (também usadas como `Idempotency-Key`):
 

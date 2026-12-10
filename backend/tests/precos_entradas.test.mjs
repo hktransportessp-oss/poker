@@ -239,7 +239,9 @@ test('torneio pago até o fim: inscrição não volta, vencedor ganha prêmio re
     const t = (await adm(srv, dono, 'tournament-list')).tournaments.find((x) => x.id === mk.id);
     assert.equal(t.status, 'finished');
     const winner = t.entries.find((e) => e.place === 1); const loser = t.entries.find((e) => e.place === 2);
-    for (const n of ['Ana', 'Bia']) assert.equal(await balance(srv, tokens[n]), b[n] - 500, 'inscrição fica paga; nada é devolvido');
+    // inscrição fica paga; o prêmio em fichas sai sozinho: 2 × 500 = 1.000, casa 10% (100), 900 para o 1º (até 3 inscritos o 1º leva tudo)
+    for (const n of ['Ana', 'Bia']) assert.equal(await balance(srv, tokens[n]), b[n] - 500 + (n === winner.username ? 900 : 0), `saldo de ${n} depois do torneio`);
+    assert.equal(t.prize.settled, true); assert.equal(t.prize.pool, 900); assert.equal(t.prize.fee, 100);
     // prêmio: só ao vencedor, uma vez por colocação
     assert.equal((await adm(srv, dono, 'prize-save', { tournamentId: mk.id, userId: loser.userId, place: 1, amountCents: 5000 })).error, 'not_the_winner');
     const pr = await adm(srv, dono, 'prize-save', { tournamentId: mk.id, userId: winner.userId, place: 1, amountCents: 5000, description: 'Campeão' });

@@ -114,7 +114,8 @@ const HINTS = {
 };
 
 /** Carrega uma seção por conta própria: erro e "carregando" isolados, sem requisições sobrepostas, pausa com a aba oculta. */
-function useSection(path, pick, intervalMs = 10000, enabled = true) {
+function useSection(path, pick, intervalMs = 10000, enabled = true, body = null) {
+  const bodyKey = body ? JSON.stringify(body) : '';
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -125,11 +126,11 @@ function useSection(path, pick, intervalMs = 10000, enabled = true) {
     if (inflight.current) return;
     inflight.current = true;
     try {
-      const r = await api(path);
+      const r = await api(path, bodyKey ? JSON.parse(bodyKey) : {});
       if (alive.current) { setData(pick(r)); setError(null); }
     } catch (e) { if (alive.current) setError(e.message); }
     finally { inflight.current = false; if (alive.current) setLoading(false); }
-  }, [path, enabled]);
+  }, [path, enabled, bodyKey]);
   useEffect(() => {
     alive.current = true;
     reload();
@@ -404,7 +405,7 @@ export default function AdminPanel({ onLogout }) {
             has('tables_config') && ['official', `Mesas oficiais (${officialTables.length})`],
             has('tournaments_config') && ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`],
             has('packages_edit') && ['packages', 'Pacotes'],
-            owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
+            owner && ['house', 'Receita da casa'], owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
           ].filter(Boolean);
           if (!ready) return meSec.error ? <SectionState sec={meSec}><span /></SectionState> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
           if (tab == null || !tabs.some(([id]) => id === tab)) queueMicrotask(() => setTab(tabs[0]?.[0] || 'none'));
@@ -429,6 +430,7 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
           {tab === 'settings' && <SettingsTab run={run} />}
           {tab === 'packages' && <PackagesTab run={run} />}
+          {tab === 'house' && <HouseTab />}
           {tab === 'finance' && <FinanceTab run={run} />}
           {tab === 'access' && <SectionState sec={usersSec}><AccessTab players={players} run={run} /></SectionState>}
         </fieldset>
@@ -630,19 +632,20 @@ const toLocalInput = (t) => {
   const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false, wallet: 'training' };
+const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false, wallet: 'training', rakePercent: '', rakeCapBB: '' };
 
 function OfficialTab({ tables, rooms, run }) {
   const [f, setF] = useState(null);
   const [onlyBots, setOnlyBots] = useState(false);
   const shown = onlyBots ? tables.filter((t) => t.allowBots) : tables;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt) });
+  const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt), rakePercent: t.rakePercent ?? '', rakeCapBB: t.rakeCapBB ?? '' });
   const save = () => run(async () => {
     const r = await api('official-save', {
       ...f, allowBots: !!f.allowBots && f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased', wallet: f.mode === 'cash' && f.wallet === 'purchased' ? 'purchased' : 'training', startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
       levelMinutes: Number(f.levelMinutes), capacity: Number(f.capacity), minBuy: Number(f.minBuy), maxBuy: Number(f.maxBuy), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
       password: f.password === '' && f.id ? undefined : f.password,
+      rakePercent: f.rakePercent === '' ? null : f.rakePercent, rakeCapBB: f.rakeCapBB === '' ? null : f.rakeCapBB,
     });
     setF(null);
     if (r.applied === false) throw new Error('Salvo, mas há jogadores sentados: use "Reiniciar" para aplicar as novas regras.');
@@ -686,6 +689,14 @@ function OfficialTab({ tables, rooms, run }) {
             </select>
             <span className="text-[11px] block mt-1" style={{ color: 'var(--text-muted)' }}>Cada mesa aceita uma só carteira, e o servidor recusa a outra. Fichas compradas só em mesa livre.</span>
           </label>
+          {f.mode === 'cash' && (<>
+            <label className="text-xs">Taxa da casa por pote (%)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="form-rake-percent" value={f.rakePercent} onChange={set('rakePercent')}
+                placeholder={f.wallet === 'purchased' ? 'Padrão: 10' : 'Padrão: sem taxa'} /></label>
+            <label className="text-xs">Teto da taxa (big blinds)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="form-rake-cap" value={f.rakeCapBB} onChange={set('rakeCapBB')} placeholder="Padrão: 3 (0 = sem teto)" /></label>
+            <p className="text-[11px] sm:col-span-2" style={{ color: 'var(--text-muted)' }}>Em branco usa o padrão: mesa de fichas compradas cobra 10% com teto de 3 big blinds; mesa de treino não cobra (preencha para ensinar como a taxa funciona). Mão que termina antes do flop nunca paga.{f.wallet === 'purchased' || Number(f.rakePercent) > 0 ? ` Nesta mesa: até ${Math.floor((Number(f.rakeCapBB === '' ? 3 : f.rakeCapBB) || 0) * Number(f.bigBlind || 0)) || 'sem teto'} fichas por pote.` : ''}</p>
+          </>)}
           <div className="sm:col-span-2 rounded-lg px-3 py-2" style={{ border: '1px solid var(--panel-border)' }}>
             <label className="text-xs flex items-center gap-2" style={{ minHeight: 44, opacity: f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased' ? 1 : 0.55 }}>
               <input type="checkbox" data-testid="form-allow-bots" checked={!!f.allowBots} disabled={!(f.mode === 'cash' && Number(f.capacity) === 2) || f.wallet === 'purchased'}
@@ -736,7 +747,7 @@ function OfficialTab({ tables, rooms, run }) {
             <span className="font-bold">{t.name}</span>
             {t.wallet === 'purchased' && <span className="text-xs ml-2 px-2 py-0.5 rounded-full" style={{ border: '1px solid var(--accent)', color: 'var(--accent)' }} data-testid={`table-wallet-${t.name}`}>Fichas compradas</span>}
             <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
-              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`} · {t.isPrivate ? 'privada' : 'pública'}
+              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`}{t.mode === 'cash' ? ` · taxa ${t.rakePercent ?? (t.wallet === 'purchased' ? 10 : 0)}%` : ''} · {t.isPrivate ? 'privada' : 'pública'}
               {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}
               {t.closing ? ' · encerrando ao fim da mão' : t.open ? ` · aberta (${t.players || 0} no lobby)` : ' · fechada'}
             </span>
@@ -766,13 +777,13 @@ function OfficialTab({ tables, rooms, run }) {
 
 
 function TournamentsTab({ list, rooms, run }) {
-  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5, entryKind: 'free', entryWallet: 'training', entryFee: '' };
+  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5, entryKind: 'free', entryWallet: 'training', entryFee: '', housePct: 10 };
   const [f, setF] = useState(null);
   const [open, setOpen] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ST = { scheduled: 'Agendado', open: 'Mesa aberta', running: 'Em andamento', finished: 'Encerrado', cancelled: 'Cancelado' };
   const save = () => run(async () => {
-    await api('tournament-save', { ...f, entryWallet: f.entryKind === 'free' ? 'free' : f.entryWallet, entryFee: f.entryKind === 'free' ? 0 : Number(f.entryFee), startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
+    await api('tournament-save', { ...f, entryWallet: f.entryKind === 'free' ? 'free' : f.entryWallet, entryFee: f.entryKind === 'free' ? 0 : Number(f.entryFee), housePct: f.housePct === '' ? 10 : f.housePct, startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
     setF(null);
   }, 'Torneio agendado.');
   return (
@@ -799,6 +810,9 @@ function TournamentsTab({ list, rooms, run }) {
               </select></label>
             <label className="text-xs">Valor da inscrição (fichas)
               <input type="number" min="1" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-entry-fee" value={f.entryFee} onChange={set('entryFee')} placeholder="Ex.: 2000" /></label>
+            <label className="text-xs">Taxa da casa sobre as inscrições (%)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-house-pct" value={f.housePct} onChange={set('housePct')} placeholder="Padrão: 10" /></label>
+            <p className="text-[11px] self-end" style={{ color: 'var(--text-muted)' }}>O resto vira prêmio e é pago sozinho no fim: até 3 inscritos o 1º leva tudo; 4 a 6 pagam 65/35; 7 a 12 pagam 50/30/20.</p>
           </>) : <div className="hidden sm:block" />}
           <label className="text-xs">Pilha inicial (fichas de torneio)
             <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-starting" value={f.startingChips} onChange={set('startingChips')} /></label>
@@ -897,6 +911,56 @@ function PackagesTab({ run }) {
           </div>
         ))}
       </div>
+    </SectionState>
+  );
+}
+
+/** Receita da casa: taxa das mesas (rake) e das inscrições de torneio, por carteira, dia e mesa. */
+function HouseTab() {
+  const [days, setDays] = useState(30);
+  const sec = useSection('house-report', (r) => r, 30000, true, { days });
+  const d = sec.data;
+  const t = d?.totals;
+  const box = (label, value, id) => (
+    <div className="rounded-xl p-3" style={panel}><div className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</div><div className="text-xl font-bold" data-testid={id}>{num(value)}</div></div>
+  );
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>Período:</span>
+            {[1, 7, 30, 90].map((n) => (
+              <button key={n} className="px-3 rounded-lg text-sm" style={{ ...btn(days === n ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setDays(n)}>{n === 1 ? 'Hoje' : `${n} dias`}</button>
+            ))}
+          </div>
+          <div className="grid gap-2 grid-cols-2 sm:grid-cols-4">
+            {box('Mesas · fichas compradas', t.purchased.rake, 'house-rake-purchased')}
+            {box('Torneios · fichas compradas', t.purchased.tournament_fee, 'house-fee-purchased')}
+            {box('Mesas · treino', t.training.rake, 'house-rake-training')}
+            {box('Torneios · treino', t.training.tournament_fee, 'house-fee-training')}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Livro-razão: {d.ledger ? `house:rake ${num(d.ledger.rake)} · house:fees ${num(d.ledger.fees)} fichas (desde o início)` : 'indisponível ou carteira de fichas compradas desligada'}.
+            {d.pendingLedger > 0 && ` ${d.pendingLedger} lançamento(s) aguardando o livro-razão.`}
+            {d.failedLedger > 0 && <b style={{ color: '#ff8a8a' }}> {d.failedLedger} lançamento(s) recusado(s): conferir.</b>}
+          </p>
+          <div className="rounded-xl p-4" style={panel}>
+            <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Por dia</h3>
+            {d.byDay.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma taxa no período.</p> : (
+              <table className="w-full text-sm"><thead><tr style={{ color: 'var(--text-muted)' }}><th className="text-left py-1">Dia</th><th className="text-right">Compradas</th><th className="text-right">Treino</th></tr></thead>
+                <tbody>{d.byDay.map((r) => <tr key={r.day}><td className="py-1">{r.day.split('-').reverse().join('/')}</td><td className="text-right">{num(r.purchased)}</td><td className="text-right">{num(r.training)}</td></tr>)}</tbody></table>
+            )}
+          </div>
+          <div className="rounded-xl p-4" style={panel}>
+            <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Por mesa e torneio</h3>
+            {d.byTable.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma taxa no período.</p> : (
+              <table className="w-full text-sm"><thead><tr style={{ color: 'var(--text-muted)' }}><th className="text-left py-1">Onde</th><th className="text-left">Tipo</th><th className="text-right">Vezes</th><th className="text-right">Fichas</th></tr></thead>
+                <tbody>{d.byTable.map((r) => <tr key={`${r.wallet}${r.kind}${r.name}`}><td className="py-1">{r.name}</td><td>{r.kind === 'rake' ? 'mesa' : 'torneio'} · {r.wallet === 'purchased' ? 'compradas' : 'treino'}</td><td className="text-right">{num(r.count)}</td><td className="text-right">{num(r.amount)}</td></tr>)}</tbody></table>
+            )}
+          </div>
+        </div>
+      )}
     </SectionState>
   );
 }

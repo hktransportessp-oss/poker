@@ -15,6 +15,8 @@
 //   users:<id>:available       saldo disponível do jogador
 //   tables:<mesa>:pool         fichas de todos os jogadores sentados na mesa (entradas entram, pilhas finais saem)
 //   treasury:brl:received      valor cobrado, em centavos, na mesma transação do crédito
+//   house:rake                 taxa da casa nas mesas (sai da conta da mesa a cada mão com taxa)
+//   house:fees                 taxa da casa nas inscrições de torneio (sai da conta do torneio na liquidação)
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 import { readConfig, purchasedEnabled, CHIP_ASSET, CASH_ASSET } from './config.js';
@@ -141,6 +143,10 @@ function onPosted(op, txId) {
           if (e && refundEntryTx(e, t?.name || '', 'tournament_cancelled')) followUp = true;
         }
       }
+    } else if (op.kind === 'rake' || op.kind === 'tournament_house') {
+      db.prepare("UPDATE house_revenue SET status = 'posted' WHERE ref = ?").run(op.ref);
+    } else if (op.kind === 'tournament_prize') {
+      setStatement(op.ref, 'completed');
     } else if (op.kind === 'tournament_refund') {
       const m = JSON.parse(op.payload).metadata;
       setStatement(op.ref, 'completed');
@@ -168,6 +174,9 @@ function onRejected(op, reason) {
       const round = Number(m.round);
       db.prepare("DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id = ? AND round = ? AND fee_status = 'charging'").run(m.tournamentId, m.userId, round);
       setStatement(op.ref, 'failed', { reason });
+    } else if (op.kind === 'rake' || op.kind === 'tournament_house') {
+      db.prepare("UPDATE house_revenue SET status = 'failed' WHERE ref = ?").run(op.ref);
+      console.error(`[fichas-compradas] ATENÇÃO: taxa ${op.ref} recusada (${reason}). Conferir no livro-razão.`);
     } else {
       setStatement(op.ref, 'failed', { reason });
       console.error(`[fichas-compradas] ATENÇÃO: operação ${op.ref} recusada (${reason}). Conferir no livro-razão.`);
@@ -456,6 +465,54 @@ export function refundEntryTx(entry, tournamentName = '', reason = 'refund') {
   });
   statement(entry.user_id, { kind: 'tournament_refund', chips: entry.fee_amount, status: 'processing', ref, lobbyId: entry.tournament_id, lobbyName: tournamentName, detail: { tournamentId: entry.tournament_id, fee: entry.fee_amount, reason } });
   return op;
+}
+
+// ---------------------------------------------------------------- taxa da casa e prêmios
+
+/**
+ * Taxa de uma mão: sai da conta da mesa para house:rake. Chamar DENTRO de uma transação; a referência é única por mão,
+ * então repetir (ou o servidor reiniciar no meio) nunca cobra duas vezes. Devolve a operação (enviar com sendLater).
+ */
+export function collectRakeTx({ lobbyId, handId, amount }) {
+  const ref = `rake:${lobbyId}:${handId}`;
+  if (opByRef(ref)) return null;
+  return newOp('rake', 'house', ref, {
+    reference: ref,
+    postings: [{ source: acct.pool(lobbyId), destination: acct.houseRake, asset: CHIP_ASSET, amount }],
+    metadata: { type: 'rake', lobbyId, handId, rake: String(amount) },
+  });
+}
+
+/** Prêmio de torneio: da conta do torneio para o saldo do premiado. Dentro de uma transação. */
+export function prizeTx({ tournamentId, tournamentName = '', userId, place, amount }) {
+  const ref = `tprize:${tournamentId}:${userId}`;
+  if (opByRef(ref)) return null;
+  const op = newOp('tournament_prize', userId, ref, {
+    reference: ref,
+    postings: [{ source: acct.tournamentEntries(tournamentId), destination: acct.available(userId), asset: CHIP_ASSET, amount }],
+    metadata: { type: 'tournament_prize', userId, tournamentId, place: String(place), prize: String(amount) },
+  });
+  statement(userId, { kind: 'tournament_prize', chips: amount, status: 'processing', ref, lobbyId: tournamentId, lobbyName: tournamentName, detail: { tournamentId, place } });
+  return op;
+}
+
+/** Taxa da casa sobre as inscrições do torneio: da conta do torneio para house:fees. Dentro de uma transação. */
+export function tournamentHouseTx({ tournamentId, amount }) {
+  const ref = `thouse:${tournamentId}`;
+  if (opByRef(ref)) return null;
+  return newOp('tournament_house', 'house', ref, {
+    reference: ref,
+    postings: [{ source: acct.tournamentEntries(tournamentId), destination: acct.houseFees, asset: CHIP_ASSET, amount }],
+    metadata: { type: 'tournament_house', tournamentId, fee: String(amount) },
+  });
+}
+
+/** Saldo das contas da casa no livro-razão (relatório do painel). null se o serviço não responder. */
+export async function houseBalances() {
+  if (!driver) return null;
+  try {
+    return { rake: await driver.balance(acct.houseRake, CHIP_ASSET), fees: await driver.balance(acct.houseFees, CHIP_ASSET) };
+  } catch (e) { if (e instanceof LedgerError) return null; throw e; }
 }
 
 /** Envia ao livro-razão, em segundo plano, operações criadas dentro de uma transação. */

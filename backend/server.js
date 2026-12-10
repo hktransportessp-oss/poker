@@ -30,6 +30,7 @@ import { BotManager } from './bots/BotManager.js';
 import { botsEligible, seatedBot, seatedHumans } from './bots/policy.js';
 import * as gameHandlers from './handlers/gameHandlers.js';
 import * as settings from './settings.js';
+import * as house from './house.js';
 
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
@@ -314,6 +315,7 @@ function cancelTournament(id, reason) {
 function tournamentTick() {
   const now = Date.now();
   tournaments.settleCancelled(); // rede de segurança: inscrição de torneio cancelado sempre volta
+  house.settlePending();         // rede de segurança: torneio terminado sempre paga o prêmio (uma vez)
   for (const t of tournaments.dueForOpen(now)) openTournamentLobby(t);
   for (const t of tournaments.activeWithLobby()) {
     const lobby = lobbyManager.getLobby(t.lobby_id);
@@ -330,6 +332,8 @@ function tournamentTick() {
     } else if (t.status === 'running' && g.tournament?.status === 'finished') {
       tournaments.saveStandings(t.id, g.tournament.standings);
       tournaments.setStatus(t.id, 'finished', { finishedAt: now });
+      // Prêmio automático: a casa fica com a taxa (padrão 10%) e o resto é dividido pelos premiados.
+      try { house.settleTournament(t.id); } catch (e) { console.error('[casa] prêmio do torneio', t.id, e.message); }
       broadcastLobbyList();
     }
   }

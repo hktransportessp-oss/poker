@@ -310,3 +310,37 @@ db.prepare(`INSERT INTO chip_packages (id, name, chips, price_cents, sort_order,
             SELECT 'pkg-exemplo', 'Pacote de teste', 10000, 1000, 1, 1, ?, ?, 'sistema'
             WHERE NOT EXISTS (SELECT 1 FROM chip_packages)`).run(Date.now(), Date.now());
 db.exec('PRAGMA user_version = 8;');
+
+// ---- v9: taxa da casa (rake nas mesas, taxa sobre inscrições) e prêmios automáticos de torneio ----
+addColumn('official_tables', 'rake_percent', 'REAL');          // NULL = padrão (10% nas mesas de fichas compradas, 0 nas de treino)
+addColumn('official_tables', 'rake_cap_bb', 'REAL');           // teto em big blinds; NULL = padrão (3); 0 = sem teto
+addColumn('tournaments', 'house_pct', 'REAL NOT NULL DEFAULT 10');      // % das inscrições que fica com a casa
+addColumn('tournaments', 'prize_status', "TEXT NOT NULL DEFAULT 'none'"); // none | settled
+addColumn('tournaments', 'prize_pool', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('tournaments', 'house_fee', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('tournament_entries', 'prize_amount', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`
+  -- Receita da casa: uma linha por taxa (mão com rake ou torneio liquidado). ref é única: nunca conta duas vezes.
+  CREATE TABLE IF NOT EXISTS house_revenue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,            -- rake | tournament_fee
+    wallet TEXT NOT NULL,          -- training | purchased
+    amount INTEGER NOT NULL,
+    lobby_id TEXT, lobby_name TEXT, tournament_id TEXT, hand_id TEXT,
+    status TEXT NOT NULL DEFAULT 'recorded', -- recorded (treino ou aguardando o livro-razão) | posted | failed
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_house_revenue_at ON house_revenue(created_at);
+  -- Quem pagou cada taxa (proporcional ao que pôs no pote): extrato do jogador e devolução de parte da taxa.
+  CREATE TABLE IF NOT EXISTS rake_paid (
+    revenue_ref TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    wallet TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (revenue_ref, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_rake_paid_user ON rake_paid(user_id, created_at);
+`);
+db.exec('PRAGMA user_version = 9;');

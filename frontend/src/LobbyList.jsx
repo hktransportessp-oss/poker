@@ -268,6 +268,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Valor da inscrição</dt><dd className="font-bold" data-testid="tour-confirm-fee">{confirmTour.entryFee.toLocaleString('pt-BR')} fichas</dd></div>
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Carteira usada</dt><dd className="font-bold" data-testid="tour-confirm-wallet">{WALLET_NAME[confirmTour.entryWallet]}</dd></div>
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Pilha inicial no torneio</dt><dd>{confirmTour.startingChips.toLocaleString('pt-BR')} fichas de torneio</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Vai para o prêmio</dt><dd data-testid="tour-confirm-prize">{(100 - (confirmTour.housePct ?? 10)).toLocaleString('pt-BR')}% ({Math.floor(confirmTour.entryFee * (100 - (confirmTour.housePct ?? 10)) / 100).toLocaleString('pt-BR')} fichas)</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Taxa da casa</dt><dd>{(confirmTour.housePct ?? 10).toLocaleString('pt-BR')}%</dd></div>
             </dl>
             <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>A inscrição é cobrada uma única vez. Se o torneio for cancelado ou você desistir antes do início, ela volta para esta mesma carteira.</p>
             <div className="flex gap-2">
@@ -406,6 +408,13 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       <div>Início: <b style={{ color: 'var(--text-primary)' }}>{new Date(t.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>
                       <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} ${t.spotsLeft === 1 ? 'vaga' : 'vagas'}` : 'sem vagas'}</div>
                       <div data-testid="tour-entry">Inscrição: <b style={{ color: 'var(--text-primary)' }}>{t.entryWallet === 'free' ? 'gratuita' : `${t.entryFee.toLocaleString('pt-BR')} fichas`}</b>{t.entryWallet !== 'free' && <> · carteira: <b style={{ color: 'var(--text-primary)' }}>{WALLET_NAME[t.entryWallet]}</b></>}</div>
+                      {t.prize && (
+                        <div data-testid="tour-prize">
+                          {t.prize.settled
+                            ? <>Prêmio pago: <b style={{ color: 'var(--text-primary)' }}>{t.prize.pool.toLocaleString('pt-BR')} fichas</b> (taxa da casa {t.prize.fee.toLocaleString('pt-BR')})</>
+                            : <>Prêmio até agora: <b style={{ color: 'var(--text-primary)' }}>{t.prize.pool.toLocaleString('pt-BR')} fichas</b> ({100 - t.housePct}% das inscrições){t.prize.places?.length > 0 && <> · {t.prize.places.map((p) => `${p.place}º ${p.amount.toLocaleString('pt-BR')}`).join(', ')}</>}</>}
+                        </div>
+                      )}
                       <div>Pilha inicial: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> fichas de torneio · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
                       {t.status === 'cancelled' && t.cancelReason && <div style={{ color: '#e6b84a' }}>Motivo: {t.cancelReason}</div>}
                       {t.registeredByMe && ['scheduled', 'open'].includes(t.status) && t.registered < t.minPlayers && <div style={{ color: '#e6b84a' }}>Faltam {t.minPlayers - t.registered} inscrito(s) para o torneio acontecer.</div>}
@@ -462,6 +471,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                   <li><IconCoins size={20} /><span>Blinds {lobby.smallBlind}/{lobby.bigBlind}</span></li>
                   <li><IconCards size={20} /><span>Entrada <b className="font-semibold">{lobby.mode === 'cash' && lobby.maxBuyIn > lobby.minBuyIn ? `${formatChips(lobby.minBuyIn)}–${formatChips(lobby.maxBuyIn)}` : formatChips(lobby.mode === 'cash' ? lobby.minBuyIn : lobby.startingChips)}</b>
                 </span></li>
+                  {lobby.rake && <li data-testid="lobby-rake"><IconCoins size={20} /><span>Taxa da casa {String(lobby.rake.percent).replace('.', ',')}%{lobby.rake.cap ? `, máx. ${formatChips(lobby.rake.cap)}` : ''}</span></li>}
                 </ul>
                 <div className="lobby-card-meta" data-testid="seats-free">
                   <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }} className="font-semibold">
