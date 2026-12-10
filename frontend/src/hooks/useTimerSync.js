@@ -4,6 +4,8 @@ import { timerBeep } from './useSound';
 export function useTimerSync(ws, soundEnabledRef, gameState) {
   const [turnRemainingSec, setTurnRemainingSec] = useState(0);
   const [turnCurrentPlayerId, setTurnCurrentPlayerId] = useState(null);
+  const [turnTotal, setTurnTotal] = useState(20);
+  const [turnBank, setTurnBank] = useState(false);
   const lastBeepSecond = useRef(0);
 
   useEffect(() => {
@@ -14,6 +16,8 @@ export function useTimerSync(ws, soundEnabledRef, gameState) {
       if (data.type === 'turnTimer') {
         setTurnRemainingSec(data.remaining);
         setTurnCurrentPlayerId(data.currentPlayerId);
+        setTurnTotal(data.total || 20);
+        setTurnBank(!!data.bank);
       }
     };
 
@@ -40,5 +44,5 @@ export function useTimerSync(ws, soundEnabledRef, gameState) {
     }
   }, [turnRemainingSec, soundEnabledRef]);
 
-  return { turnRemainingSec, turnCurrentPlayerId };
+  return { turnRemainingSec, turnCurrentPlayerId, turnTotal, turnBank };
 }

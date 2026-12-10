@@ -5,6 +5,8 @@ import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
 import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
+import StatsModal from './components/StatsModal.jsx';
+import SupportModal from './components/SupportModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -28,11 +30,25 @@ function formatChips(amount) {
   return amount.toString();
 }
 
+/** Filtro das mesas por carteira ou faixa de blinds (big blind). */
+function stakeMatch(l, f) {
+  const bb = Number(l.bigBlind) || 0;
+  if (f === 'purchased') return l.wallet === 'purchased';
+  if (f === 'training') return l.wallet !== 'purchased';
+  if (f === 'micro') return bb <= 20;
+  if (f === 'low') return bb > 20 && bb <= 100;
+  if (f === 'high') return bb > 100;
+  return true;
+}
+
 export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChange, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
   const [showRG, setShowRG] = useState(false);
+  const [showStats, setShowStats] = useState(false);
+  const [stakeFilter, setStakeFilter] = useState('all');
+  const [showSupport, setShowSupport] = useState(false);
   const [myAvatar, setMyAvatar] = useState(null);
   // Retrato da conta no cabeçalho; relê ao fechar a Aparência (a escolha pode ter mudado).
   useEffect(() => {
@@ -320,6 +336,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
+                      { label: 'Minhas estatísticas', run: () => setShowStats(true) },
+                      { label: 'Falar com a casa', run: () => setShowSupport(true) },
                       { label: 'Jogo responsável', run: () => setShowRG(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
@@ -452,10 +470,18 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               className="lobby-outline-btn" data-testid="create-table"><IconPlus /> <span>Criar mesa</span></button>
           </div>
         )}
+        {lobbyTab === 'mesas' && lobbies.filter((l) => !l.tournamentId).length > 3 && (
+          <div className="flex gap-2 flex-wrap mb-4" role="group" aria-label="Filtrar mesas" data-testid="stake-filter">
+            {[['all', 'Todas'], ['purchased', 'Fichas compradas'], ['training', 'Treino'], ['micro', 'Blinds até 20'], ['low', '21 a 100'], ['high', 'Acima de 100']].map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={stakeFilter === k} onClick={() => setStakeFilter(k)} className="rounded-full px-3 text-sm"
+                style={{ minHeight: 36, border: '1px solid var(--panel-border)', background: stakeFilter === k ? 'var(--button-primary)' : 'transparent', color: stakeFilter === k ? '#10131c' : 'var(--text-primary)' }}>{l}</button>
+            ))}
+          </div>
+        )}
 
         {/* Table cards */}
         <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 ${lobbyTab === 'mesas' ? '' : 'hidden'}`}>
-          {lobbies.filter((l) => !l.tournamentId).map(lobby => (
+          {lobbies.filter((l) => !l.tournamentId && stakeMatch(l, stakeFilter)).map(lobby => (
             <div
               key={lobby.id}
               className="lobby-card"
@@ -593,6 +619,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
       )}
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
       {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
+      {showStats && <StatsModal onClose={() => setShowStats(false)} />}
+      {showSupport && <SupportModal onClose={() => setShowSupport(false)} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>

@@ -99,7 +99,7 @@ export default function GameTable({
     isPaused,
   } = useGameStateSync(ws, soundEnabledRef);
 
-  const { turnRemainingSec, turnCurrentPlayerId } = useTimerSync(ws, soundEnabledRef, gameState);
+  const { turnRemainingSec, turnCurrentPlayerId, turnTotal, turnBank } = useTimerSync(ws, soundEnabledRef, gameState);
 
   const {
     chatMessages,
@@ -459,6 +459,8 @@ export default function GameTable({
     getTimerColor,
     turnRemainingSec,
     turnCurrentPlayerId,
+    turnTotal,
+    turnBank,
     winnerIds: winnerEffect?.winnerIds || [],
     speechBubbles,
     playerRefs,
@@ -480,6 +482,8 @@ export default function GameTable({
     getTimerColor,
     turnRemainingSec,
     turnCurrentPlayerId,
+    turnTotal,
+    turnBank,
     winnerEffect,
     speechBubbles,
     enqueueAnimation,
@@ -586,7 +590,16 @@ export default function GameTable({
           isPaused={isPaused}
           togglePause={togglePause}
           onReset={() => setResetConfirm(true)}
+          canSitOut={gameState.mode === 'cash' && !!currentPlayer && !currentPlayer.isSpectator}
+          sitOutRequested={!!currentPlayer?.wantSitOut}
+          onSitOut={(on) => sendWs({ type: 'sitOut', on })}
         />
+        {gameState.mode === 'cash' && currentPlayer && !currentPlayer.isSpectator && currentPlayer.wantSitOut && (
+          <div className="sitout-bar" role="status" data-testid="sitout-bar">
+            <span className="text-sm">{currentPlayer.sittingOut ? 'Você está ausente. Seu lugar fica guardado por 10 minutos.' : 'Você fica ausente a partir da próxima mão.'}</span>
+            <button type="button" onClick={() => sendWs({ type: 'sitOut', on: false })} data-testid="sitout-back">Voltar ao jogo</button>
+          </div>
+        )}
 
         {layout.mobile && (
           <TableHeader layout={layout} safe={viewport.safe} tableName={gameState.tableName} smallBlind={gameState.smallBlind} bigBlind={gameState.bigBlind}

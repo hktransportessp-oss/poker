@@ -5,7 +5,7 @@ import React, { useEffect, useRef } from 'react';
  * aparência, som e demais preferências ficam na área do cliente.
  * Dono da mesa e administrador também veem aqui pausar/retomar e reiniciar a mesa.
  */
-export default function ExitSheet({ open, onClose, onConfirm, seated, inTournament, isAdmin, isPaused, togglePause, onReset }) {
+export default function ExitSheet({ open, onClose, onConfirm, seated, inTournament, isAdmin, isPaused, togglePause, onReset, canSitOut = false, sitOutRequested = false, onSitOut }) {
   const stayRef = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -31,6 +31,11 @@ export default function ExitSheet({ open, onClose, onConfirm, seated, inTourname
           <button type="button" ref={stayRef} className="exit-btn exit-btn--stay" onClick={onClose}>Ficar na mesa</button>
           <button type="button" className="exit-btn exit-btn--leave" onClick={onConfirm} data-testid="exit-confirm">Encerrar e voltar</button>
         </div>
+        {canSitOut && !sitOutRequested && (
+          <button type="button" className="exit-btn" style={{ width: '100%', marginTop: 10 }} onClick={() => { onSitOut(true); onClose(); }} data-testid="sitout-button">
+            Ficar ausente (guardar o lugar por 10 min)
+          </button>
+        )}
         {isAdmin && (
           <div className="exit-sheet-admin">
             <span>Controles da mesa</span>

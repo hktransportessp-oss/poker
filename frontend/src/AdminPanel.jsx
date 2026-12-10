@@ -405,7 +405,7 @@ export default function AdminPanel({ onLogout }) {
             has('tables_config') && ['official', `Mesas oficiais (${officialTables.length})`],
             has('tournaments_config') && ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`],
             has('packages_edit') && ['packages', 'Pacotes'],
-            owner && ['withdrawals', 'Saques'], owner && ['security', 'Segurança'], owner && ['house', 'Receita da casa'], owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
+            owner && ['support', 'Suporte'], owner && ['withdrawals', 'Saques'], owner && ['security', 'Segurança'], owner && ['house', 'Receita da casa'], owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
           ].filter(Boolean);
           if (!ready) return meSec.error ? <SectionState sec={meSec}><span /></SectionState> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
           if (tab == null || !tabs.some(([id]) => id === tab)) queueMicrotask(() => setTab(tabs[0]?.[0] || 'none'));
@@ -430,6 +430,7 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
           {tab === 'settings' && <SettingsTab run={run} />}
           {tab === 'packages' && <PackagesTab run={run} />}
+          {tab === 'support' && <SupportTab run={run} />}
           {tab === 'withdrawals' && <WithdrawalsTab run={run} />}
           {tab === 'security' && <SecurityTab run={run} />}
           {tab === 'house' && <HouseTab />}
@@ -1082,6 +1083,76 @@ function SecurityTab({ run }) {
 }
 
 /** Receita da casa: taxa das mesas (rake) e das inscrições de torneio, por carteira, dia e mesa. */
+/** Percentual da taxa devolvido aos jogadores (rakeback). 0 = desligado. */
+function RakebackSetting() {
+  const [pct, setPct] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { api('rakeback-settings').then((r) => { setPct(r.percent); setDraft(String(r.percent)); }).catch(() => {}); }, []);
+  const save = async () => {
+    try { const r = await api('rakeback-settings', { percent: Number(draft) }); setPct(r.percent); setMsg('Salvo.'); }
+    catch { setMsg('Use um número de 0 a 50.'); }
+  };
+  return (
+    <div className="rounded-xl p-4" style={panel} data-testid="rakeback-setting">
+      <h3 className="font-bold text-sm mb-1" style={{ color: 'var(--accent)' }}>Devolução de taxa (rakeback)</h3>
+      <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Parte da taxa que volta para quem pagou. O jogador resgata em "Minhas estatísticas". 0 desliga.</p>
+      <div className="flex items-center gap-2">
+        <input className="rounded-lg px-3 w-24" style={{ minHeight: 40, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+          inputMode="numeric" value={draft} onChange={(e) => { setDraft(e.target.value); setMsg(''); }} aria-label="Percentual devolvido" />
+        <span className="text-sm">%</span>
+        <button className="px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} disabled={pct === null || String(pct) === draft} onClick={save}>Salvar</button>
+        {msg && <span className="text-sm" role="status">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Suporte: chamados dos jogadores, com resposta e encerramento. */
+function SupportTab({ run }) {
+  const [status, setStatus] = useState('open');
+  const sec = useSection('support-list', (r) => r, 15000, true, { status });
+  const [drafts, setDrafts] = useState({});
+  const d = sec.data;
+  const send = (t, close) => run(async () => { await api('support-reply', { id: t.id, text: drafts[t.id] || '', close }); setDrafts({ ...drafts, [t.id]: '' }); sec.reload(); }, close ? 'Respondido e resolvido.' : 'Resposta enviada.');
+  const setSt = (t, st) => run(async () => { await api('support-status', { id: t.id, status: st }); sec.reload(); });
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            {[['open', `Abertos (${d.open})`], ['closed', 'Resolvidos'], ['all', 'Todos']].map(([k, l]) => (
+              <button key={k} className="px-3 rounded-lg text-sm" style={{ ...btn(status === k ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setStatus(k)}>{l}</button>
+            ))}
+          </div>
+          {d.tickets.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhum chamado aqui.</p>}
+          {d.tickets.map((t) => (
+            <div key={t.id} className="rounded-xl p-4" style={panel} data-testid="support-row">
+              <div className="flex justify-between gap-2 mb-2 flex-wrap">
+                <b className="text-sm">{t.username} · {t.topicLabel}</b>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmtDate(t.updatedAt)}{t.lobbyId ? ` · mesa ${t.lobbyId.slice(0, 8)}` : ''}</span>
+              </div>
+              <ul className="space-y-1.5 mb-2">
+                {t.messages.map((m, i) => <li key={i} className="text-sm rounded-lg px-3 py-2" style={{ background: m.fromHouse ? 'rgba(201,164,92,0.12)' : 'rgba(255,255,255,0.05)' }}>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{m.fromHouse ? `Casa (${m.author})` : m.author} · {fmtDate(m.at)}</span><br />{m.text}</li>)}
+              </ul>
+              <textarea rows={2} maxLength={2000} className="w-full rounded-lg px-3 py-2 mb-2" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+                value={drafts[t.id] || ''} onChange={(e) => setDrafts({ ...drafts, [t.id]: e.target.value })} placeholder="Resposta para o jogador" aria-label={`Responder ${t.username}`} />
+              <div className="flex gap-2 flex-wrap">
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} disabled={!(drafts[t.id] || '').trim()} onClick={() => send(t, true)}>Responder e resolver</button>
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} disabled={!(drafts[t.id] || '').trim()} onClick={() => send(t, false)}>Só responder</button>
+                {t.status === 'open'
+                  ? <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setSt(t, 'closed')}>Marcar resolvido</button>
+                  : <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setSt(t, 'open')}>Reabrir</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionState>
+  );
+}
+
 function HouseTab() {
   const [days, setDays] = useState(30);
   const sec = useSection('house-report', (r) => r, 30000, true, { days });
@@ -1094,6 +1165,7 @@ function HouseTab() {
     <SectionState sec={sec}>
       {d && (
         <div className="space-y-4">
+          <RakebackSetting />
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm" style={{ color: 'var(--text-muted)' }}>Período:</span>
             {[1, 7, 30, 90].map((n) => (

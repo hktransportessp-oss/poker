@@ -24,6 +24,8 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
     activePlayersList,
     getTimerColor,
     turnRemainingSec,
+    turnTotal = 20,
+    turnBank = false,
     turnCurrentPlayerId,
     winnerIds,
     speechBubbles,
@@ -149,10 +151,11 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
               ${p.isAllIn ? 'ring-2 ring-red-500' : ''} ${isWinner ? 'ring-4 ring-yellow-400' : ''} ${isReady ? 'ready-glow ring-2' : ''}`}
           >
             {isTimerActive && (
-              <TimerRing remainingSec={turnRemainingSec} width={cardSize.width + 6} height={cardSize.height + 6} />
+              <TimerRing remainingSec={turnRemainingSec} totalSec={turnTotal} bank={turnBank} width={cardSize.width + 6} height={cardSize.height + 6} />
             )}
             <div className="seat2-name-row">
               <span className="seat-name seat2-name" style={{ color: 'var(--text-primary)' }}>{p.name}</span>
+              {!p.isBot && (p.level || 1) > 1 && <span className="seat2-level" title={`Nível ${p.level} (experiência: mãos jogadas)`} aria-label={`nível ${p.level}`}>{p.level}</span>}
               {gameState?.adminId === p.id && (
                 <span className="shrink-0" title="Admin" style={{ color: 'var(--accent)', display: 'flex' }}><IconCrown size={11} /></span>
               )}
@@ -165,7 +168,9 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
             </div>
             <div className="seat2-chips-row">
               <span className="seat-chips seat2-chips" style={{ color: 'var(--ds-chips-text)' }}>{formatChips(p.chips)}</span>
-              {p.folded ? (
+              {p.sittingOut ? (
+                <span className="seat-tag seat2-status" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-muted)', border: '1px solid var(--panel-border)' }}>AUSENTE</span>
+              ) : p.folded ? (
                 <span className="seat-tag seat2-status" style={{ background: 'rgba(220,70,70,0.18)', color: '#f08080', border: '1px solid rgba(220,70,70,0.4)' }}>DESISTIU</span>
               ) : p.isAllIn ? (
                 <span className="seat-tag seat2-status animate-pulse" style={{ background: 'rgba(240,130,40,0.18)', color: '#f5a860', border: '1px solid rgba(240,130,40,0.45)' }}>ALL-IN</span>
@@ -173,7 +178,7 @@ const PlayerSeat = React.memo(function PlayerSeat({ p, idx, pos, layout }) {
                 <span className="seat-tag seat2-status" style={{ color: actionColor }}>{actionLabel}</span>
               ) : null}
             </div>
-            {isTimerActive && <span className="seat2-clock" aria-label={`${Math.ceil(turnRemainingSec)} segundos`}>{Math.ceil(turnRemainingSec)}s</span>}
+            {isTimerActive && <span className={`seat2-clock${turnBank ? ' seat2-clock--bank' : ''}`} aria-label={`${turnBank ? 'Banco de tempo: ' : ''}${Math.ceil(turnRemainingSec)} segundos`}>{turnBank ? '⏳ ' : ''}{Math.ceil(turnRemainingSec)}s</span>}
             {/* Marcadores */}
             <div className="seat2-markers">
               {(gameState?.handInProgress || gameState?.firstHandStarted) && gameState?.dealerIndex === p.id && (

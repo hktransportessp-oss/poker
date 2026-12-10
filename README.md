@@ -74,6 +74,7 @@ Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Fa
 * **Taxa da casa:** 10% do pote com teto de 3 big blinds nas mesas de fichas compradas (sem flop, sem taxa) e 10% das inscrições de torneio, com prêmio pago automaticamente. Detalhes em `docs/TAXA_DA_CASA.md`.
 * **Segurança e jogo responsável:** alertas de várias contas, passagem de fichas e ritmo de robô; conferência do dinheiro a cada 15 min; limites, pausa e autoexclusão para o jogador. Variáveis `ALERT_WEBHOOK_URL`, `SECURITY_SAME_IP`, `MONITOR_INTERVAL_MS`, `REALITY_TICK_MS`. Detalhes em `docs/SEGURANCA_E_JOGO_RESPONSAVEL.md`.
 * **Saque por Pix:** fichas compradas viram reais na chave CPF do titular, com cadastro conferido, limites e revisão do dono. Vem desligado; `PAYOUTS_MODE=sandbox` liga o provedor simulado. Detalhes em `docs/SAQUE.md`.
+* **Mesa e área do cliente:** banco de tempo, ausente com lugar guardado, estatísticas (VPIP/PFR) e nível, rakeback opcional, chamados para a casa e filtro de mesas. Detalhes em `docs/RECURSOS_DA_MESA.md`.
 * **Convite por link:** no salão, botão **Convidar** no cartão da mesa. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
 * **Regras e problemas:** botão **Regras e ajuda** no salão e na mesa. Para receber relatos de problemas, defina `VITE_SUPPORT_EMAIL` ou `VITE_SUPPORT_URL` no build do site.
 
