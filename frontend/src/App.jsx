@@ -10,6 +10,7 @@ import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
 import { deviceId } from './utils/device.js';
+import RegisterWizard from './components/RegisterWizard.jsx';
 import RealityCheck from './components/RealityCheck.jsx';
 
 const AUTH_ERRORS = {
@@ -64,7 +65,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   // Se não der para saber o modo, pede todos os campos: o servidor é quem decide o que vale.
   const [regMode, setRegMode] = useState('required');
   useEffect(() => {
-    fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
+    fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required', 'complete'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
   }, []);
   const askIdentity = (mode === 'register' || mode === 'correct') && (mode === 'correct' || regMode !== 'off');
   const askFull = mode === 'correct' || regMode === 'required';
@@ -158,6 +159,9 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
           </button>
         </div>
 
+        {mode === 'register' && regMode === 'complete' ? (
+          <RegisterWizard onDone={(msg, name) => { setMode('login'); setUsername(name || ''); setPassword(''); setError(''); setNotice(msg); }} />
+        ) : (<>
         {mode === 'correct' && (
           <div className="mb-3 text-sm" role="status">
             <p style={{ color: 'var(--text-primary)' }}>Corrigir dados cadastrais</p>
@@ -257,6 +261,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
             O cadastro precisa ser aprovado pelo administrador. Você começa com 10.000 fichas virtuais, que não têm valor em dinheiro.
           </p>
         )}
+        </>)}
       </div>
     </div>
   );

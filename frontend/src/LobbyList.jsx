@@ -6,6 +6,7 @@ import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
 import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
 import StatsModal from './components/StatsModal.jsx';
+import AccountModal from './components/AccountModal.jsx';
 import SupportModal from './components/SupportModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
@@ -47,6 +48,13 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const [showAppearance, setShowAppearance] = useState(false);
   const [showRG, setShowRG] = useState(false);
   const [showStats, setShowStats] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [account, setAccount] = useState(null);
+  useEffect(() => {
+    if (showAccount) return;
+    fetch(`${API_BASE}/api/account/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken') }) })
+      .then((r) => r.json()).then((d) => { if (d && !d.error) setAccount(d); }).catch(() => {});
+  }, [showAccount]);
   const [stakeFilter, setStakeFilter] = useState('all');
   const [showSupport, setShowSupport] = useState(false);
   const [myAvatar, setMyAvatar] = useState(null);
@@ -336,6 +344,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
+                      { label: 'Meu cadastro', run: () => setShowAccount(true) },
                       { label: 'Minhas estatísticas', run: () => setShowStats(true) },
                       { label: 'Falar com a casa', run: () => setShowSupport(true) },
                       { label: 'Jogo responsável', run: () => setShowRG(true) },
@@ -463,6 +472,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </div>
         )}
 
+        {account && account.moneyGate && !account.complete && (
+          <div className="rounded-xl p-3 mb-4 flex items-center justify-between gap-3 flex-wrap" style={{ background: 'rgba(230,184,74,0.1)', border: '1px solid rgba(230,184,74,0.4)' }} data-testid="account-banner">
+            <span className="text-sm">Complete seu cadastro para comprar fichas, jogar nas mesas pagas e sacar.</span>
+            <button type="button" className="rounded-lg px-4 font-semibold" style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} onClick={() => setShowAccount(true)}>Completar cadastro</button>
+          </div>
+        )}
         {lobbyTab === 'mesas' && (
           <div className="flex items-center justify-between gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--panel-border)' }}>
             <h2 className="lobby-h2">Mesas disponíveis</h2>
@@ -620,6 +635,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
       {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
       {showStats && <StatsModal onClose={() => setShowStats(false)} />}
+      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
       {showSupport && <SupportModal onClose={() => setShowSupport(false)} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
