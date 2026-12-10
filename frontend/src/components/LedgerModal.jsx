@@ -205,6 +205,7 @@ export default function LedgerModal({ onClose, onBalance }) {
     setPicked(null);
     if (d.payment) { setPayment(d.payment); setBuying(false); if (open.purchased) loadRows('purchased'); }
     else if (d.error === 'package_changed') { setMsg('O preço ou a quantidade deste pacote mudou. Confira os valores atualizados e escolha de novo.'); await loadWallets(); }
+    else if (d.message) setMsg(d.message);
     else if (d.error === 'invalid_package') { setMsg('Este pacote não está mais à venda. Escolha outro.'); await loadWallets(); }
     else setMsg(d.error === 'purchases_disabled' ? 'A compra de fichas ainda não está disponível.' : d.error === 'too_many_pending' ? 'Você já tem cobranças aguardando pagamento.' : 'Não foi possível criar a cobrança.');
   };

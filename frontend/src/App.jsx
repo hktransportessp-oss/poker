@@ -9,6 +9,8 @@ import Logo from './components/Logo.jsx';
 import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
+import { deviceId } from './utils/device.js';
+import RealityCheck from './components/RealityCheck.jsx';
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -84,7 +86,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
       const res = await fetch(`${API_BASE}/api/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
+        body: JSON.stringify({ username: username.trim(), password, device: deviceId(), ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
       });
       const data = await res.json();
       if (data.error) {
@@ -312,6 +314,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const [adminPerms, setAdminPerms] = useState([]); // permissões delegadas pelo proprietário (pacotes, mesas, torneios)
   const [reconnect, setReconnect] = useState({ status: 'online', attempt: 0 });
   const [banner, setBanner] = useState(null); // { text, kind }
+  const [reality, setReality] = useState(null); // lembrete de tempo de jogo (jogo responsável)
   const bannerTimer = useRef(null);
   const retryTimer = useRef(null);
   const attemptRef = useRef(0);
@@ -332,7 +335,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(WS_URL);
     socket.onopen = () => {
-      socket.send(JSON.stringify({ type: 'join', token }));
+      socket.send(JSON.stringify({ type: 'join', token, device: deviceId() }));
     };
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
@@ -358,6 +361,8 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/')) {
           navigate('/lobby');
         }
+      } else if (data.type === 'realityCheck') {
+        setReality(data);
       } else if (data.type === 'error') {
         if (data.code === 'auth_required') {
           localStorage.removeItem('pokerToken');
@@ -505,6 +510,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
 
   return (
     <>
+    {reality && <RealityCheck data={reality} onClose={() => setReality(null)} onLeave={() => { setReality(null); handleReturnToLobby(); }} />}
     {banner && (
       <div role="alert" className="fixed left-1/2 -translate-x-1/2 z-[3000] px-4 py-2 rounded-xl text-sm shadow-2xl max-w-[92vw] text-center"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', background: banner.kind === 'error' ? '#7a2f2f' : 'var(--panel-bg)', color: '#fff', border: '1px solid var(--panel-border)' }}

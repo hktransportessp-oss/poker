@@ -4,6 +4,7 @@ import Logo from './components/Logo.jsx';
 import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
+import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -31,6 +32,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
+  const [showRG, setShowRG] = useState(false);
   const [myAvatar, setMyAvatar] = useState(null);
   // Retrato da conta no cabeçalho; relê ao fechar a Aparência (a escolha pode ter mudado).
   useEffect(() => {
@@ -236,7 +238,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const callTours = async (path, body = {}) => {
     const r = await fetch(`${API_BASE}/api/tournaments${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), ...body }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.error) throw new Error(TOUR_ERR[d.error] || 'Não foi possível concluir. Tente de novo.');
+    if (!r.ok || d.error) throw new Error(d.message || TOUR_ERR[d.error] || 'Não foi possível concluir. Tente de novo.');
     return d;
   };
   const loadTours = async () => {
@@ -318,6 +320,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
+                      { label: 'Jogo responsável', run: () => setShowRG(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
                     ].filter(Boolean).map((it) => (
@@ -589,6 +592,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         />
       )}
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
+      {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>

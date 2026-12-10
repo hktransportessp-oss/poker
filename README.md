@@ -72,6 +72,7 @@ Os dados (contas, saldos e movimentações) ficam em `backend/data/poker.db`. Fa
 * **Mesas oficiais:** no painel, aba **Mesas oficiais**. Escolha a sala, o tipo (mesa livre ou torneio), fichas, blinds e senha opcional. Elas ficam sempre abertas e voltam sozinhas quando o servidor reinicia.
 * **Torneio:** inscrição = sentar na mesa até o início. Defina data/hora de início (ou o dono usa **Iniciar torneio agora**); depois de começar não entram mais inscritos. Os blinds sobem a cada N minutos (definido na criação) e valem a partir da mão seguinte. Ao final aparece a **classificação final**; quem sai no meio é eliminado na pior posição livre.
 * **Taxa da casa:** 10% do pote com teto de 3 big blinds nas mesas de fichas compradas (sem flop, sem taxa) e 10% das inscrições de torneio, com prêmio pago automaticamente. Detalhes em `docs/TAXA_DA_CASA.md`.
+* **Segurança e jogo responsável:** alertas de várias contas, passagem de fichas e ritmo de robô; conferência do dinheiro a cada 15 min; limites, pausa e autoexclusão para o jogador. Variáveis `ALERT_WEBHOOK_URL`, `SECURITY_SAME_IP`, `MONITOR_INTERVAL_MS`, `REALITY_TICK_MS`. Detalhes em `docs/SEGURANCA_E_JOGO_RESPONSAVEL.md`.
 * **Convite por link:** no salão, botão **Convidar** no cartão da mesa. Quem abrir o link entra (ou cria conta), digita a senha da mesa se houver e cai direto nela.
 * **Regras e problemas:** botão **Regras e ajuda** no salão e na mesa. Para receber relatos de problemas, defina `VITE_SUPPORT_EMAIL` ou `VITE_SUPPORT_URL` no build do site.
 
