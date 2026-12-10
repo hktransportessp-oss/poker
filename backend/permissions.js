@@ -9,6 +9,8 @@ export const PERMISSIONS = {
   packages_edit: 'Editar pacotes de fichas',
   tables_config: 'Configurar entradas das mesas',
   tournaments_config: 'Configurar inscrições dos torneios',
+  notifications: 'Ver instalações do app, público e campanhas',
+  notifications_send: 'Enviar mensagens e notificações push',
 };
 
 export const isPermission = (p) => Object.prototype.hasOwnProperty.call(PERMISSIONS, p);

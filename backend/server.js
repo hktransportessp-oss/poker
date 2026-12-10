@@ -35,6 +35,7 @@ import * as security from './security.js';
 import * as rg from './rg.js';
 import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
+import * as pwa from './pwa.js';
 
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
@@ -383,6 +384,8 @@ const sitOutTimer = setInterval(() => {
 }, 30_000);
 sitOutTimer.unref?.();
 monitor.start();
+// Fila de notificações push (persistente; retoma o que ficou pela metade)
+if (pwa.pushEnabled()) { pwa.vapidKeys(); pwa.start(); }
 
 const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) { console.error('[torneios]', e.message); } }, 2000);
 tournamentTimer.unref?.();
@@ -632,7 +635,7 @@ wss.on('connection', (ws, req) => {
       if (msg.type === 'join') {
         const c = clientRegistry.get(ws);
         if (c && !c.connectedAt) {
-          c.ip = ws._ip; c.deviceId = String(msg.device || '').slice(0, 64); c.connectedAt = Date.now();
+          c.ip = ws._ip; c.deviceId = String(msg.device || '').slice(0, 64); c.connectedAt = Date.now(); pwa.touchUser(c.userId);
           try { security.recordSeen({ userId: c.userId, ip: c.ip, deviceId: c.deviceId }); } catch (e) { console.error('[segurança]', e.message); }
         }
         resumeIfHeld(ws); if (c) sendNotice(ws);

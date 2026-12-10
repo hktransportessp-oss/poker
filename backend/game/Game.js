@@ -474,6 +474,7 @@ export class Game {
       })),
       communityCards: this.communityCards,
       totalPot: this.pot,
+      handNumber: this.handNumber || 0,
       currentRound: this.currentRound,
       currentPlayerId: this.currentPlayerIndex,
       waitingForAction: this.waitingForAction,

@@ -466,3 +466,45 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_kyc_docs_user ON kyc_documents(user_id, kind, created_at);
 `);
 db.exec('PRAGMA user_version = 13;');
+
+// v14: PWA (instalações detectadas), Web Push, caixa de mensagens e campanhas.
+addColumn('users', 'last_active_at', 'INTEGER');
+db.exec(`
+  -- Uma linha por contexto instalado (id aleatório guardado no app). Não é o número exato de aparelhos físicos.
+  CREATE TABLE IF NOT EXISTS pwa_installs (
+    install_id TEXT PRIMARY KEY, platform TEXT NOT NULL, source TEXT NOT NULL,
+    city TEXT, region TEXT, region_code TEXT, country TEXT,
+    first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 1, last_user_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_pwa_installs_seen ON pwa_installs(last_seen);
+  CREATE TABLE IF NOT EXISTS pwa_install_users (
+    install_id TEXT NOT NULL, user_id TEXT NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+    PRIMARY KEY (install_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_pwa_install_users_user ON pwa_install_users(user_id);
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    user_id TEXT, install_id TEXT, platform TEXT NOT NULL DEFAULT 'other', status TEXT NOT NULL DEFAULT 'active',
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_ok_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, invalid_reason TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id, status);
+  CREATE TABLE IF NOT EXISTS campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, route TEXT NOT NULL, kind TEXT NOT NULL,
+    channels TEXT NOT NULL, segment TEXT NOT NULL, status TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+    started_at INTEGER, finished_at INTEGER, audience_users INTEGER NOT NULL DEFAULT 0, audience_subs INTEGER NOT NULL DEFAULT 0,
+    is_test INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS push_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER NOT NULL, subscription_id INTEGER NOT NULL, token TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT, accepted_at INTEGER, displayed_at INTEGER, clicked_at INTEGER,
+    UNIQUE (campaign_id, subscription_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_deliveries_queue ON push_deliveries(status, next_try_at);
+  CREATE TABLE IF NOT EXISTS inbox_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+    read_at INTEGER, clicked_at INTEGER, UNIQUE (campaign_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_messages(user_id, created_at);
+`);
+db.exec('PRAGMA user_version = 14;');

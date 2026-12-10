@@ -86,6 +86,15 @@ export function handleAction(msg, ws, clients, lobbyManager, broadcastGameState,
   const client = clients.get(ws);
   if (!client || !client.lobbyId) return;
   const { action } = msg;
+  // Mesma jogada reenviada (reconexão, toque duplo): o id repetido é ignorado
+  if (typeof msg.actionId === 'string' && msg.actionId.length <= 64) {
+    // guardado no jogador (não na conexão): vale também para o reenvio feito depois de reconectar
+    const me = lobbyManager.getLobby(client.lobbyId)?.game.players.find((p) => p.id === client.playerId);
+    if (me) {
+      if (me.lastActionId === msg.actionId) return;
+      me.lastActionId = msg.actionId;
+    }
+  }
   // Tempo de decisão (só jogada humana, na própria vez): base do alerta de ritmo de robô
   const turn = timerUtils.turnInfo?.(client.lobbyId);
   if (turn && turn.playerId === client.playerId && turn.startedAt) {

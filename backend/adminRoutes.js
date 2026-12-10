@@ -20,6 +20,7 @@ import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
 import * as support from './support.js';
 import * as kyc from './kyc.js';
+import * as pwa from './pwa.js';
 import * as rakeback from './rakeback.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -38,6 +39,8 @@ export function createAdminRouter(hooks = {}) {
     '/package-list': 'packages_edit', '/package-save': 'packages_edit', '/package-toggle': 'packages_edit',
     '/official-list': 'tables_config', '/official-save': 'tables_config',
     '/tournament-list': 'tournaments_config', '/tournament-save': 'tournaments_config', '/tournament-cancel': 'tournaments_config',
+    '/pwa-overview': 'notifications', '/pwa-installs': 'notifications', '/campaigns': 'notifications',
+    '/campaign-estimate': 'notifications_send', '/campaign-test': 'notifications_send', '/campaign-send': 'notifications_send', '/campaign-cancel': 'notifications_send',
     '/rooms': '*', '/my-permissions': '*',
   };
   router.use((req, res, next) => {
@@ -377,6 +380,31 @@ export function createAdminRouter(hooks = {}) {
   router.post('/security-check', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
+  // PWA e notificações: instalações detectadas, público, campanhas (caixa de mensagens e push)
+  router.post('/pwa-overview', (req, res) => res.json(pwa.overview()));
+  router.post('/pwa-installs', (req, res) => res.json({ installs: pwa.listInstalls(req.body || {}) }));
+  router.post('/campaigns', (req, res) => res.json({ campaigns: pwa.listCampaigns() }));
+  router.post('/campaign-estimate', (req, res) => { const r = pwa.estimate(req.body?.campaign || {}); if (r.error) return fail(res, r.error, 400); res.json(r); });
+  router.post('/campaign-test', (req, res) => {
+    // teste: só para a conta de quem dispara (caixa e/ou os aparelhos dela com push ativo)
+    const r = pwa.createCampaign(req.body?.campaign || {}, req.admin.username, { testUserId: req.admin.id });
+    if (r.error) return fail(res, r.error, 400);
+    res.json(r);
+  });
+  router.post('/campaign-send', (req, res) => {
+    if (req.body?.confirm !== true) return fail(res, 'confirm_required', 400);
+    const r = pwa.createCampaign(req.body?.campaign || {}, req.admin.username);
+    if (r.error) return fail(res, r.error, 400);
+    settings.logAudit(req.admin, 'campaign_send', { targetType: 'campaign', targetId: String(r.id), detail: `${r.users} contas, ${r.subs} assinaturas` });
+    res.json(r);
+  });
+  router.post('/campaign-cancel', (req, res) => {
+    const r = pwa.cancelCampaign(req.body?.id);
+    if (r.error) return fail(res, r.error, 409);
+    settings.logAudit(req.admin, 'campaign_cancel', { targetType: 'campaign', targetId: String(req.body?.id) });
+    res.json(r);
   });
 
   // Cadastros: documentos com selfie aguardando revisão

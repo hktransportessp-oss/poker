@@ -8,6 +8,8 @@ import * as house from './house.js';
 import * as security from './security.js';
 import * as rg from './rg.js';
 import * as kyc from './kyc.js';
+import * as pwa from './pwa.js';
+import { approxLocation } from './geo.js';
 import * as playerStats from './playerStats.js';
 import * as rakeback from './rakeback.js';
 import * as support from './support.js';
@@ -52,7 +54,7 @@ export function createAuthRouter(hooks = {}) {
   });
   router.post('/login', rateLimit(10, 60_000), (req, res) => {
     const r = login(req.body?.username, req.body?.password, req.ip);
-    if (r.userId) { try { security.recordSeen({ userId: r.userId, ip: req.ip, deviceId: req.body?.device }); } catch { /* não impede o login */ } }
+    if (r.userId) { try { security.recordSeen({ userId: r.userId, ip: req.ip, deviceId: req.body?.device }); pwa.touchUser(r.userId); } catch { /* não impede o login */ } }
     res.status(r.error === 'account_locked' ? 429 : r.error ? 401 : 200).json(r);
   });
   router.post('/logout', (req, res) => {
@@ -81,6 +83,46 @@ export function createAuthRouter(hooks = {}) {
   });
   // ---- Jogo responsável: o próprio jogador consulta e define limites, pausa e autoexclusão ----
   const rgUser = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  // App instalado e notificações (o jogador pode estar sem login: a assinatura e a instalação valem do mesmo jeito)
+  const optUser = (req) => (req.body?.token ? userFromToken(req.body.token) : null);
+  router.post('/pwa/seen', rateLimit(30, 60_000), (req, res) => {
+    const u = optUser(req);
+    const r = pwa.recordInstall({ installId: req.body?.installId, platform: req.body?.platform, source: req.body?.source, userId: u?.id || null, geo: approxLocation(req) });
+    if (u) pwa.touchUser(u.id);
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/push/config', rateLimit(30, 60_000), (req, res) => {
+    if (!pwa.pushEnabled()) return res.json({ enabled: false });
+    const u = optUser(req);
+    res.json({ enabled: true, publicKey: pwa.vapidKeys().publicKey, status: req.body?.endpoint ? pwa.subscriptionStatus(req.body.endpoint) : null, promo: u ? pwa.promoOptIn(u.id) : null });
+  });
+  router.post('/push/subscribe', rateLimit(10, 60_000), (req, res) => {
+    if (!pwa.pushEnabled()) return res.status(503).json({ error: 'push_disabled' });
+    const u = optUser(req);
+    const r = pwa.subscribe({ subscription: req.body?.subscription, userId: u?.id || null, installId: req.body?.installId, platform: req.body?.platform });
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/push/unsubscribe', rateLimit(10, 60_000), (req, res) => res.json(pwa.unsubscribe(req.body?.endpoint)));
+  router.post('/push/event', rateLimit(120, 60_000), (req, res) => {
+    const r = pwa.deliveryEvent(req.body?.d, req.body?.kind === 'clicked' ? 'clicked' : 'displayed');
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/me/notification-prefs', rateLimit(20, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token); if (!u) return res.status(401).json({ error: 'invalid_session' });
+    if (typeof req.body?.promo === 'boolean') return res.json(pwa.setPromoOptIn(u.id, req.body.promo));
+    res.json({ promo: pwa.promoOptIn(u.id) });
+  });
+  router.post('/inbox', rateLimit(60, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token); if (!u) return res.status(401).json({ error: 'invalid_session' });
+    pwa.touchUser(u.id);
+    res.json(req.body?.countOnly ? { unread: pwa.unreadCount(u.id) } : pwa.inbox(u.id));
+  });
+  router.post('/inbox/read', rateLimit(60, 60_000), (req, res) => {
+    const u = userFromToken(req.body?.token); if (!u) return res.status(401).json({ error: 'invalid_session' });
+    if (req.body?.clicked) return res.json(pwa.inboxClick(u.id, req.body.clicked));
+    res.json(pwa.markRead(u.id, req.body?.ids));
+  });
+
   // Meu cadastro: situação, contato, códigos, endereço/declarações, dados pessoais e envio dos documentos
   const acc = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
   const reply = (res, r) => res.status(r.error ? (['email_taken', 'phone_taken', 'cpf_taken'].includes(r.error) ? 409 : 400) : 200).json(r);
