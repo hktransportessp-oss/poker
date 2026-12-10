@@ -102,3 +102,25 @@ O build da VPS usa `VITE_API_BASE=same-origin`: a API fica em `/api`, o jogo em 
 - SSH só com chave; desative senha e login root direto.
 - `ufw status` com apenas OpenSSH e Nginx Full.
 - Senha de admin forte e única.
+
+## Segurança do site, backup completo e chaves (dezembro de 2026)
+Rode uma vez na VPS depois que esta versão estiver na main (o script pode ser repetido):
+
+```bash
+cd /srv/submundo/current && sudo bash deploy/install.sh seudominio.com.br   # ou sem domínio, só IP
+```
+
+Ele faz, sem apagar nada seu:
+- **Nginx v2:** cabeçalhos de segurança (CSP, X-Frame-Options, nosniff, Referrer-Policy, HSTS em HTTPS), `sw.js` e manifesto sem cache, `/assets` com cache longo, upload de documentos até 8 MB e o site como servidor padrão (quem entra pelo IP chega no jogo). O site antigo é guardado como `submundo.bak-<data>`. Se o site já tem HTTPS do certbot, o script só avisa. Para atualizar nesse caso: `FORCE_NGINX=1 sudo bash deploy/install.sh seudominio.com.br && sudo certbot --nginx -d seudominio.com.br`.
+- **Cabeçalhos a cada deploy:** os cabeçalhos ficam em `/etc/nginx/snippets/submundo-headers.conf`, e cada deploy atualiza esse arquivo a partir do repositório. Se o `nginx -t` falhar, o anterior volta.
+- **Chaves no `/etc/poker.env`:** grava `KYC_ENC_KEY` e `VAPID_*`. Se o app já tinha criado `kyc.key` ou `vapid.json`, aproveita os mesmos valores, porque trocar quebraria as fotos e o push. Com domínio, grava também `ALLOWED_ORIGINS`.
+- **Backup diário completo (03:30, `/usr/local/sbin/submundo-backup`):** guarda o banco, a pasta `kyc/` (fotos cifradas), as chaves e o `/etc/poker.env` em `/var/backups/submundo` (só o root lê), por 14 dias. Copie para fora da VPS.
+
+**Página 403 do Nginx:** a causa fica escrita em `sudo tail -n 20 /var/log/nginx/error.log`.
+- "directory index … is forbidden": a pasta do site está vazia ou outra configuração está atendendo. Confira com `sudo nginx -T | grep -n "server_name\|root "`.
+- "Permission denied": falta permissão de leitura em `/srv/submundo`.
+- "access forbidden by rule": existe um `deny` na configuração.
+
+Depois de qualquer correção: `sudo nginx -t && sudo systemctl reload nginx` e `sudo submundo-deploy --status`.
+
+**CI:** o GitHub roda testes, build e a checagem do Nginx em cada PR (`.github/workflows/ci.yml`). Para nenhum merge quebrado chegar à VPS, exija o check verde na proteção da main.
