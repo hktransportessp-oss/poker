@@ -17,6 +17,7 @@ import * as house from './house.js';
 import * as security from './security.js';
 import * as rg from './rg.js';
 import * as monitor from './monitor.js';
+import * as withdrawals from './purchased/withdrawals.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -373,6 +374,26 @@ export function createAdminRouter(hooks = {}) {
   router.post('/security-check', async (req, res) => {
     if (!ownerOnly(req, res)) return;
     try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
+  // Saques: fila de revisão, aprovação e recusa (as fichas voltam ao jogador).
+  router.post('/withdrawals', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json(withdrawals.adminList({ status: req.body?.status || 'review' }));
+  });
+  router.post('/withdrawal-approve', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = withdrawals.approve(req.body?.id, req.admin.username);
+    if (r.error) return fail(res, r.error, 409);
+    settings.logAudit(req.admin, 'withdrawal_approve', { targetType: 'withdrawal', targetId: String(req.body?.id) });
+    res.json(r);
+  });
+  router.post('/withdrawal-reject', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = withdrawals.reject(req.body?.id, req.admin.username, req.body?.note);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 409);
+    settings.logAudit(req.admin, 'withdrawal_reject', { targetType: 'withdrawal', targetId: String(req.body?.id), detail: String(req.body?.note || '').slice(0, 200) });
+    res.json(r);
   });
 
   // Receita da casa: taxa das mesas e das inscrições, por dia e por mesa, e saldo das contas da casa no livro-razão.

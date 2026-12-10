@@ -384,3 +384,21 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_rg_blocks_user ON rg_blocks(user_id);
 `);
 db.exec('PRAGMA user_version = 10;');
+
+// v11: saque de fichas compradas por Pix (provedor em modo de teste até a casa escolher um).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS withdrawals (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, chips INTEGER NOT NULL, cents INTEGER NOT NULL, chips_per_real INTEGER NOT NULL,
+    pix_key_masked TEXT NOT NULL, holder_name TEXT,
+    -- holding (fichas sendo separadas) → review (aguarda o dono) | approved → sending → sent → paid
+    -- saídas sem pagamento: rejected (dono recusou), cancelled (jogador desistiu), failed (livro-razão ou provedor recusou)
+    status TEXT NOT NULL, review_reasons TEXT NOT NULL DEFAULT '[]', decided_by TEXT, decided_at INTEGER, decision_note TEXT,
+    provider TEXT, provider_ref TEXT, fail_reason TEXT, sent_at INTEGER, paid_at INTEGER,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_user ON withdrawals(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawals(status);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_withdrawals_provider_ref ON withdrawals(provider_ref) WHERE provider_ref IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS payout_events (provider TEXT NOT NULL, event_id TEXT NOT NULL, withdrawal_id TEXT, status TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (provider, event_id));
+`);
+db.exec('PRAGMA user_version = 11;');

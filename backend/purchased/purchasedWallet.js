@@ -17,6 +17,7 @@
 //   treasury:brl:received      valor cobrado, em centavos, na mesma transação do crédito
 //   house:rake                 taxa da casa nas mesas (sai da conta da mesa a cada mão com taxa)
 //   house:fees                 taxa da casa nas inscrições de torneio (sai da conta do torneio na liquidação)
+//   withdrawals:<id>:hold      fichas separadas para um saque; pago o Pix, voltam para world (saem de circulação)
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 import { readConfig, purchasedEnabled, CHIP_ASSET, CASH_ASSET } from './config.js';
@@ -112,6 +113,10 @@ export async function summary(userId) {
 
 // ---------------------------------------------------------------- envio ao livro-razão
 
+/** Outros módulos (saque) tratam os próprios tipos de operação. Os efeitos rodam dentro da mesma transação. */
+const opHandlers = new Map();
+export function registerOpHandler(kind, { posted, rejected }) { opHandlers.set(kind, { posted, rejected }); }
+
 /** Efeitos locais quando o Formance confirma (ou já tinha) a operação. Roda uma única vez por operação. */
 function onPosted(op, txId) {
   let followUp = false;
@@ -119,6 +124,7 @@ function onPosted(op, txId) {
     const r = db.prepare("UPDATE purchased_ops SET status = 'posted', posted_at = ?, ledger_tx = ?, last_error = NULL WHERE id = ? AND status = 'pending'")
       .run(now(), txId || null, op.id);
     if (Number(r.changes) !== 1) return; // outra chamada já finalizou
+    if (opHandlers.has(op.kind)) { opHandlers.get(op.kind).posted?.(op); return; }
     if (op.kind === 'purchase') {
       const pid = op.ref.slice('purchase:'.length);
       db.prepare("UPDATE payments SET status = 'credited', credited_at = ? WHERE id = ? AND status = 'paid'").run(now(), pid);
@@ -164,6 +170,7 @@ function onRejected(op, reason) {
   tx(() => {
     const r = db.prepare("UPDATE purchased_ops SET status = 'rejected', last_error = ? WHERE id = ? AND status = 'pending'").run(reason, op.id);
     if (Number(r.changes) !== 1) return;
+    if (opHandlers.has(op.kind)) { opHandlers.get(op.kind).rejected?.(op, reason); return; }
     if (op.kind === 'purchase') {
       db.prepare("UPDATE payments SET status = 'failed', fail_reason = ? WHERE id = ?").run(reason, op.ref.slice('purchase:'.length));
       setStatement(op.ref, 'failed', { reason });
@@ -523,6 +530,13 @@ export function sendLater(ops) {
   if (list.length) setImmediate(() => { for (const op of list) postOp(op).catch(() => {}); });
 }
 export const postNow = (op) => postOp(op).catch(() => 'unavailable');
+
+// Peças para módulos que criam as próprias operações (saque). Sempre dentro de inTx.
+export const inTx = tx;
+export const createOp = (kind, userId, ref, payload) => newOp(kind, userId, ref, payload);
+export const findOp = opByRef;
+export const addStatement = statement;
+export const updateStatement = setStatement;
 
 // ---------------------------------------------------------------- saúde
 

@@ -18,6 +18,7 @@ export function createAuthRouter(hooks = {}) {
   router.use('/admin', createAdminRouter(hooks));
   const purchased = createPurchasedRouters();
   router.use('/payments/webhook', purchased.webhook); // corpo cru: antes do express.json
+  router.use('/payouts/webhook', purchased.payoutWebhook);
   router.use(express.json({ limit: '4kb' }));
   router.use(purchased.api);
 

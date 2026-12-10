@@ -168,7 +168,7 @@ test('conferência: fechamento das fichas bate; diferença abre alerta crítico'
   db.prepare("DELETE FROM security_alerts WHERE kind = 'ledger_mismatch'").run();
   let rep = await monitor.runChecks({ driver: d });
   assert.equal(rep.checks.find((c) => c.name.startsWith('Fichas criadas')).ok, true, JSON.stringify(rep));
-  assert.equal(rep.checks.find((c) => c.name.startsWith('Compras creditadas')).ok, true, JSON.stringify(rep));
+  assert.equal(rep.checks.find((c) => c.name.startsWith('Compras − saques')).ok, true, JSON.stringify(rep));
   // fichas aparecem do nada no livro-razão (fora do jogo): a soma não fecha com as compras
   await d.post({ reference: 'fraude-1', postings: [{ source: 'world', destination: 'house:rake', asset: 'SMCHIP', amount: 777 }], metadata: {} });
   rep = await monitor.runChecks({ driver: d });

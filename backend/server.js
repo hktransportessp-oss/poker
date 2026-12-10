@@ -34,6 +34,7 @@ import * as house from './house.js';
 import * as security from './security.js';
 import * as rg from './rg.js';
 import * as monitor from './monitor.js';
+import * as withdrawals from './purchased/withdrawals.js';
 
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
@@ -60,6 +61,9 @@ if (purchasedInfo.enabled) {
   const rec = purchasedWallet.recoverAtBoot();
   console.log(`Fichas compradas ativas (${purchasedInfo.driver}). Reservas devolvidas no reinício: ${rec.stakes}.`);
 }
+// Saque por Pix (desligado por padrão; PAYOUTS_MODE=sandbox usa o provedor simulado).
+const payoutInfo = withdrawals.init();
+if (payoutInfo.enabled) console.log(`Saque ativo (provedor ${payoutInfo.provider}).`);
 
 const wss = new WebSocketServer({ server, maxPayload: WS_MAX_PAYLOAD });
 

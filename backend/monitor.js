@@ -9,6 +9,7 @@
 // Problemas viram alertas no painel (aba Segurança) e, se ALERT_WEBHOOK_URL estiver configurado, aviso no webhook.
 import { db } from './db.js';
 import * as purchased from './purchased/purchasedWallet.js';
+import * as withdrawals from './purchased/withdrawals.js';
 import { acct } from './purchased/ledgerDriver.js';
 import { CHIP_ASSET } from './purchased/config.js';
 import { raiseAlert } from './security.js';
@@ -49,15 +50,18 @@ export async function runChecks({ driver = null } = {}) {
       for (const l of lobbies) { const b = await d.balance(acct.pool(l), CHIP_ASSET); pools.set(l, b); held += b; }
       for (const t of tours) held += await d.balance(acct.tournamentEntries(t), CHIP_ASSET);
       held += await d.balance(acct.houseRake, CHIP_ASSET) + await d.balance(acct.houseFees, CHIP_ASSET);
+      const wd = withdrawals.ledgerFigures();
+      for (const id of wd.holdIds) held += await d.balance(acct.withdrawHold(id), CHIP_ASSET);
       const pendingMint = Number(db.prepare("SELECT COALESCE(SUM(p.chips), 0) AS s FROM payments p JOIN purchased_ops o ON o.ref = 'purchase:' || p.id WHERE o.status = 'pending'").get().s) || 0;
       const okWorld = world === held;
-      const okMinted = world === minted || world === minted + pendingMint;
+      // saque pago tira fichas de circulação: criadas = compras creditadas − saques liquidados
+      const okMinted = world === minted - wd.burnt || world === minted - wd.burnt + pendingMint;
       add('Fichas criadas = fichas existentes', okWorld, `criadas ${world.toLocaleString('pt-BR')} · existentes ${held.toLocaleString('pt-BR')}`);
-      add('Compras creditadas = fichas criadas', okMinted, `compras ${minted.toLocaleString('pt-BR')} · livro-razão ${world.toLocaleString('pt-BR')}`);
+      add('Compras − saques = fichas criadas', okMinted, `compras ${minted.toLocaleString('pt-BR')} · saques ${wd.burnt.toLocaleString('pt-BR')} · livro-razão ${world.toLocaleString('pt-BR')}`);
       if (!okWorld || !okMinted) {
         raiseAlert({ kind: 'ledger_mismatch', severity: 'critical', dedupe: 'ledger_mismatch',
           title: `O fechamento das fichas compradas não bate (criadas ${world}, existentes ${held}, compras creditadas ${minted}). Pare as mesas pagas e confira.`,
-          detail: { world, held, minted, pendingMint } });
+          detail: { world, held, minted, burnt: wd.burnt, pendingMint } });
       }
       // 2. mesas pagas: conta da mesa × pilhas guardadas
       for (const [l, bal] of pools) {
@@ -83,7 +87,7 @@ export async function runChecks({ driver = null } = {}) {
   const stuck = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'pending' AND created_at < ?").get(Date.now() - 10 * 60_000).n);
   add('Operações pendentes há mais de 10 min', stuck === 0, stuck ? `${stuck}` : '');
   if (stuck) raiseAlert({ kind: 'ops_stuck', severity: 'warning', dedupe: 'ops_stuck', title: `${stuck} operação(ões) de fichas compradas pendente(s) há mais de 10 minutos.` });
-  const rejectedOut = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'rejected' AND kind IN ('cash_out','rake','tournament_prize','tournament_house')").get().n);
+  const rejectedOut = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'rejected' AND kind IN ('cash_out','rake','tournament_prize','tournament_house','withdraw_settle','withdraw_release')").get().n);
   add('Saídas, taxas e prêmios recusados', rejectedOut === 0, rejectedOut ? `${rejectedOut}` : '');
   if (rejectedOut) raiseAlert({ kind: 'ops_rejected', severity: 'critical', dedupe: 'ops_rejected', title: `${rejectedOut} saída(s) de mesa, taxa(s) ou prêmio(s) recusado(s) pelo livro-razão. Conferir.` });
 

@@ -7,6 +7,7 @@ import * as pw from './purchasedWallet.js';
 import * as rg from '../rg.js';
 import * as packagesDb from '../packages.js';
 import { processWebhook, sandboxConfirm } from './payments.js';
+import * as withdrawals from './withdrawals.js';
 
 const publicSummary = (s) => ({
   enabled: s.enabled, purchasesOpen: s.purchasesOpen, available: s.available, inPlay: s.inPlay, total: s.total, unavailable: s.unavailable,
@@ -29,6 +30,14 @@ export function createPurchasedRouters() {
     if (req.params.provider !== 'simulated') return res.status(404).json({ error: 'unknown_provider' });
     const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const r = await processWebhook(raw, req.get('x-signature'));
+    res.status(r.status).json(r.body);
+  });
+
+  // Notificações do provedor de Pix de saque (mesmo cuidado: corpo cru e assinatura).
+  const payoutWebhook = express.Router();
+  payoutWebhook.post('/:provider', rateLimit(120, 60_000), express.raw({ type: '*/*', limit: '8kb' }), async (req, res) => {
+    const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const r = await withdrawals.processPayoutWebhook(req.params.provider, raw, req.get('x-signature'));
     res.status(r.status).json(r.body);
   });
 
@@ -67,5 +76,36 @@ export function createPurchasedRouters() {
     const r = await sandboxConfirm(u.id, req.body?.paymentId);
     res.status(r.status).json(r.body);
   });
-  return { webhook, api };
+  // Saque: o Pix vai só para a chave CPF do titular, com cadastro conferido.
+  const WD_MSG = {
+    withdrawals_disabled: 'O saque ainda não está disponível.',
+    identity_required: 'Para sacar, seu cadastro precisa estar conferido (nome completo e CPF).',
+    invalid_amount: 'Informe um valor válido.',
+    below_minimum: 'O valor está abaixo do mínimo para saque.',
+    day_limit: 'Este saque passa do limite de saques de hoje.',
+    month_limit: 'Este saque passa do limite de saques do mês.',
+    insufficient_funds: 'Você não tem fichas compradas disponíveis suficientes. Fichas que estão numa mesa só contam depois que você sai dela.',
+    withdrawal_open: 'Você já tem um saque em andamento. Espere ele terminar.',
+    ledger_unavailable: 'A carteira está fora do ar agora. Tente de novo em alguns minutos.',
+    not_found: 'Saque não encontrado.',
+    wrong_state: 'Este saque não pode mais ser cancelado.',
+  };
+  const wdFail = (res, r, code = 400) => res.status(code).json({ error: r.error, message: WD_MSG[r.error] || 'Não foi possível concluir.' });
+  api.post('/withdrawals/info', rateLimit(40, 60_000), async (req, res) => {
+    const u = user(req, res); if (!u) return;
+    res.json(await withdrawals.info(u.id));
+  });
+  api.post('/withdrawals/request', rateLimit(6, 60_000), async (req, res) => {
+    const u = user(req, res); if (!u) return;
+    const r = await withdrawals.request(u.id, req.body?.cents);
+    if (r.error) return wdFail(res, r, r.error === 'withdrawals_disabled' || r.error === 'identity_required' ? 403 : r.error === 'ledger_unavailable' ? 503 : 400);
+    res.json(r);
+  });
+  api.post('/withdrawals/cancel', rateLimit(10, 60_000), (req, res) => {
+    const u = user(req, res); if (!u) return;
+    const r = withdrawals.cancel(u.id, req.body?.id);
+    if (r.error) return wdFail(res, r, r.error === 'not_found' ? 404 : 409);
+    res.json(r);
+  });
+  return { webhook, payoutWebhook, api };
 }
