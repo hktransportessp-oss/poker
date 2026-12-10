@@ -932,3 +932,8 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
   display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 14px; max-width: calc(100vw - 24px);
   background: linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10); border: 1px solid var(--panel-border); color: var(--text-primary); box-shadow: var(--ds-elev-panel); }
 .sitout-bar button { min-height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 700; background: var(--button-primary); color: #10131c; }
+
+/* Login: o Blefe inteiro, centralizado dentro do painel, entre as abas e os campos. Proporção 1:1 preservada. */
+.login-blefe { display: block; width: 100%; max-width: 360px; margin: 0 auto 16px; }
+.login-blefe img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 12px; }
+@media (max-height: 640px) { .login-blefe { max-width: 260px; } }

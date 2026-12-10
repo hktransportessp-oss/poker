@@ -131,7 +131,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg-gradient)' }}>
       <div
-        className="w-full max-w-md rounded-2xl shadow-2xl p-8 animate-fadeIn"
+        className="w-full max-w-md rounded-2xl shadow-2xl p-5 sm:p-8 animate-fadeIn"
         style={{
           background: 'var(--panel-bg)',
           border: '1px solid var(--panel-border)',
@@ -159,6 +159,13 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
           </button>
         </div>
 
+        {mode === 'login' && (
+          // Arte original do Blefe, inteira e sem recorte (quadrada). A versão menor carrega primeiro no celular.
+          <picture className="login-blefe" data-testid="login-blefe">
+            <source type="image/webp" srcSet="/brand/blefe-480.webp 480w, /brand/blefe-800.webp 800w" sizes="(max-width: 480px) 86vw, 360px" />
+            <img src="/brand/blefe.png" width="1254" height="1254" alt="Blefe, o mascote do Submundo Poker: um cão de óculos escuros com corrente prata e a ficha verde com S, numa mesa de poker" decoding="async" />
+          </picture>
+        )}
         {mode === 'register' && regMode === 'complete' ? (
           <RegisterWizard onDone={(msg, name) => { setMode('login'); setUsername(name || ''); setPassword(''); setError(''); setNotice(msg); }} />
         ) : (<>
