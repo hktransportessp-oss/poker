@@ -905,7 +905,7 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 .exit-sheet-backdrop { position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
 @media (min-width: 640px) { .exit-sheet-backdrop { align-items: center; } }
 .exit-sheet { width: 100%; max-width: 400px; border-radius: 18px; padding: 20px; padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  background: var(--panel-bg); border: 1px solid var(--panel-border); color: var(--text-primary); box-shadow: var(--ds-elev-panel); }
+  background: linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10); border: 1px solid var(--panel-border); color: var(--text-primary); box-shadow: var(--ds-elev-panel); }
 .exit-sheet h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; line-height: 1.25; }
 .exit-sheet p { margin: 0 0 16px; font-size: 15px; line-height: 1.45; color: var(--text-muted); }
 .exit-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -920,3 +920,20 @@ html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
 
 .lobby-card-actions { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr auto; gap: 10px; }
 .lobby-card-invite { justify-content: center; }
+
+/* Taxa da casa embaixo do pote */
+.rake-note { margin-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.62); text-align: center; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+
+/* Nível de experiência ao lado do nome (mãos jogadas) e relógio no banco de tempo */
+.seat2-level { flex-shrink: 0; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; font-size: 9px; font-weight: 800; line-height: 15px; text-align: center;
+  color: #10131c; background: var(--accent, #c9a45c); }
+.seat2-clock--bank { border-color: #7fb4ff; width: auto; border-radius: 12px; padding: 0 5px; }
+.sitout-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60;
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 14px; max-width: calc(100vw - 24px);
+  background: linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10); border: 1px solid var(--panel-border); color: var(--text-primary); box-shadow: var(--ds-elev-panel); }
+.sitout-bar button { min-height: 44px; padding: 0 16px; border-radius: 10px; font-weight: 700; background: var(--button-primary); color: #10131c; }
+
+/* Login: o Blefe inteiro, centralizado dentro do painel, entre as abas e os campos. Proporção 1:1 preservada. */
+.login-blefe { display: block; width: 100%; max-width: 360px; margin: 0 auto 16px; }
+.login-blefe img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 12px; }
+@media (max-height: 640px) { .login-blefe { max-width: 260px; } }

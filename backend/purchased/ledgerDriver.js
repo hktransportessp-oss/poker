@@ -18,6 +18,9 @@ export const acct = {
   pool: (lobbyId) => `tables:${lobbyId}:pool`,
   tournamentEntries: (tournamentId) => `tournaments:${tournamentId}:entries`,
   cashReceived: 'treasury:brl:received',
+  houseRake: 'house:rake',   // taxa das mesas
+  houseFees: 'house:fees',   // taxa sobre inscrições de torneio
+  withdrawHold: (id) => `withdrawals:${id}:hold`, // fichas separadas para um saque até o Pix ser pago (ou voltarem)
 };
 export const ADDRESS_RE = /^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$/;
 

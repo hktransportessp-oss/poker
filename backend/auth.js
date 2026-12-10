@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { db } from './db.js';
 import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
 import { permissionsOf } from './permissions.js';
-import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP } from './registration.js';
+import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP, validateEmail, validatePhone, validateAddress, validateDeclarations } from './registration.js';
+import * as kyc from './kyc.js';
 import { verifyIdentity } from './datavalid.js';
 import { manualApproval, publicRoomId } from './settings.js';
 import { addMember } from './rooms.js';
@@ -102,10 +103,21 @@ export async function register(a, b, c, deps = {}) {
   // O nome do administrador é reservado: só a conta criada na partida do servidor pode usá-lo.
   if (isAdminName(username)) return { error: 'username_taken', field: 'username' };
   let data = null;
+  let extra = null;
+  const full = mode === 'required' || mode === 'complete';
   if (mode !== 'off') {
-    data = validateIdentityInput(mode, input, deps.today || todaySP());
+    data = validateIdentityInput(full ? 'required' : mode, input, deps.today || todaySP());
     if (data.error) return data;
-    if (mode === 'required' && cpfInUse(cpfHash(data.cpf))) return { error: 'cpf_taken', field: 'cpf' };
+    if (full && cpfInUse(cpfHash(data.cpf))) return { error: 'cpf_taken', field: 'cpf' };
+  }
+  if (mode === 'complete') {
+    const e = validateEmail(input.email); if (e.error) return { ...e, field: 'email' };
+    const ph = validatePhone(input.phone); if (ph.error) return { ...ph, field: 'phone' };
+    const a = validateAddress(input.address || {}); if (a.error) return a;
+    const d = validateDeclarations(input.declarations || {}); if (d.error) return d;
+    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(e.email)) return { error: 'email_taken', field: 'email' };
+    if (db.prepare('SELECT 1 FROM users WHERE phone = ?').get(ph.phone)) return { error: 'phone_taken', field: 'phone' };
+    extra = { email: e.email, phone: ph.phone, address: input.address, declarations: input.declarations };
   }
   const id = crypto.randomUUID();
   // Aprovação manual desligada (padrão): a conta já nasce liberada e só entra depois de passar nas verificações do modo
@@ -114,6 +126,11 @@ export async function register(a, b, c, deps = {}) {
   const manual = deps.manualApproval !== undefined ? !!deps.manualApproval : manualApproval();
   const status = manual ? 'pending' : 'approved';
   const verification = mode === 'off' ? 'legacy' : mode === 'declared' ? 'declared' : 'pending';
+  if (extra) {
+    // tudo ou nada: conta, identidade e endereço entram juntos
+    db.exec('BEGIN IMMEDIATE');
+  }
+  try {
   db.prepare("INSERT INTO users (id, username, password_hash, chips, status, avatar, verification, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, username, hashPassword(password), STARTING_CHIPS, status, normalizeAvatar(input.avatar), verification, Date.now());
   ledger(id, STARTING_CHIPS, 'welcome_bonus');
@@ -121,8 +138,19 @@ export async function register(a, b, c, deps = {}) {
     db.prepare('INSERT INTO user_identity (user_id, full_name, cpf, cpf_hash, birth_date, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, data.fullName || null, data.cpf || null, data.cpf ? cpfHash(data.cpf) : null, data.birthDate, Date.now());
   }
+  if (extra) {
+    db.prepare("UPDATE users SET kyc_profile = 'complete', email = ?, phone = ? WHERE id = ?").run(extra.email, extra.phone, id);
+    const pr = kyc.saveProfile(id, { address: extra.address, declarations: extra.declarations });
+    if (pr.error) throw Object.assign(new Error('profile'), { result: pr });
+    db.exec('COMMIT');
+  }
+  } catch (e) {
+    if (extra) { try { db.exec('ROLLBACK'); } catch { /* nada aberto */ } }
+    if (e.result) return e.result;
+    throw e;
+  }
   let state = verification;
-  if (mode === 'required') state = await runVerification(id, { cpf: data.cpf, name: data.fullName, birthDate: data.birthDate }, deps);
+  if (full) state = await runVerification(id, { cpf: data.cpf, name: data.fullName, birthDate: data.birthDate }, deps);
   // Sem sessão: a pessoa entra pelo login (depois da aprovação do admin, se exigida, e da verificação, no modo obrigatório).
   return { pending: true, approved: !manual, username, verification: mode === 'off' ? null : state };
 }
@@ -207,19 +235,20 @@ export function login(username, password, ip = '') {
   if (user.status === 'pending') return { error: 'pending_approval' };
   if (user.status === 'blocked') return { error: 'blocked' };
   // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
-  if (BLOCKING_VERIFICATION.has(user.verification)) return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
+  // cadastro completo: entra mesmo com a conferência pendente; o dinheiro é que fica travado até completar (kyc.moneyReady)
+  if (BLOCKING_VERIFICATION.has(user.verification) && user.kyc_profile !== 'complete') return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
   joinPublicRoom(user.id);
   const isAdmin = isAdminName(user.username);
-  return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
+  return { token: createSession(user.id), userId: user.id, username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
 }
 
 export function userFromToken(token) {
   if (!token || typeof token !== 'string') return null;
   const row = db.prepare(
-    `SELECT u.id, u.username, u.chips, u.status, u.verification FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.username, u.chips, u.status, u.verification, u.kyc_profile FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`
   ).get(sha256(token), Date.now());
-  if (!row || row.status !== 'approved' || BLOCKING_VERIFICATION.has(row.verification)) return null;
+  if (!row || row.status !== 'approved' || (BLOCKING_VERIFICATION.has(row.verification) && row.kyc_profile !== 'complete')) return null;
   return { ...row, isAdmin: isAdminName(row.username) };
 }
 

@@ -2,11 +2,11 @@ import React, { useMemo, useId } from 'react';
 
 const TOTAL_SECONDS = 20;
 
-export default function TimerRing({ remainingSec, width, height }) {
+export default function TimerRing({ remainingSec, totalSec = TOTAL_SECONDS, bank = false, width, height }) {
   const filterId = `timer-glow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   if (!width || !height || remainingSec <= 0) return null;
 
-  const progress = Math.max(0, Math.min(remainingSec / TOTAL_SECONDS, 1));
+  const progress = Math.max(0, Math.min(remainingSec / (totalSec || TOTAL_SECONDS), 1));
   const rx = 14;
   const ry = 14;
 
@@ -19,10 +19,11 @@ export default function TimerRing({ remainingSec, width, height }) {
 
   const color = useMemo(() => {
     // Verde discreto enquanto há tempo (token --ds-turn), âmbar no aviso, vermelho no fim.
+    if (bank) return '#7fb4ff'; // banco de tempo: azul, para ficar claro que é o tempo extra
     if (remainingSec > 10) return '#7ee2a8';
     if (remainingSec > 5) return '#f7b731';
     return '#dc2626';
-  }, [remainingSec]);
+  }, [remainingSec, bank]);
 
   return (
     <svg

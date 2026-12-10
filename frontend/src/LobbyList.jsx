@@ -4,6 +4,12 @@ import Logo from './components/Logo.jsx';
 import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import AppearanceModal from './components/AppearanceModal.jsx';
+import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
+import StatsModal from './components/StatsModal.jsx';
+import AccountModal from './components/AccountModal.jsx';
+import AppNotificationsModal from './components/AppNotificationsModal.jsx';
+import InboxModal from './components/InboxModal.jsx';
+import SupportModal from './components/SupportModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -27,10 +33,43 @@ function formatChips(amount) {
   return amount.toString();
 }
 
+/** Filtro das mesas por carteira ou faixa de blinds (big blind). */
+function stakeMatch(l, f) {
+  const bb = Number(l.bigBlind) || 0;
+  if (f === 'purchased') return l.wallet === 'purchased';
+  if (f === 'training') return l.wallet !== 'purchased';
+  if (f === 'micro') return bb <= 20;
+  if (f === 'low') return bb > 20 && bb <= 100;
+  if (f === 'high') return bb > 100;
+  return true;
+}
+
 export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChange, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
   const [showLedger, setShowLedger] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
+  const [showRG, setShowRG] = useState(false);
+  const [showStats, setShowStats] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [showApp, setShowApp] = useState(false);
+  const [showInbox, setShowInbox] = useState(false);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const load = () => fetch(`${API_BASE}/api/inbox`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), countOnly: true }) })
+      .then((r) => r.json()).then((d) => { if (typeof d.unread === 'number') setUnread(d.unread); }).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    window.addEventListener('submundo:inbox', load);
+    return () => { clearInterval(t); window.removeEventListener('submundo:inbox', load); };
+  }, []);
+  const [account, setAccount] = useState(null);
+  useEffect(() => {
+    if (showAccount) return;
+    fetch(`${API_BASE}/api/account/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken') }) })
+      .then((r) => r.json()).then((d) => { if (d && !d.error) setAccount(d); }).catch(() => {});
+  }, [showAccount]);
+  const [stakeFilter, setStakeFilter] = useState('all');
+  const [showSupport, setShowSupport] = useState(false);
   const [myAvatar, setMyAvatar] = useState(null);
   // Retrato da conta no cabeçalho; relê ao fechar a Aparência (a escolha pode ter mudado).
   useEffect(() => {
@@ -210,6 +249,11 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   }, [lobbies]);
   useEffect(() => {
     if (pendingOpen === 'profile' || pendingOpen === 'prefs') setShowAppearance(true);
+    // destinos das notificações e da caixa de mensagens
+    if (pendingOpen === 'mensagens') setShowInbox(true);
+    if (pendingOpen === 'carteira') setShowLedger(true);
+    if (pendingOpen === 'app') setShowApp(true);
+    if (pendingOpen === 'torneios') setLobbyTab('torneios');
   }, []);
 
   const handleSendChat = () => {
@@ -236,7 +280,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const callTours = async (path, body = {}) => {
     const r = await fetch(`${API_BASE}/api/tournaments${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), ...body }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.error) throw new Error(TOUR_ERR[d.error] || 'Não foi possível concluir. Tente de novo.');
+    if (!r.ok || d.error) throw new Error(d.message || TOUR_ERR[d.error] || 'Não foi possível concluir. Tente de novo.');
     return d;
   };
   const loadTours = async () => {
@@ -268,6 +312,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Valor da inscrição</dt><dd className="font-bold" data-testid="tour-confirm-fee">{confirmTour.entryFee.toLocaleString('pt-BR')} fichas</dd></div>
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Carteira usada</dt><dd className="font-bold" data-testid="tour-confirm-wallet">{WALLET_NAME[confirmTour.entryWallet]}</dd></div>
               <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Pilha inicial no torneio</dt><dd>{confirmTour.startingChips.toLocaleString('pt-BR')} fichas de torneio</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Vai para o prêmio</dt><dd data-testid="tour-confirm-prize">{(100 - (confirmTour.housePct ?? 10)).toLocaleString('pt-BR')}% ({Math.floor(confirmTour.entryFee * (100 - (confirmTour.housePct ?? 10)) / 100).toLocaleString('pt-BR')} fichas)</dd></div>
+              <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Taxa da casa</dt><dd>{(confirmTour.housePct ?? 10).toLocaleString('pt-BR')}%</dd></div>
             </dl>
             <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>A inscrição é cobrada uma única vez. Se o torneio for cancelado ou você desistir antes do início, ela volta para esta mesma carteira.</p>
             <div className="flex gap-2">
@@ -302,6 +348,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                 <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
               </button>
             )}
+          <button type="button" onClick={() => setShowInbox(true)} className="relative shrink-0 rounded-lg flex items-center justify-center" data-testid="inbox-button"
+            style={{ minHeight: 44, minWidth: 44, background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}
+            aria-label={unread ? `Mensagens: ${unread} não lida${unread > 1 ? 's' : ''}` : 'Mensagens'}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full text-[10px] font-bold px-1.5" style={{ background: '#e05555', color: '#fff', minWidth: 18, lineHeight: '18px' }} data-testid="inbox-badge">{unread > 9 ? '9+' : unread}</span>}
+          </button>
           <div className="relative shrink-0">
               <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Menu"
                 className="rounded-lg text-lg flex items-center justify-center" data-testid="menu-button"
@@ -316,6 +368,11 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       { label: bonusMsg || (Date.now() < bonusReadyAt ? '🎁 Bônus já coletado' : '🎁 Bônus diário'), run: claimBonus, disabled: Date.now() < bonusReadyAt },
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
+                      { label: 'Meu cadastro', run: () => setShowAccount(true) },
+                      { label: 'App e notificações', run: () => setShowApp(true) },
+                      { label: 'Minhas estatísticas', run: () => setShowStats(true) },
+                      { label: 'Falar com a casa', run: () => setShowSupport(true) },
+                      { label: 'Jogo responsável', run: () => setShowRG(true) },
                       { label: 'Regras e ajuda', run: () => setShowHelp(true) },
                       { label: 'Sair', run: onLogout, danger: true },
                     ].filter(Boolean).map((it) => (
@@ -406,6 +463,13 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       <div>Início: <b style={{ color: 'var(--text-primary)' }}>{new Date(t.startAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</b></div>
                       <div>Inscritos: <b style={{ color: 'var(--text-primary)' }}>{t.registered}/{t.maxPlayers}</b> · mínimo {t.minPlayers} · {t.spotsLeft > 0 ? `${t.spotsLeft} ${t.spotsLeft === 1 ? 'vaga' : 'vagas'}` : 'sem vagas'}</div>
                       <div data-testid="tour-entry">Inscrição: <b style={{ color: 'var(--text-primary)' }}>{t.entryWallet === 'free' ? 'gratuita' : `${t.entryFee.toLocaleString('pt-BR')} fichas`}</b>{t.entryWallet !== 'free' && <> · carteira: <b style={{ color: 'var(--text-primary)' }}>{WALLET_NAME[t.entryWallet]}</b></>}</div>
+                      {t.prize && (
+                        <div data-testid="tour-prize">
+                          {t.prize.settled
+                            ? <>Prêmio pago: <b style={{ color: 'var(--text-primary)' }}>{t.prize.pool.toLocaleString('pt-BR')} fichas</b> (taxa da casa {t.prize.fee.toLocaleString('pt-BR')})</>
+                            : <>Prêmio até agora: <b style={{ color: 'var(--text-primary)' }}>{t.prize.pool.toLocaleString('pt-BR')} fichas</b> ({100 - t.housePct}% das inscrições){t.prize.places?.length > 0 && <> · {t.prize.places.map((p) => `${p.place}º ${p.amount.toLocaleString('pt-BR')}`).join(', ')}</>}</>}
+                        </div>
+                      )}
                       <div>Pilha inicial: <b style={{ color: 'var(--text-primary)' }}>{t.startingChips.toLocaleString('pt-BR')}</b> fichas de torneio · blinds {t.smallBlind}/{t.bigBlind} · sobem a cada {t.levelMinutes} min</div>
                       {t.status === 'cancelled' && t.cancelReason && <div style={{ color: '#e6b84a' }}>Motivo: {t.cancelReason}</div>}
                       {t.registeredByMe && ['scheduled', 'open'].includes(t.status) && t.registered < t.minPlayers && <div style={{ color: '#e6b84a' }}>Faltam {t.minPlayers - t.registered} inscrito(s) para o torneio acontecer.</div>}
@@ -433,6 +497,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </div>
         )}
 
+        {account && account.moneyGate && !account.complete && (
+          <div className="rounded-xl p-3 mb-4 flex items-center justify-between gap-3 flex-wrap" style={{ background: 'rgba(230,184,74,0.1)', border: '1px solid rgba(230,184,74,0.4)' }} data-testid="account-banner">
+            <span className="text-sm">Complete seu cadastro para comprar fichas, jogar nas mesas pagas e sacar.</span>
+            <button type="button" className="rounded-lg px-4 font-semibold" style={{ minHeight: 44, background: 'var(--button-primary)', color: '#10131c' }} onClick={() => setShowAccount(true)}>Completar cadastro</button>
+          </div>
+        )}
         {lobbyTab === 'mesas' && (
           <div className="flex items-center justify-between gap-3 mb-4 pb-3" style={{ borderBottom: '1px solid var(--panel-border)' }}>
             <h2 className="lobby-h2">Mesas disponíveis</h2>
@@ -440,10 +510,18 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
               className="lobby-outline-btn" data-testid="create-table"><IconPlus /> <span>Criar mesa</span></button>
           </div>
         )}
+        {lobbyTab === 'mesas' && lobbies.filter((l) => !l.tournamentId).length > 3 && (
+          <div className="flex gap-2 flex-wrap mb-4" role="group" aria-label="Filtrar mesas" data-testid="stake-filter">
+            {[['all', 'Todas'], ['purchased', 'Fichas compradas'], ['training', 'Treino'], ['micro', 'Blinds até 20'], ['low', '21 a 100'], ['high', 'Acima de 100']].map(([k, l]) => (
+              <button key={k} type="button" aria-pressed={stakeFilter === k} onClick={() => setStakeFilter(k)} className="rounded-full px-3 text-sm"
+                style={{ minHeight: 36, border: '1px solid var(--panel-border)', background: stakeFilter === k ? 'var(--button-primary)' : 'transparent', color: stakeFilter === k ? '#10131c' : 'var(--text-primary)' }}>{l}</button>
+            ))}
+          </div>
+        )}
 
         {/* Table cards */}
         <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 ${lobbyTab === 'mesas' ? '' : 'hidden'}`}>
-          {lobbies.filter((l) => !l.tournamentId).map(lobby => (
+          {lobbies.filter((l) => !l.tournamentId && stakeMatch(l, stakeFilter)).map(lobby => (
             <div
               key={lobby.id}
               className="lobby-card"
@@ -462,6 +540,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                   <li><IconCoins size={20} /><span>Blinds {lobby.smallBlind}/{lobby.bigBlind}</span></li>
                   <li><IconCards size={20} /><span>Entrada <b className="font-semibold">{lobby.mode === 'cash' && lobby.maxBuyIn > lobby.minBuyIn ? `${formatChips(lobby.minBuyIn)}–${formatChips(lobby.maxBuyIn)}` : formatChips(lobby.mode === 'cash' ? lobby.minBuyIn : lobby.startingChips)}</b>
                 </span></li>
+                  {lobby.rake && <li data-testid="lobby-rake"><IconCoins size={20} /><span>Taxa da casa {String(lobby.rake.percent).replace('.', ',')}%{lobby.rake.cap ? `, máx. ${formatChips(lobby.rake.cap)}` : ''}</span></li>}
                 </ul>
                 <div className="lobby-card-meta" data-testid="seats-free">
                   <span style={{ color: lobby.closing ? '#e6b84a' : lobby.freeSeats > 0 ? 'var(--text-primary)' : 'var(--text-muted)' }} className="font-semibold">
@@ -579,6 +658,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         />
       )}
       {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
+      {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
+      {showStats && <StatsModal onClose={() => setShowStats(false)} />}
+      {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
+      {showApp && <AppNotificationsModal onClose={() => setShowApp(false)} />}
+      {showInbox && <InboxModal onClose={() => setShowInbox(false)} onUnread={setUnread} />}
+      {showSupport && <SupportModal onClose={() => setShowSupport(false)} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
     </div>

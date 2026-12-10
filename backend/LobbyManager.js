@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import * as wallet from './wallet.js';
 import * as purchased from './purchased/purchasedWallet.js';
+import * as house from './house.js';
+import * as security from './security.js';
+import * as playerStats from './playerStats.js';
+import { normalizeRake } from './game/Rake.js';
 import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
 import { Player } from './game/Player.js';
@@ -56,6 +60,9 @@ export class LobbyManager {
         allowBots: !!settings.allowBots && settings.wallet !== 'purchased',
         // Carteira que a mesa aceita: 'training' (fichas de treino) ou 'purchased' (fichas compradas). Só mesa cash.
         wallet: settings.wallet === 'purchased' && settings.mode === 'cash' ? 'purchased' : 'training',
+        // Taxa da casa (só mesa cash). null = padrão da carteira: compradas 10% com teto de 3 big blinds, treino sem taxa.
+        rakePercent: settings.rakePercent ?? null,
+        rakeCapBB: settings.rakeCapBB ?? null,
       },
       players: new Map(),
       waitingList: [],
@@ -97,7 +104,28 @@ export class LobbyManager {
     // Cash tables: a player who loses every chip is stood up (can re-buy via Sit In).
     lobby.game.onBust = (p) => (lobby.settings.wallet === 'purchased' ? purchased.bustStake(p.id) : wallet.clearStake(p.id));
     // Fim de mão: guarda a pilha de cada jogador (base da devolução correta se o servidor reiniciar).
-    lobby.game.onHandEnd = () => { if (lobby.settings.wallet === 'purchased') purchased.checkpoint(lobby.game.players); };
+    const def = house.defaultRake(lobby.settings.wallet);
+    lobby.game.rake = lobby.settings.mode === 'cash'
+      ? normalizeRake(lobby.settings.rakePercent ?? def.percent, lobby.settings.rakeCapBB ?? def.capBB) : null;
+    lobby.game.onHandEnd = () => {
+      const g = lobby.game;
+      // Taxa da casa da mão (grava a receita e, na mesa de fichas compradas, a saída da conta da mesa). Antes do checkpoint.
+      if (g.lastRake > 0) {
+        try {
+          house.recordHandRake({ lobbyId, lobbyName: lobby.settings.name, walletKind: lobby.settings.wallet, handId: g.handId, amount: g.lastRake, by: g.lastRakeBy });
+        } catch (e) { console.error('[casa] falha ao gravar a taxa da mão:', e.message); }
+      }
+      try { playerStats.recordHand(g, lobby.settings.wallet); } catch (e) { console.error('[estatísticas] mão:', e.message); }
+      if (lobby.settings.wallet === 'purchased') {
+        purchased.checkpoint(g.players);
+        // Segurança: quem perdeu para quem nesta mão (conluio e passagem de fichas)
+        try {
+          security.recordHandFlow({ bigBlind: g.bigBlind, players: g.players
+            .filter((p) => p.inHandId === g.handId && Number.isFinite(p.handStartChips))
+            .map((p) => ({ id: p.id, start: p.handStartChips, end: p.chips, totalBet: p.totalBet || 0, folded: !!p.folded })) });
+        } catch (e) { console.error('[segurança] fluxo da mão:', e.message); }
+      }
+    };
     this.lobbies.set(lobbyId, lobby);
     this.lobbyChat.set(lobbyId, []);
     return lobbyId;
@@ -156,6 +184,8 @@ export class LobbyManager {
         waitingCount: lobby.waitingList.length,
         smallBlind: lobby.settings.smallBlind,
         bigBlind: lobby.settings.bigBlind,
+        // Taxa da casa da mesa (cash): percentual e teto em fichas (0 = sem teto)
+        rake: game.rake ? { percent: game.rake.percent, cap: game.rake.capBB > 0 ? Math.floor(game.rake.capBB * game.bigBlind) : 0 } : null,
         startingChips: lobby.settings.startingChips,
         totalPot: game.pot,
         currentRound: game.currentRound,
@@ -205,6 +235,7 @@ export class LobbyManager {
     }
 
     const player = new Player(playerId, playerName);
+    try { player.level = playerStats.levelOf(playerId); } catch { /* sem estatística ainda */ }
     player.chips = lobby.settings.startingChips;
     player.avatar = avatarOf(playerId);
     player.isSpectator = true;
@@ -290,6 +321,18 @@ export class LobbyManager {
     // Devolve o saldo e encerra o escrow numa só transação; repetir não paga duas vezes.
     if (lobby.settings.wallet === 'purchased') return purchased.closeStake(player.id, amount, 'cash_out');
     return wallet.settleStake(player.id, amount, 'cash_out');
+  }
+
+  /** Jogadores ausentes há mais que `maxMs` numa mesa cash (para liberar o assento). */
+  expiredSitOuts(maxMs) {
+    const out = [];
+    for (const [lobbyId, lobby] of this.lobbies) {
+      if (lobby.settings.mode !== 'cash') continue;
+      for (const p of lobby.game.players) {
+        if (p.sittingOut && p.sitOutSince && Date.now() - p.sitOutSince > maxMs && !(lobby.game.handInProgress && !p.folded)) out.push({ lobbyId, playerId: p.id });
+      }
+    }
+    return out;
   }
 
   kickPlayer(lobbyId, targetPlayerId, requesterId) {

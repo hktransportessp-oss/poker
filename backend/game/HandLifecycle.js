@@ -1,11 +1,17 @@
+import crypto from 'node:crypto';
 import { Deck } from './Deck.js';
+import { TIME_BANK_MAX } from './Player.js';
 
 export function startHand(game) {
+  game.applySitOut?.();
   const activePlayers = game.getActivePlayers();
   if (activePlayers.length < 2) return;
   console.log('===== NEW HAND START =====');
   game.handInProgress = true;
   game.handNumber = (game.handNumber || 0) + 1;
+  game.handId = crypto.randomUUID();
+  game.lastRake = 0;
+  game.lastRakeBy = [];
   game.deck = new Deck();
   game.communityCards = [];
   game.pot = 0;
@@ -27,6 +33,10 @@ export function startHand(game) {
     }
     p.resetForNewHand();
     p.handStartChips = p.chips;
+    p.inHandId = game.handId; // recebeu cartas nesta mão
+    // banco de tempo: +5 s a cada 10 mãos jogadas, até o máximo
+    p.handsSinceBank = (p.handsSinceBank || 0) + 1;
+    if (p.handsSinceBank >= 10) { p.handsSinceBank = 0; p.timeBank = Math.min(TIME_BANK_MAX, (p.timeBank || 0) + 5); }
     p.holeCards = [game.deck.draw(), game.deck.draw()];
     p.revealed = false;
     console.log(`${p.name} cards: ${p.holeCards[0].rank}${p.holeCards[0].suit} ${p.holeCards[1].rank}${p.holeCards[1].suit}`);

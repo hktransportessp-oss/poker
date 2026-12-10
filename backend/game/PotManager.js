@@ -1,4 +1,5 @@
 import { HandEvaluator } from './HandEvaluator.js';
+import { computeRake, takeFromPots, attributeRake } from './Rake.js';
 
 export function runShowdown(game) {
   const evaluator = new HandEvaluator();
@@ -29,6 +30,11 @@ export function runShowdown(game) {
   if (sumSide < game.pot && sidePots.length > 0) {
     sidePots[0].amount += (game.pot - sumSide);
   }
+
+  // Taxa da casa: sai de cada pote na proporção do tamanho, antes de pagar os vencedores.
+  const rake = computeRake(game, sidePots.reduce((s, p) => s + p.amount, 0));
+  game.lastRake = takeFromPots(sidePots, rake);
+  game.lastRakeBy = attributeRake(everyone, game.lastRake);
 
   const winnings = {};
   const dealerPos = game.getActivePlayers().findIndex(p => p.id === game.dealerIndex);
@@ -97,6 +103,7 @@ export function runShowdown(game) {
   game.winner = {
     names: results.map(r => r.name).join(', '),
     winnings: results.reduce((s, r) => s + r.amount, 0),
+    rake: game.lastRake || 0,
     handName: results[0]?.handName || '',
     players: results.map(r => ({ name: r.name, cards: game.players.find(p => p.name === r.name)?.holeCards || [] })),
     timestamp: Date.now()

@@ -50,6 +50,11 @@ export function createMessageRouter(deps) {
       gameHandlers.handleReady(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastSystemMessage);
     } else if (type === 'sitIn') {
       gameHandlers.handleSitIn(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastSystemMessage);
+    } else if (type === 'ping') {
+      // o app confere se a conexão continua viva ao voltar do segundo plano ou trocar de rede
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'pong', t: msg.t }));
+    } else if (type === 'sitOut') {
+      gameHandlers.handleSitOut(msg, ws, clientRegistry, lobbyManager, broadcastGameState, broadcastSystemMessage);
     } else if (type === 'toggleBeginner') {
       gameHandlers.handleToggleBeginner(msg, ws, clientRegistry, broadcastSystemMessage);
     } else if (type === 'chat') {

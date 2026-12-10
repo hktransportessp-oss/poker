@@ -21,12 +21,12 @@ const PAGES = {
   privacidade: {
     title: 'Política de privacidade',
     body: [
-      ['Dados que usamos', 'Nome de usuário, senha (guardada apenas em forma protegida, nunca em texto), saldo e histórico de fichas, mãos jogadas e mensagens de chat. Se a verificação de idade estiver ligada, também data de nascimento e, quando exigido, nome completo e CPF.'],
-      ['Para que usamos', 'Para criar e proteger a sua conta, conferir a maioridade, fazer o jogo funcionar, evitar fraudes e atender pedidos de suporte.'],
+      ['Dados que usamos', 'Nome de usuário, senha (guardada apenas em forma protegida, nunca em texto), saldo e histórico de fichas, mãos jogadas e mensagens. No cadastro completo, também: nome completo, CPF, data de nascimento, e-mail, celular, endereço, profissão (opcional), a declaração de pessoa politicamente exposta, fotos do documento e uma selfie, além de IP e identificador do aparelho usados no acesso.'],
+      ['Para que usamos', 'Para criar e proteger a sua conta, conferir identidade e maioridade, cumprir obrigações legais (inclusive de prevenção à lavagem de dinheiro), pagar saques só ao titular, fazer o jogo funcionar, evitar fraudes e contas duplicadas e atender pedidos de suporte. Mensagens de promoção só com a sua autorização.'],
       ['O que aparece para outros jogadores', 'Seu nome de usuário e seu retrato no jogo e no ranking. CPF, data de nascimento e senha nunca aparecem para outros jogadores.'],
       ['Compartilhamento', 'Não vendemos seus dados. Dados cadastrais só são enviados a um serviço de conferência quando você os informa e o clube tiver essa verificação ativada, e somente para essa conferência.'],
       ['Seus direitos (LGPD)', `Você pode pedir acesso, correção ou exclusão dos seus dados e saber como são tratados. Escreva para ${CONTACT}.`],
-      ['Guarda e segurança', 'Os dados ficam em servidor do clube com acesso restrito. Mantemos registros de movimentação de fichas e de ações administrativas para segurança e auditoria.'],
+      ['Guarda e segurança', 'Os dados ficam em servidor do clube com acesso restrito. As fotos do documento e a selfie ficam cifradas e só a equipe de verificação as vê. Mantemos registros de movimentação de fichas e de ações administrativas pelo prazo exigido em lei e, depois, apagamos ou anonimizamos.'],
     ],
   },
   jogo: {

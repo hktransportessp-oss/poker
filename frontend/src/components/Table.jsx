@@ -126,6 +126,13 @@ export default function Table({
               <span className="pot-chips" aria-hidden="true"><i /><i /><i /></span>
               <span className="pot-pill-text">Pote <b>{Number(gameState.totalPot || 0).toLocaleString('pt-BR')}</b></span>
             </div>
+            {gameState.rake && (
+              <div className="rake-note" data-testid="rake-note">
+                {!gameState.handInProgress && gameState.lastRake > 0
+                  ? `Taxa da casa nesta mão: ${Number(gameState.lastRake).toLocaleString('pt-BR')}`
+                  : `Taxa da casa ${String(gameState.rake.percent).replace('.', ',')}%${gameState.rake.cap ? `, máx. ${Number(gameState.rake.cap).toLocaleString('pt-BR')}` : ''}, só com flop`}
+              </div>
+            )}
             <div className="table-phase" aria-hidden="true">{gameState.handInProgress ? '' : 'Aguardando mão'}</div>
           </div>
         </div>

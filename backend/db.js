@@ -310,3 +310,201 @@ db.prepare(`INSERT INTO chip_packages (id, name, chips, price_cents, sort_order,
             SELECT 'pkg-exemplo', 'Pacote de teste', 10000, 1000, 1, 1, ?, ?, 'sistema'
             WHERE NOT EXISTS (SELECT 1 FROM chip_packages)`).run(Date.now(), Date.now());
 db.exec('PRAGMA user_version = 8;');
+
+// ---- v9: taxa da casa (rake nas mesas, taxa sobre inscrições) e prêmios automáticos de torneio ----
+addColumn('official_tables', 'rake_percent', 'REAL');          // NULL = padrão (10% nas mesas de fichas compradas, 0 nas de treino)
+addColumn('official_tables', 'rake_cap_bb', 'REAL');           // teto em big blinds; NULL = padrão (3); 0 = sem teto
+addColumn('tournaments', 'house_pct', 'REAL NOT NULL DEFAULT 10');      // % das inscrições que fica com a casa
+addColumn('tournaments', 'prize_status', "TEXT NOT NULL DEFAULT 'none'"); // none | settled
+addColumn('tournaments', 'prize_pool', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('tournaments', 'house_fee', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('tournament_entries', 'prize_amount', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`
+  -- Receita da casa: uma linha por taxa (mão com rake ou torneio liquidado). ref é única: nunca conta duas vezes.
+  CREATE TABLE IF NOT EXISTS house_revenue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,            -- rake | tournament_fee
+    wallet TEXT NOT NULL,          -- training | purchased
+    amount INTEGER NOT NULL,
+    lobby_id TEXT, lobby_name TEXT, tournament_id TEXT, hand_id TEXT,
+    status TEXT NOT NULL DEFAULT 'recorded', -- recorded (treino ou aguardando o livro-razão) | posted | failed
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_house_revenue_at ON house_revenue(created_at);
+  -- Quem pagou cada taxa (proporcional ao que pôs no pote): extrato do jogador e devolução de parte da taxa.
+  CREATE TABLE IF NOT EXISTS rake_paid (
+    revenue_ref TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    wallet TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (revenue_ref, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_rake_paid_user ON rake_paid(user_id, created_at);
+`);
+db.exec('PRAGMA user_version = 9;');
+
+// ---- v10: segurança do jogo (aparelhos e IPs, fluxo de fichas entre jogadores, tempo de decisão, alertas) e jogo responsável ----
+db.exec(`
+  -- Onde cada conta aparece: IP e aparelho (identificador aleatório guardado no navegador). Base contra várias contas e conluio.
+  CREATE TABLE IF NOT EXISTS user_seen (
+    user_id TEXT NOT NULL, ip TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL DEFAULT '',
+    first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, ip, device_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_seen_device ON user_seen(device_id);
+  -- Fichas que passaram de um jogador para outro nas mesas de fichas compradas (quem perdeu → quem ganhou).
+  CREATE TABLE IF NOT EXISTS pair_flow (
+    from_user TEXT NOT NULL, to_user TEXT NOT NULL, chips INTEGER NOT NULL DEFAULT 0, hands INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL, PRIMARY KEY (from_user, to_user)
+  );
+  -- Mãos jogadas juntas (par não ordenado: a < b) e perdas totais por jogador, para calcular proporções.
+  CREATE TABLE IF NOT EXISTS pair_hands (a TEXT NOT NULL, b TEXT NOT NULL, hands INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
+  CREATE TABLE IF NOT EXISTS user_flow (user_id TEXT PRIMARY KEY, lost INTEGER NOT NULL DEFAULT 0, won INTEGER NOT NULL DEFAULT 0, hands INTEGER NOT NULL DEFAULT 0, big_folds INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+  -- Tempo de decisão por jogador (ms): contagem, soma, soma dos quadrados e decisões rápidas demais.
+  CREATE TABLE IF NOT EXISTS action_timing (user_id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, sum REAL NOT NULL DEFAULT 0, sumsq REAL NOT NULL DEFAULT 0, fast INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+  -- Alertas para o painel. dedupe evita repetir o mesmo alerta enquanto ele está aberto.
+  CREATE TABLE IF NOT EXISTS security_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, severity TEXT NOT NULL, dedupe TEXT NOT NULL,
+    users TEXT NOT NULL DEFAULT '[]', title TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL, reviewed_at INTEGER, reviewed_by TEXT, note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_alerts_open ON security_alerts(status, created_at);
+  -- Jogo responsável: limites escolhidos pelo jogador. Diminuir vale na hora; aumentar só depois de 24 h.
+  CREATE TABLE IF NOT EXISTS rg_limits (
+    user_id TEXT PRIMARY KEY, buy_day_cents INTEGER, buy_week_cents INTEGER, buy_month_cents INTEGER,
+    loss_day_chips INTEGER, session_minutes INTEGER, reality_minutes INTEGER,
+    pending TEXT, pending_at INTEGER, updated_at INTEGER NOT NULL
+  );
+  -- Pausa e autoexclusão. until NULL = permanente.
+  CREATE TABLE IF NOT EXISTS rg_blocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, kind TEXT NOT NULL, until INTEGER, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_rg_blocks_user ON rg_blocks(user_id);
+`);
+db.exec('PRAGMA user_version = 10;');
+
+// v11: saque de fichas compradas por Pix (provedor em modo de teste até a casa escolher um).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS withdrawals (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, chips INTEGER NOT NULL, cents INTEGER NOT NULL, chips_per_real INTEGER NOT NULL,
+    pix_key_masked TEXT NOT NULL, holder_name TEXT,
+    -- holding (fichas sendo separadas) → review (aguarda o dono) | approved → sending → sent → paid
+    -- saídas sem pagamento: rejected (dono recusou), cancelled (jogador desistiu), failed (livro-razão ou provedor recusou)
+    status TEXT NOT NULL, review_reasons TEXT NOT NULL DEFAULT '[]', decided_by TEXT, decided_at INTEGER, decision_note TEXT,
+    provider TEXT, provider_ref TEXT, fail_reason TEXT, sent_at INTEGER, paid_at INTEGER,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_user ON withdrawals(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawals(status);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_withdrawals_provider_ref ON withdrawals(provider_ref) WHERE provider_ref IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS payout_events (provider TEXT NOT NULL, event_id TEXT NOT NULL, withdrawal_id TEXT, status TEXT, created_at INTEGER NOT NULL, PRIMARY KEY (provider, event_id));
+`);
+db.exec('PRAGMA user_version = 11;');
+
+// v12: estatísticas do jogador, suporte e rakeback.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS player_stats (
+    user_id TEXT PRIMARY KEY, hands INTEGER NOT NULL DEFAULT 0, vpip INTEGER NOT NULL DEFAULT 0, pfr INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0, showdowns INTEGER NOT NULL DEFAULT 0, biggest_win INTEGER NOT NULL DEFAULT 0,
+    net_training INTEGER NOT NULL DEFAULT 0, net_purchased INTEGER NOT NULL DEFAULT 0, hands_purchased INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS support_tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, topic TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+    lobby_id TEXT, hand_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, unread_user INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_tickets_user ON support_tickets(user_id, updated_at);
+  CREATE INDEX IF NOT EXISTS idx_tickets_status ON support_tickets(status, updated_at);
+  CREATE TABLE IF NOT EXISTS support_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER NOT NULL, author TEXT NOT NULL, from_house INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_msgs ON support_messages(ticket_id, id);
+  CREATE TABLE IF NOT EXISTS rakeback_claims (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wallet TEXT NOT NULL, rake INTEGER NOT NULL, percent INTEGER NOT NULL,
+    amount INTEGER NOT NULL, since INTEGER NOT NULL, until INTEGER NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_rakeback_user ON rakeback_claims(user_id, wallet, until);
+`);
+db.exec('PRAGMA user_version = 12;');
+
+// v13: cadastro completo (contato, endereço, declarações) e verificação de documentos com selfie.
+addColumn('users', 'kyc_profile', 'TEXT');           // 'complete' = conta criada (ou completada) no cadastro completo
+addColumn('users', 'email', 'TEXT');
+addColumn('users', 'email_verified_at', 'INTEGER');
+addColumn('users', 'phone', 'TEXT');
+addColumn('users', 'phone_verified_at', 'INTEGER');
+addColumn('users', 'terms_version', 'TEXT');
+addColumn('users', 'terms_at', 'INTEGER');
+addColumn('users', 'marketing_opt_in', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'kyc_status', "TEXT NOT NULL DEFAULT 'none'"); // none | submitted | approved | rejected
+addColumn('users', 'kyc_reason', 'TEXT');
+addColumn('users', 'kyc_submitted_at', 'INTEGER');
+addColumn('users', 'kyc_reviewed_at', 'INTEGER');
+addColumn('users', 'kyc_reviewed_by', 'TEXT');
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL;
+  -- Endereço e declarações: dados pessoais, fora das listas e do estado da mesa (como user_identity).
+  CREATE TABLE IF NOT EXISTS user_profile (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    cep TEXT NOT NULL, street TEXT NOT NULL, number TEXT NOT NULL, complement TEXT, district TEXT NOT NULL, city TEXT NOT NULL, uf TEXT NOT NULL,
+    nationality TEXT NOT NULL DEFAULT 'BR', occupation TEXT, pep INTEGER NOT NULL DEFAULT 0, pep_detail TEXT,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS verification_codes (
+    user_id TEXT NOT NULL, channel TEXT NOT NULL, target TEXT NOT NULL, code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL, sends_today INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, channel)
+  );
+  CREATE TABLE IF NOT EXISTS kyc_documents (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, doc_type TEXT,
+    mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, path TEXT NOT NULL, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_kyc_docs_user ON kyc_documents(user_id, kind, created_at);
+`);
+db.exec('PRAGMA user_version = 13;');
+
+// v14: PWA (instalações detectadas), Web Push, caixa de mensagens e campanhas.
+addColumn('users', 'last_active_at', 'INTEGER');
+db.exec(`
+  -- Uma linha por contexto instalado (id aleatório guardado no app). Não é o número exato de aparelhos físicos.
+  CREATE TABLE IF NOT EXISTS pwa_installs (
+    install_id TEXT PRIMARY KEY, platform TEXT NOT NULL, source TEXT NOT NULL,
+    city TEXT, region TEXT, region_code TEXT, country TEXT,
+    first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 1, last_user_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_pwa_installs_seen ON pwa_installs(last_seen);
+  CREATE TABLE IF NOT EXISTS pwa_install_users (
+    install_id TEXT NOT NULL, user_id TEXT NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+    PRIMARY KEY (install_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_pwa_install_users_user ON pwa_install_users(user_id);
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    user_id TEXT, install_id TEXT, platform TEXT NOT NULL DEFAULT 'other', status TEXT NOT NULL DEFAULT 'active',
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_ok_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, invalid_reason TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id, status);
+  CREATE TABLE IF NOT EXISTS campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, route TEXT NOT NULL, kind TEXT NOT NULL,
+    channels TEXT NOT NULL, segment TEXT NOT NULL, status TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+    started_at INTEGER, finished_at INTEGER, audience_users INTEGER NOT NULL DEFAULT 0, audience_subs INTEGER NOT NULL DEFAULT 0,
+    is_test INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS push_deliveries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER NOT NULL, subscription_id INTEGER NOT NULL, token TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT, accepted_at INTEGER, displayed_at INTEGER, clicked_at INTEGER,
+    UNIQUE (campaign_id, subscription_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_push_deliveries_queue ON push_deliveries(status, next_try_at);
+  CREATE TABLE IF NOT EXISTS inbox_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL,
+    read_at INTEGER, clicked_at INTEGER, UNIQUE (campaign_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_messages(user_id, created_at);
+`);
+db.exec('PRAGMA user_version = 14;');

@@ -13,6 +13,15 @@ import * as settings from './settings.js';
 import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
+import * as house from './house.js';
+import * as security from './security.js';
+import * as rg from './rg.js';
+import * as monitor from './monitor.js';
+import * as withdrawals from './purchased/withdrawals.js';
+import * as support from './support.js';
+import * as kyc from './kyc.js';
+import * as pwa from './pwa.js';
+import * as rakeback from './rakeback.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -30,6 +39,8 @@ export function createAdminRouter(hooks = {}) {
     '/package-list': 'packages_edit', '/package-save': 'packages_edit', '/package-toggle': 'packages_edit',
     '/official-list': 'tables_config', '/official-save': 'tables_config',
     '/tournament-list': 'tournaments_config', '/tournament-save': 'tournaments_config', '/tournament-cancel': 'tournaments_config',
+    '/pwa-overview': 'notifications', '/pwa-installs': 'notifications', '/campaigns': 'notifications',
+    '/campaign-estimate': 'notifications_send', '/campaign-test': 'notifications_send', '/campaign-send': 'notifications_send', '/campaign-cancel': 'notifications_send',
     '/rooms': '*', '/my-permissions': '*',
   };
   router.use((req, res, next) => {
@@ -349,6 +360,121 @@ export function createAdminRouter(hooks = {}) {
 
   // ---- Financeiro (só o proprietário): prêmios e resumo. Pagamentos em reais são SIMULADOS nesta etapa. ----
   const ownerOnly = (req, res) => { if (req.owner) return true; fail(res, 'forbidden', 403); return false; };
+  // ---- Segurança: alertas de conluio, várias contas, ritmo de robô e conferência do dinheiro ----
+  router.post('/security-alerts', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ alerts: security.listAlerts({ status: req.body?.status || 'open' }), open: security.openAlertCount(), lastCheck: monitor.lastReport(), rgBlocks: rg.activeBlocks() });
+  });
+  router.post('/security-review', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = security.reviewAlert(req.body?.id, req.body?.status, req.admin.username, req.body?.note);
+    if (r.ok) settings.logAudit(req.admin, 'security_review', { targetType: 'alert', targetId: String(req.body?.id), detail: req.body?.status });
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/security-user', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const u = targetUser(req.body?.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    res.json({ profile: security.userProfile(u.id), rg: rg.status(u.id) });
+  });
+  router.post('/security-check', async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
+  // PWA e notificações: instalações detectadas, público, campanhas (caixa de mensagens e push)
+  router.post('/pwa-overview', (req, res) => res.json(pwa.overview()));
+  router.post('/pwa-installs', (req, res) => res.json({ installs: pwa.listInstalls(req.body || {}) }));
+  router.post('/campaigns', (req, res) => res.json({ campaigns: pwa.listCampaigns() }));
+  router.post('/campaign-estimate', (req, res) => { const r = pwa.estimate(req.body?.campaign || {}); if (r.error) return fail(res, r.error, 400); res.json(r); });
+  router.post('/campaign-test', (req, res) => {
+    // teste: só para a conta de quem dispara (caixa e/ou os aparelhos dela com push ativo)
+    const r = pwa.createCampaign(req.body?.campaign || {}, req.admin.username, { testUserId: req.admin.id });
+    if (r.error) return fail(res, r.error, 400);
+    res.json(r);
+  });
+  router.post('/campaign-send', (req, res) => {
+    if (req.body?.confirm !== true) return fail(res, 'confirm_required', 400);
+    const r = pwa.createCampaign(req.body?.campaign || {}, req.admin.username);
+    if (r.error) return fail(res, r.error, 400);
+    settings.logAudit(req.admin, 'campaign_send', { targetType: 'campaign', targetId: String(r.id), detail: `${r.users} contas, ${r.subs} assinaturas` });
+    res.json(r);
+  });
+  router.post('/campaign-cancel', (req, res) => {
+    const r = pwa.cancelCampaign(req.body?.id);
+    if (r.error) return fail(res, r.error, 409);
+    settings.logAudit(req.admin, 'campaign_cancel', { targetType: 'campaign', targetId: String(req.body?.id) });
+    res.json(r);
+  });
+
+  // Cadastros: documentos com selfie aguardando revisão
+  router.post('/kyc-queue', (req, res) => { if (!ownerOnly(req, res)) return; res.json({ users: kyc.adminQueue(req.body?.status || 'submitted') }); });
+  router.post('/kyc-document', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const d = kyc.readDocument(req.body?.id);
+    if (!d) return fail(res, 'not_found', 404);
+    settings.logAudit(req.admin, 'kyc_view_document', { targetType: 'document', targetId: String(req.body?.id) });
+    res.set('Cache-Control', 'no-store').json({ mime: d.mime, data: d.data.toString('base64') });
+  });
+  router.post('/kyc-review', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = kyc.review(String(req.body?.userId || ''), req.body?.decision, req.admin.username, req.body?.reason);
+    if (r.error) return fail(res, r.error, 400);
+    settings.logAudit(req.admin, `kyc_${req.body.decision}`, { targetType: 'user', targetId: String(req.body.userId), detail: String(req.body?.reason || '').slice(0, 200) });
+    res.json(r);
+  });
+
+  // Suporte: chamados dos jogadores
+  router.post('/support-list', (req, res) => { if (!ownerOnly(req, res)) return; res.json(support.adminList(req.body?.status || 'open')); });
+  router.post('/support-reply', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = support.reply(req.body?.id, { author: req.admin.username, fromHouse: true, text: req.body?.text });
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    if (req.body?.close) support.setStatus(req.body.id, 'closed');
+    res.json(r);
+  });
+  router.post('/support-status', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = support.setStatus(req.body?.id, req.body?.status);
+    if (r.error) return fail(res, r.error, 400);
+    res.json(r);
+  });
+  // Rakeback: percentual devolvido da taxa paga (0 = desligado)
+  router.post('/rakeback-settings', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    if (req.body?.percent !== undefined) {
+      const r = rakeback.setPercent(req.body.percent, req.admin.username);
+      if (r.error) return fail(res, r.error, 400);
+      settings.logAudit(req.admin, 'rakeback_percent', { detail: String(r.percent) });
+    }
+    res.json({ percent: rakeback.percent() });
+  });
+
+  // Saques: fila de revisão, aprovação e recusa (as fichas voltam ao jogador).
+  router.post('/withdrawals', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json(withdrawals.adminList({ status: req.body?.status || 'review' }));
+  });
+  router.post('/withdrawal-approve', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = withdrawals.approve(req.body?.id, req.admin.username);
+    if (r.error) return fail(res, r.error, 409);
+    settings.logAudit(req.admin, 'withdrawal_approve', { targetType: 'withdrawal', targetId: String(req.body?.id) });
+    res.json(r);
+  });
+  router.post('/withdrawal-reject', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = withdrawals.reject(req.body?.id, req.admin.username, req.body?.note);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 409);
+    settings.logAudit(req.admin, 'withdrawal_reject', { targetType: 'withdrawal', targetId: String(req.body?.id), detail: String(req.body?.note || '').slice(0, 200) });
+    res.json(r);
+  });
+
+  // Receita da casa: taxa das mesas e das inscrições, por dia e por mesa, e saldo das contas da casa no livro-razão.
+  router.post('/house-report', async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try { res.json(await house.report({ days: req.body?.days })); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
   router.post('/finance-summary', (req, res) => { if (ownerOnly(req, res)) res.json({ summary: finance.summary(), prizes: finance.listPrizes() }); });
   router.post('/prize-save', (req, res) => {
     if (!ownerOnly(req, res)) return;

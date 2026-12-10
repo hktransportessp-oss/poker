@@ -5,6 +5,7 @@ import { Deck } from './Deck.js';
 import { HandEvaluator } from './HandEvaluator.js';
 import * as BettingRound from './BettingRound.js';
 import * as PotManager from './PotManager.js';
+import { computeRake, attributeRake } from './Rake.js';
 import { Tournament } from './Tournament.js';
 import { checkAchievements } from './AchievementTracker.js';
 import { startHand, postBlind } from './HandLifecycle.js';
@@ -43,6 +44,10 @@ export class Game {
     this.onStateChange = null;
     this.adminId = null;
     this.tournament = null; // preenchido nas mesas de torneio (ver Tournament.js)
+    this.rake = null;       // { percent, capBB } nas mesas cash com taxa da casa (ver Rake.js)
+    this.lastRake = 0;      // taxa da última mão
+    this.lastRakeBy = [];   // [{ id, amount }]: quem pagou a taxa da última mão
+    this.handId = null;     // identificador único da mão (referência da taxa no livro-razão)
   }
 
   addPlayer(name, isSpectator = true) {
@@ -87,7 +92,19 @@ export class Game {
   }
 
   getActivePlayers() {
-    return this.players.filter(p => !p.isSpectator);
+    return this.players.filter(p => !p.isSpectator && !p.sittingOut);
+  }
+
+  /** Aplica os pedidos de ausência (só entre mãos, para não mudar a lista de jogadores no meio de uma mão). Só em mesas cash. */
+  applySitOut() {
+    if (this.mode !== 'cash') { for (const p of this.players) { p.sittingOut = false; } return; }
+    for (const p of this.players) {
+      if (p.isSpectator) { p.sittingOut = false; continue; }
+      if (p.wantSitOut && !p.sittingOut) { p.sittingOut = true; p.sitOutSince = Date.now(); }
+      else if (!p.wantSitOut && p.sittingOut) { p.sittingOut = false; p.sitOutSince = null; }
+      // fora da mão: nenhuma regra que olha "quem não desistiu" pode contar com ele
+      if (p.sittingOut) { p.folded = true; p.holeCards = []; p.currentBet = 0; p.totalBet = 0; p.isAllIn = false; }
+    }
   }
 
   sitIn(playerId) {
@@ -170,6 +187,11 @@ export class Game {
     console.log(`${player.name} action: ${action}, toCall=${toCall}, chips=${player.chips}`);
 
     player.lastAction = { type: action, amount: amount || 0, timestamp: Date.now() };
+    player.missedTurns = 0;
+    if (this.currentRound === 'preflop' && (action === 'call' || action === 'raise' || action === 'allin')) {
+      player.vpipHand = true;
+      if (action !== 'call') player.pfrHand = true;
+    }
 
     if (action === 'fold') {
       player.folded = true;
@@ -239,11 +261,15 @@ export class Game {
     if (activeInHand.length === 1) {
       const winner = activeInHand[0];
       const isHeadsUp = this.getActivePlayers().length === 2;
-      winner.chips += this.pot;
+      // Taxa da casa (só se o flop saiu): o vencedor leva o pote menos a taxa.
+      this.lastRake = computeRake(this);
+      this.lastRakeBy = attributeRake(this.getActivePlayers(), this.lastRake);
+      winner.chips += this.pot - this.lastRake;
       const handName = this.evaluatePlayerHand(winner);
       this.winner = {
         names: winner.name,
-        winnings: this.pot,
+        winnings: this.pot - this.lastRake,
+        rake: this.lastRake,
         handName: handName,
         players: [{ name: winner.name, cards: winner.holeCards }],
         timestamp: Date.now()
@@ -297,6 +323,8 @@ export class Game {
   }
 
   placeSideBet(bettorId, targetId, amount) {
+    // Mesa de fichas compradas: sem apostas paralelas (seriam aposta sobre o resultado e um jeito de passar fichas).
+    if (this.wallet === 'purchased') return { success: false, message: 'Apostas paralelas não existem nas mesas de fichas compradas.' };
     const bettor = this.players.find(p => p.id === bettorId);
     if (!bettor) return { success: false, message: 'Apostador não encontrado.' };
     if (!bettor.folded) return { success: false, message: 'Você ainda está na mão!' };
@@ -435,6 +463,10 @@ export class Game {
         revealed: p.revealed,
         disconnected: !!p.disconnected,
         isBot: !!p.isBot,
+        sittingOut: !!p.sittingOut,
+        wantSitOut: !!p.wantSitOut,
+        timeBank: Math.round(p.timeBank || 0),
+        level: p.level || 1,
         stats: {
           ...p.stats,
           winRate: p.stats.handsPlayed > 0 ? Math.round((p.stats.potsWon / p.stats.handsPlayed) * 100) : 0
@@ -442,6 +474,7 @@ export class Game {
       })),
       communityCards: this.communityCards,
       totalPot: this.pot,
+      handNumber: this.handNumber || 0,
       currentRound: this.currentRound,
       currentPlayerId: this.currentPlayerIndex,
       waitingForAction: this.waitingForAction,
@@ -465,6 +498,8 @@ export class Game {
       closing: !!this.closing,
       training: !!this.training,
       wallet: this.wallet === 'purchased' ? 'purchased' : 'training',
+      rake: this.rake ? { percent: this.rake.percent, cap: this.rake.capBB > 0 ? Math.floor(this.rake.capBB * this.bigBlind) : 0 } : null,
+      lastRake: this.lastRake || 0,
     };
   }
 }

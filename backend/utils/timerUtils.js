@@ -7,10 +7,10 @@ export function broadcastTurnTimer(lobbyId, lobbyManager, clientRegistry, broadc
   if (!timerData || !timerData.turnStartTime) return;
   const lobby = lobbyManager.getLobby(lobbyId);
   if (!lobby || lobby.game.paused) return;
-  const elapsed = (Date.now() - timerData.turnStartTime) / 1000;
-  const remaining = Math.max(0, 20 - elapsed);
+  const deadline = timerData.deadline || timerData.turnStartTime + TURN_TIMEOUT_MS;
+  const remaining = Math.max(0, (deadline - Date.now()) / 1000);
   const currentPlayerId = lobby.game.getState().currentPlayerId;
-  const msg = JSON.stringify({ type: 'turnTimer', remaining, currentPlayerId });
+  const msg = JSON.stringify({ type: 'turnTimer', remaining, currentPlayerId, total: timerData.total || TURN_TIMEOUT_MS / 1000, bank: !!timerData.bank });
   for (const [ws, client] of clientRegistry.entries()) {
     if (client.lobbyId === lobbyId && ws.readyState === 1) {
       ws.send(msg);
@@ -26,14 +26,50 @@ export function startTurnTimerBroadcast(lobbyId, playerId, startTime = null) {
   if (existing?.interval) {
     clearInterval(existing.interval);
   }
+  const t0 = startTime || Date.now();
   lobbyTimers.set(lobbyId, {
-    turnStartTime: startTime || Date.now(),
+    turnStartTime: t0,
+    deadline: t0 + TURN_TIMEOUT_MS,
+    total: TURN_TIMEOUT_MS / 1000,
+    bank: false,
+    bankStartedAt: null,
     lastTurnPlayerId: playerId,
     interval: setInterval(() => {
       const { lobbyManager, clientRegistry, broadcastGameState } = startTurnTimerBroadcast.refs || {};
       if (lobbyManager) broadcastTurnTimer(lobbyId, lobbyManager, clientRegistry, broadcastGameState);
     }, TIMER_BROADCAST_INTERVAL_MS),
   });
+}
+
+/** Vez atual da mesa: quem joga e desde quando (ms). null se não há vez em andamento. */
+export function turnInfo(lobbyId) {
+  const t = lobbyTimers.get(lobbyId);
+  return t && t.turnStartTime ? { playerId: t.lastTurnPlayerId, startedAt: t.turnStartTime, bank: !!t.bank, bankStartedAt: t.bankStartedAt } : null;
+}
+
+/**
+ * Banco de tempo: quando o relógio da vez acaba e o jogador ainda tem segundos guardados, a vez continua com eles.
+ * Devolve true se estendeu. O que ele gastar é descontado quando jogar (spendTimeBank) ou zera se o banco acabar.
+ */
+export function extendWithTimeBank(lobbyId, player) {
+  const t = lobbyTimers.get(lobbyId);
+  if (!t || t.bank || !player || (player.timeBank || 0) < 1) return false;
+  const now = Date.now();
+  t.bank = true; t.bankStartedAt = now; t.deadline = now + player.timeBank * 1000; t.total = player.timeBank;
+  if (!t.interval) {
+    t.interval = setInterval(() => {
+      const { lobbyManager, clientRegistry, broadcastGameState } = startTurnTimerBroadcast.refs || {};
+      if (lobbyManager) broadcastTurnTimer(lobbyId, lobbyManager, clientRegistry, broadcastGameState);
+    }, TIMER_BROADCAST_INTERVAL_MS);
+  }
+  return true;
+}
+
+/** Desconta do banco o tempo usado nesta vez (chamar quando o jogador age). */
+export function spendTimeBank(lobbyId, player) {
+  const t = lobbyTimers.get(lobbyId);
+  if (!t || !t.bank || !player || t.lastTurnPlayerId !== player.id) return;
+  player.timeBank = Math.max(0, (player.timeBank || 0) - (Date.now() - t.bankStartedAt) / 1000);
 }
 
 export function stopTurnTimerBroadcast(lobbyId) {
@@ -73,7 +109,7 @@ export function setAutoActionTimer(ws, playerId, lobbyId, lobbyManager, clientRe
 
   startTurnTimerBroadcast(lobbyId, playerId);
 
-  const timeoutId = setTimeout(() => {
+  const onTimeout = () => {
     const lobbyNow = lobbyManager.getLobby(lobbyId);
     if (!lobbyNow || lobbyNow.game.paused) return;
     const player = lobbyNow.game.players.find(p => p.id === playerId);
@@ -86,18 +122,24 @@ export function setAutoActionTimer(ws, playerId, lobbyId, lobbyManager, clientRe
       stopTurnTimerBroadcast(lobbyId);
       return;
     }
-    const toCall = lobbyNow.game.currentBet - player.currentBet;
-    if (toCall === 0) {
-      lobbyNow.game.playerAction(playerId, 'check');
-    } else {
-      lobbyNow.game.playerAction(playerId, 'fold');
+    // relógio acabou: usa o banco de tempo, se houver
+    if (extendWithTimeBank(lobbyId, player)) {
+      broadcastTurnTimer(lobbyId, lobbyManager, clientRegistry, broadcastGameState);
+      client.timeoutId = setTimeout(onTimeout, player.timeBank * 1000);
+      return;
     }
+    const usedBank = lobbyTimers.get(lobbyId)?.bank;
+    if (usedBank) player.timeBank = 0;
+    const toCall = lobbyNow.game.currentBet - player.currentBet;
+    lobbyNow.game.playerAction(playerId, toCall === 0 ? 'check' : 'fold');
+    // duas vezes seguidas sem jogar numa mesa cash: fica ausente a partir da próxima mão
+    player.missedTurns = (player.missedTurns || 0) + 1;
+    if (player.missedTurns >= 2 && lobbyNow.game.mode === 'cash') player.wantSitOut = true;
     broadcastGameState(lobbyId);
     stopTurnTimerBroadcast(lobbyId);
     client.timeoutId = null;
-  }, TURN_TIMEOUT_MS);
-
-  client.timeoutId = timeoutId;
+  };
+  client.timeoutId = setTimeout(onTimeout, TURN_TIMEOUT_MS);
 }
 
 export function clearAllTimers(lobbyId, clientRegistry) {

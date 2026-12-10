@@ -52,7 +52,8 @@ export function handleCreateLobby(msg, ws, clients, lobbyManager, broadcastGameS
     return;
   }
   // Mesa criada por jogador é sempre de treino: a carteira de fichas compradas só existe em mesas oficiais do painel.
-  const settings = { ...(msg.settings || {}), roomId: client.roomId, wallet: 'training', allowBots: false };
+  // Taxa da casa também não vem do jogador: mesa de jogador segue o padrão do treino (sem taxa).
+  const settings = { ...(msg.settings || {}), roomId: client.roomId, wallet: 'training', allowBots: false, rakePercent: null, rakeCapBB: null };
   const lobbyId = lobbyManager.createLobby(client.playerId, settings);
   const joinResult = lobbyManager.joinLobby(lobbyId, client.playerId, client.name, settings.password);
   if (joinResult.success) {

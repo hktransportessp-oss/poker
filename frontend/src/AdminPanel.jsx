@@ -114,7 +114,8 @@ const HINTS = {
 };
 
 /** Carrega uma seção por conta própria: erro e "carregando" isolados, sem requisições sobrepostas, pausa com a aba oculta. */
-function useSection(path, pick, intervalMs = 10000, enabled = true) {
+function useSection(path, pick, intervalMs = 10000, enabled = true, body = null) {
+  const bodyKey = body ? JSON.stringify(body) : '';
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -125,11 +126,11 @@ function useSection(path, pick, intervalMs = 10000, enabled = true) {
     if (inflight.current) return;
     inflight.current = true;
     try {
-      const r = await api(path);
+      const r = await api(path, bodyKey ? JSON.parse(bodyKey) : {});
       if (alive.current) { setData(pick(r)); setError(null); }
     } catch (e) { if (alive.current) setError(e.message); }
     finally { inflight.current = false; if (alive.current) setLoading(false); }
-  }, [path, enabled]);
+  }, [path, enabled, bodyKey]);
   useEffect(() => {
     alive.current = true;
     reload();
@@ -404,7 +405,8 @@ export default function AdminPanel({ onLogout }) {
             has('tables_config') && ['official', `Mesas oficiais (${officialTables.length})`],
             has('tournaments_config') && ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`],
             has('packages_edit') && ['packages', 'Pacotes'],
-            owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
+            has('notifications') && ['pwa', 'PWA e notificações'],
+            owner && ['kyc', 'Cadastros'], owner && ['support', 'Suporte'], owner && ['withdrawals', 'Saques'], owner && ['security', 'Segurança'], owner && ['house', 'Receita da casa'], owner && ['finance', 'Financeiro'], owner && ['access', 'Acessos'], owner && ['hands', 'Mãos'], owner && ['ledger', 'Movimentações'], owner && ['settings', 'Configurações'],
           ].filter(Boolean);
           if (!ready) return meSec.error ? <SectionState sec={meSec}><span /></SectionState> : <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
           if (tab == null || !tabs.some(([id]) => id === tab)) queueMicrotask(() => setTab(tabs[0]?.[0] || 'none'));
@@ -429,6 +431,12 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
           {tab === 'settings' && <SettingsTab run={run} />}
           {tab === 'packages' && <PackagesTab run={run} />}
+          {tab === 'pwa' && <PwaTab run={run} canSend={has('notifications_send')} />}
+          {tab === 'kyc' && <KycTab run={run} />}
+          {tab === 'support' && <SupportTab run={run} />}
+          {tab === 'withdrawals' && <WithdrawalsTab run={run} />}
+          {tab === 'security' && <SecurityTab run={run} />}
+          {tab === 'house' && <HouseTab />}
           {tab === 'finance' && <FinanceTab run={run} />}
           {tab === 'access' && <SectionState sec={usersSec}><AccessTab players={players} run={run} /></SectionState>}
         </fieldset>
@@ -630,19 +638,20 @@ const toLocalInput = (t) => {
   const d = new Date(t - new Date(t).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false, wallet: 'training' };
+const EMPTY = { id: null, roomId: '', name: '', description: '', allowBots: false, mode: 'cash', startingChips: 1000, smallBlind: 10, bigBlind: 20, password: '', startAt: '', levelMinutes: 5, capacity: 6, minBuy: 500, maxBuy: 2000, isPrivate: false, wallet: 'training', rakePercent: '', rakeCapBB: '' };
 
 function OfficialTab({ tables, rooms, run }) {
   const [f, setF] = useState(null);
   const [onlyBots, setOnlyBots] = useState(false);
   const shown = onlyBots ? tables.filter((t) => t.allowBots) : tables;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt) });
+  const edit = (t) => setF({ ...EMPTY, ...t, password: '', startAt: toLocalInput(t.startAt), rakePercent: t.rakePercent ?? '', rakeCapBB: t.rakeCapBB ?? '' });
   const save = () => run(async () => {
     const r = await api('official-save', {
       ...f, allowBots: !!f.allowBots && f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased', wallet: f.mode === 'cash' && f.wallet === 'purchased' ? 'purchased' : 'training', startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), bigBlind: Number(f.bigBlind),
       levelMinutes: Number(f.levelMinutes), capacity: Number(f.capacity), minBuy: Number(f.minBuy), maxBuy: Number(f.maxBuy), startAt: f.mode === 'tournament' && f.startAt ? new Date(f.startAt).getTime() : null,
       password: f.password === '' && f.id ? undefined : f.password,
+      rakePercent: f.rakePercent === '' ? null : f.rakePercent, rakeCapBB: f.rakeCapBB === '' ? null : f.rakeCapBB,
     });
     setF(null);
     if (r.applied === false) throw new Error('Salvo, mas há jogadores sentados: use "Reiniciar" para aplicar as novas regras.');
@@ -686,6 +695,14 @@ function OfficialTab({ tables, rooms, run }) {
             </select>
             <span className="text-[11px] block mt-1" style={{ color: 'var(--text-muted)' }}>Cada mesa aceita uma só carteira, e o servidor recusa a outra. Fichas compradas só em mesa livre.</span>
           </label>
+          {f.mode === 'cash' && (<>
+            <label className="text-xs">Taxa da casa por pote (%)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="form-rake-percent" value={f.rakePercent} onChange={set('rakePercent')}
+                placeholder={f.wallet === 'purchased' ? 'Padrão: 10' : 'Padrão: sem taxa'} /></label>
+            <label className="text-xs">Teto da taxa (big blinds)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="form-rake-cap" value={f.rakeCapBB} onChange={set('rakeCapBB')} placeholder="Padrão: 3 (0 = sem teto)" /></label>
+            <p className="text-[11px] sm:col-span-2" style={{ color: 'var(--text-muted)' }}>Em branco usa o padrão: mesa de fichas compradas cobra 10% com teto de 3 big blinds; mesa de treino não cobra (preencha para ensinar como a taxa funciona). Mão que termina antes do flop nunca paga.{f.wallet === 'purchased' || Number(f.rakePercent) > 0 ? ` Nesta mesa: até ${Math.floor((Number(f.rakeCapBB === '' ? 3 : f.rakeCapBB) || 0) * Number(f.bigBlind || 0)) || 'sem teto'} fichas por pote.` : ''}</p>
+          </>)}
           <div className="sm:col-span-2 rounded-lg px-3 py-2" style={{ border: '1px solid var(--panel-border)' }}>
             <label className="text-xs flex items-center gap-2" style={{ minHeight: 44, opacity: f.mode === 'cash' && Number(f.capacity) === 2 && f.wallet !== 'purchased' ? 1 : 0.55 }}>
               <input type="checkbox" data-testid="form-allow-bots" checked={!!f.allowBots} disabled={!(f.mode === 'cash' && Number(f.capacity) === 2) || f.wallet === 'purchased'}
@@ -736,7 +753,7 @@ function OfficialTab({ tables, rooms, run }) {
             <span className="font-bold">{t.name}</span>
             {t.wallet === 'purchased' && <span className="text-xs ml-2 px-2 py-0.5 rounded-full" style={{ border: '1px solid var(--accent)', color: 'var(--accent)' }} data-testid={`table-wallet-${t.name}`}>Fichas compradas</span>}
             <span className="text-xs ml-2" style={{ color: 'var(--text-muted)' }}>
-              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`} · {t.isPrivate ? 'privada' : 'pública'}
+              {rooms.find((r) => r.id === t.roomId)?.name || '—'} · {t.mode === 'tournament' ? 'Torneio' : 'Mesa livre'} · {t.capacity} lugares · blinds {t.smallBlind}/{t.bigBlind} · {t.mode === 'cash' ? `entrada ${t.minBuy}–${t.maxBuy}` : `${t.startingChips} fichas`}{t.mode === 'cash' ? ` · taxa ${t.rakePercent ?? (t.wallet === 'purchased' ? 10 : 0)}%` : ''} · {t.isPrivate ? 'privada' : 'pública'}
               {t.startAt ? ` · início ${fmtDate(t.startAt)}` : ''}{t.hasPassword ? ' · com senha' : ''}
               {t.closing ? ' · encerrando ao fim da mão' : t.open ? ` · aberta (${t.players || 0} no lobby)` : ' · fechada'}
             </span>
@@ -766,13 +783,13 @@ function OfficialTab({ tables, rooms, run }) {
 
 
 function TournamentsTab({ list, rooms, run }) {
-  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5, entryKind: 'free', entryWallet: 'training', entryFee: '' };
+  const blank = { id: null, roomId: rooms[0]?.id || '', name: '', startAt: '', minPlayers: 2, maxPlayers: 6, startingChips: 1500, smallBlind: 10, levelMinutes: 5, entryKind: 'free', entryWallet: 'training', entryFee: '', housePct: 10 };
   const [f, setF] = useState(null);
   const [open, setOpen] = useState(null);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const ST = { scheduled: 'Agendado', open: 'Mesa aberta', running: 'Em andamento', finished: 'Encerrado', cancelled: 'Cancelado' };
   const save = () => run(async () => {
-    await api('tournament-save', { ...f, entryWallet: f.entryKind === 'free' ? 'free' : f.entryWallet, entryFee: f.entryKind === 'free' ? 0 : Number(f.entryFee), startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
+    await api('tournament-save', { ...f, entryWallet: f.entryKind === 'free' ? 'free' : f.entryWallet, entryFee: f.entryKind === 'free' ? 0 : Number(f.entryFee), housePct: f.housePct === '' ? 10 : f.housePct, startAt: new Date(f.startAt).getTime(), minPlayers: Number(f.minPlayers), maxPlayers: Number(f.maxPlayers), startingChips: Number(f.startingChips), smallBlind: Number(f.smallBlind), levelMinutes: Number(f.levelMinutes) });
     setF(null);
   }, 'Torneio agendado.');
   return (
@@ -799,6 +816,9 @@ function TournamentsTab({ list, rooms, run }) {
               </select></label>
             <label className="text-xs">Valor da inscrição (fichas)
               <input type="number" min="1" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-entry-fee" value={f.entryFee} onChange={set('entryFee')} placeholder="Ex.: 2000" /></label>
+            <label className="text-xs">Taxa da casa sobre as inscrições (%)
+              <input inputMode="decimal" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-house-pct" value={f.housePct} onChange={set('housePct')} placeholder="Padrão: 10" /></label>
+            <p className="text-[11px] self-end" style={{ color: 'var(--text-muted)' }}>O resto vira prêmio e é pago sozinho no fim: até 3 inscritos o 1º leva tudo; 4 a 6 pagam 65/35; 7 a 12 pagam 50/30/20.</p>
           </>) : <div className="hidden sm:block" />}
           <label className="text-xs">Pilha inicial (fichas de torneio)
             <input type="number" className="w-full rounded-lg px-3 py-2 text-sm mt-1" style={input} data-testid="t-starting" value={f.startingChips} onChange={set('startingChips')} /></label>
@@ -897,6 +917,512 @@ function PackagesTab({ run }) {
           </div>
         ))}
       </div>
+    </SectionState>
+  );
+}
+
+/** Saques por Pix: fila de revisão (aprovar ou recusar com motivo) e histórico. */
+const WD_STATUS = { holding: 'Separando fichas', review: 'Aguardando você', approved: 'Aprovado', sending: 'Enviando', sent: 'Pix enviado', paid: 'Pago',
+  rejected: 'Recusado', cancelled: 'Cancelado pelo jogador', failed: 'Não concluído' };
+function WithdrawalsTab({ run }) {
+  const [status, setStatus] = useState('review');
+  const sec = useSection('withdrawals', (r) => r, 10000, true, { status });
+  const [rejecting, setRejecting] = useState(null);
+  const [note, setNote] = useState('');
+  const d = sec.data;
+  const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const approve = (w) => window.confirm(`Aprovar o saque de ${brl(w.cents)} para ${w.username}? O Pix é enviado em seguida.`)
+    && run(async () => { await api('withdrawal-approve', { id: w.id }); sec.reload(); }, 'Saque aprovado. O Pix está sendo enviado.');
+  const reject = () => run(async () => { await api('withdrawal-reject', { id: rejecting.id, note }); setRejecting(null); setNote(''); sec.reload(); }, 'Saque recusado. As fichas voltaram para o jogador.');
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-4">
+          <div className="rounded-xl p-4" style={panel}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+              <div><div style={{ color: 'var(--text-muted)' }}>Situação</div><b>{d.enabled ? (d.mode === 'sandbox' ? 'Modo de teste' : 'Ligado') : 'Desligado'}</b></div>
+              <div><div style={{ color: 'var(--text-muted)' }}>Pagos hoje</div><b>{brl(d.paidToday.cents)}</b> <span style={{ color: 'var(--text-muted)' }}>({num(d.paidToday.n)})</span></div>
+              <div><div style={{ color: 'var(--text-muted)' }}>Pagos no mês</div><b>{brl(d.paidMonth.cents)}</b> <span style={{ color: 'var(--text-muted)' }}>({num(d.paidMonth.n)})</span></div>
+              <div><div style={{ color: 'var(--text-muted)' }}>Taxa de câmbio</div><b>{num(d.limits.chipsPerReal)} fichas = R$ 1</b></div>
+            </div>
+            <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
+              Mínimo {brl(d.limits.minCents)} · até {brl(d.limits.dayMaxCents)} por dia e {brl(d.limits.monthMaxCents)} por mês por jogador · aprovação automática abaixo de {brl(d.limits.reviewAboveCents)},
+              depois do primeiro saque, sem alerta aberto e com pelo menos {num(d.limits.minHandsAuto)} mãos em mesas pagas{d.limits.reviewAll ? ' (agora você revisa todos)' : ''}.
+            </p>
+            {!d.enabled && <p className="text-xs mt-2" style={{ color: '#e6b84a' }}>O saque fica desligado até um provedor de Pix ser configurado. Para ensaiar, use PAYOUTS_MODE=sandbox.</p>}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {[['review', `Aguardando você (${d.counts.review || 0})`], ['open', 'Em andamento'], ['paid', 'Pagos'], ['all', 'Todos']].map(([k, l]) => (
+              <button key={k} className="px-3 rounded-lg text-sm" style={{ ...btn(status === k ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setStatus(k)}>{l}</button>
+            ))}
+          </div>
+          {d.withdrawals.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }} data-testid="withdrawals-empty">Nenhum saque aqui.</p>}
+          {d.withdrawals.map((w) => (
+            <div key={w.id} className="rounded-xl p-4" style={panel} data-testid="withdrawal-row">
+              <div className="flex items-start justify-between gap-2 mb-1 flex-wrap">
+                <div><b className="text-base">{brl(w.cents)}</b> <span className="text-sm" style={{ color: 'var(--text-muted)' }}>· {num(w.chips)} fichas · {w.username}</span></div>
+                <span className="text-xs" style={{ color: w.status === 'review' ? '#e6b84a' : w.status === 'paid' ? '#5fd08a' : ['failed', 'rejected'].includes(w.status) ? '#ff8a8a' : 'var(--text-muted)' }}>{WD_STATUS[w.status] || w.status}</span>
+              </div>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Pedido em {fmtDate(w.createdAt)} · Pix para {w.holderName} ({w.pixKey}){w.decidedBy ? ` · decidido por ${w.decidedBy}` : ''}{w.providerRef ? ` · ref. ${w.providerRef}` : ''}</p>
+              {w.reasons.length > 0 && <ul className="text-sm mt-2 list-disc pl-5">{w.reasons.map((r) => <li key={r.code}>{r.label}</li>)}</ul>}
+              {w.failReason && w.status !== 'paid' && <p className="text-sm mt-1" style={{ color: '#ff8a8a' }}>{w.failReason}</p>}
+              {w.status === 'review' && rejecting?.id !== w.id && (
+                <div className="flex gap-2 mt-3">
+                  <button className="px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} onClick={() => approve(w)} data-testid="withdrawal-approve">Aprovar e enviar Pix</button>
+                  <button className="px-4 rounded-lg text-sm" style={{ ...btn('danger'), minHeight: 40 }} onClick={() => { setRejecting(w); setNote(''); }}>Recusar</button>
+                </div>
+              )}
+              {rejecting?.id === w.id && (
+                <div className="mt-3">
+                  <label className="text-sm block mb-1">Motivo (o jogador vê esta mensagem)</label>
+                  <input className="w-full rounded-lg px-3 mb-2" style={{ minHeight: 40, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+                    value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: dados do titular não conferem" />
+                  <div className="flex gap-2">
+                    <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setRejecting(null)}>Voltar</button>
+                    <button className="px-4 rounded-lg text-sm" style={{ ...btn('danger'), minHeight: 40 }} onClick={reject}>Recusar e devolver fichas</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionState>
+  );
+}
+
+/** Segurança: alertas (várias contas, passagem de fichas, ritmo de robô, dinheiro), conferência e jogo responsável. */
+const KIND_PT = { chip_dumping: 'Passagem de fichas', big_folds: 'Desistências suspeitas', bot_timing: 'Ritmo de robô', shared_device: 'Mesmo aparelho',
+  seat_conflict: 'Mesma origem na mesa', pep_declared: 'PEP declarado', ledger_mismatch: 'Fechamento não bate', pool_mismatch: 'Conta da mesa', ops_stuck: 'Operações paradas',
+  ops_rejected: 'Operações recusadas', ledger_down: 'Livro-razão fora do ar', payout_failed: 'Pix de saque falhou', payout_stuck: 'Pix de saque parado' };
+function SecurityTab({ run }) {
+  const [status, setStatus] = useState('open');
+  const sec = useSection('security-alerts', (r) => r, 20000, true, { status });
+  const [profile, setProfile] = useState(null);
+  const [check, setCheck] = useState(null);
+  const d = sec.data;
+  const review = (id, st) => run(async () => { await api('security-review', { id, status: st }); sec.reload(); }, st === 'dismissed' ? 'Alerta arquivado.' : 'Marcado como revisto.');
+  const block = (u) => window.confirm(`Bloquear ${u.username}? A conta é desconectada agora e não entra mais até ser desbloqueada.`) && run(async () => { await api('block', { userId: u.id }); sec.reload(); }, `${u.username} bloqueado.`);
+  const openProfile = (u) => run(async () => { const r = await api('security-user', { userId: u.id }); setProfile({ ...r, id: u.id }); });
+  const runCheck = () => run(async () => { const r = await api('security-check'); setCheck(r.report); sec.reload(); });
+  const report = check || d?.lastCheck;
+  const SEV = { critical: ['Crítico', '#ff8a8a'], warning: ['Atenção', '#e6b84a'] };
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-4">
+          <div className="rounded-xl p-4" style={panel}>
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+              <h3 className="font-bold text-sm" style={{ color: 'var(--accent)' }}>Conferência do dinheiro</h3>
+              <button className="px-3 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} onClick={runCheck} data-testid="security-check">Conferir agora</button>
+            </div>
+            {!report ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Ainda não rodou. Roda sozinha a cada 15 minutos.</p> : (
+              <ul className="text-sm space-y-1" data-testid="security-check-list">
+                {report.checks.map((c) => <li key={c.name}><b style={{ color: c.ok ? '#5fd08a' : '#ff8a8a' }}>{c.ok ? '✓' : '✗'}</b> {c.name}{c.detail ? <span style={{ color: 'var(--text-muted)' }}> · {c.detail}</span> : null}</li>)}
+                <li className="text-xs" style={{ color: 'var(--text-muted)' }}>Última conferência: {fmtDate(report.at)}</li>
+              </ul>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>Alertas:</span>
+            {[['open', `Abertos (${d.open})`], ['reviewed', 'Revistos'], ['dismissed', 'Arquivados'], ['all', 'Todos']].map(([k, l]) => (
+              <button key={k} className="px-3 rounded-lg text-sm" style={{ ...btn(status === k ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setStatus(k)}>{l}</button>
+            ))}
+          </div>
+          {d.alerts.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }} data-testid="security-empty">Nenhum alerta aqui.</p>}
+          {d.alerts.map((a) => (
+            <div key={a.id} className="rounded-xl p-4" style={panel} data-testid="security-alert">
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <span className="text-xs font-semibold" style={{ color: (SEV[a.severity] || SEV.warning)[1] }}>{(SEV[a.severity] || SEV.warning)[0]} · {KIND_PT[a.kind] || a.kind}</span>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmtDate(a.createdAt)}</span>
+              </div>
+              <p className="text-sm mb-2">{a.title}</p>
+              {a.users.length > 0 && (
+                <div className="flex gap-2 flex-wrap mb-2">
+                  {a.users.map((u) => (
+                    <span key={u.id} className="inline-flex gap-1">
+                      <button className="px-3 rounded-lg text-xs" style={{ ...btn('ghost'), minHeight: 36 }} onClick={() => openProfile(u)}>Ver {u.username}</button>
+                      <button className="px-3 rounded-lg text-xs" style={{ ...btn('danger'), minHeight: 36 }} onClick={() => block(u)}>Bloquear</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {a.status === 'open' ? (
+                <div className="flex gap-2">
+                  <button className="px-3 rounded-lg text-xs" style={{ ...btn('primary'), minHeight: 36 }} onClick={() => review(a.id, 'reviewed')}>Revisto</button>
+                  <button className="px-3 rounded-lg text-xs" style={{ ...btn('ghost'), minHeight: 36 }} onClick={() => review(a.id, 'dismissed')}>Arquivar</button>
+                </div>
+              ) : <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{a.status === 'reviewed' ? 'Revisto' : 'Arquivado'} por {a.reviewedBy} em {fmtDate(a.reviewedAt)}</p>}
+            </div>
+          ))}
+          {profile && (
+            <div className="rounded-xl p-4" style={panel} data-testid="security-profile">
+              <div className="flex justify-between items-center mb-2"><h3 className="font-bold text-sm" style={{ color: 'var(--accent)' }}>{profile.profile.username}</h3>
+                <button className="px-3 rounded-lg text-xs" style={{ ...btn('ghost'), minHeight: 36 }} onClick={() => setProfile(null)}>Fechar</button></div>
+              <ul className="text-sm space-y-1">
+                <li>Mesas pagas: {num(profile.profile.flow?.hands)} mãos · perdeu {num(profile.profile.flow?.lost)} · ganhou {num(profile.profile.flow?.won)} · desistências com metade da pilha: {num(profile.profile.flow?.big_folds)}</li>
+                {profile.profile.timing && <li>Tempo de decisão: média {(profile.profile.timing.meanMs / 1000).toFixed(1)} s em {num(profile.profile.timing.n)} jogadas · {Math.round(profile.profile.timing.fastShare * 100)}% rápidas demais</li>}
+                <li>Perdeu mais para: {profile.profile.topLossesTo.map((x) => `${x.username} (${num(x.chips)})`).join(', ') || '—'}</li>
+                <li>Ganhou mais de: {profile.profile.topWinsFrom.map((x) => `${x.username} (${num(x.chips)})`).join(', ') || '—'}</li>
+                <li>Aparelho usado também por: {profile.profile.sharedDevice.map((x) => x.username).join(', ') || 'ninguém'}</li>
+                <li>Jogo responsável: {profile.rg.block ? `${profile.rg.block.kind === 'exclusion' ? 'autoexcluído' : 'em pausa'} ${profile.rg.block.until ? `até ${fmtDate(profile.rg.block.until)}` : 'para sempre'}` : 'sem pausa'}</li>
+              </ul>
+              <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Últimos acessos (IP · aparelho):</p>
+              <ul className="text-xs space-y-0.5">{profile.profile.seen.map((x, i) => <li key={i}>{x.ip || '—'} · {x.deviceId || '—'} · {fmtDate(x.lastAt)} ({x.hits}×)</li>)}</ul>
+              <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Para ver as cartas das mãos, abra a aba Mãos e busque por {profile.profile.username}.</p>
+            </div>
+          )}
+          <div className="rounded-xl p-4" style={panel}>
+            <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Pausas e autoexclusões ativas</h3>
+            {d.rgBlocks.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Ninguém em pausa.</p> : (
+              <ul className="text-sm space-y-1">{d.rgBlocks.map((b) => <li key={`${b.userId}${b.since}`}>{b.username} · {b.kind === 'exclusion' ? 'autoexclusão' : 'pausa'} {b.until ? `até ${fmtDate(b.until)}` : 'para sempre'} (pedida em {fmtDate(b.since)})</li>)}</ul>
+            )}
+            <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Só o próprio jogador pede pausa ou autoexclusão, e ela não pode ser encurtada pelo painel.</p>
+          </div>
+        </div>
+      )}
+    </SectionState>
+  );
+}
+
+/** Receita da casa: taxa das mesas (rake) e das inscrições de torneio, por carteira, dia e mesa. */
+/** Percentual da taxa devolvido aos jogadores (rakeback). 0 = desligado. */
+function RakebackSetting() {
+  const [pct, setPct] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => { api('rakeback-settings').then((r) => { setPct(r.percent); setDraft(String(r.percent)); }).catch(() => {}); }, []);
+  const save = async () => {
+    try { const r = await api('rakeback-settings', { percent: Number(draft) }); setPct(r.percent); setMsg('Salvo.'); }
+    catch { setMsg('Use um número de 0 a 50.'); }
+  };
+  return (
+    <div className="rounded-xl p-4" style={panel} data-testid="rakeback-setting">
+      <h3 className="font-bold text-sm mb-1" style={{ color: 'var(--accent)' }}>Devolução de taxa (rakeback)</h3>
+      <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Parte da taxa que volta para quem pagou. O jogador resgata em "Minhas estatísticas". 0 desliga.</p>
+      <div className="flex items-center gap-2">
+        <input className="rounded-lg px-3 w-24" style={{ minHeight: 40, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+          inputMode="numeric" value={draft} onChange={(e) => { setDraft(e.target.value); setMsg(''); }} aria-label="Percentual devolvido" />
+        <span className="text-sm">%</span>
+        <button className="px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} disabled={pct === null || String(pct) === draft} onClick={save}>Salvar</button>
+        {msg && <span className="text-sm" role="status">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** PWA e notificações: instalações detectadas, público e campanhas (caixa de mensagens e push). */
+const PLAT_PT = { android: 'Android', ios: 'iPhone/iPad', other: 'Outros' };
+const CAMP_STATUS = { sending: 'Enviando', done: 'Concluída', cancelled: 'Cancelada', failed: 'Falhou' };
+const CHANNEL_PT = { inbox: 'Caixa de mensagens', push: 'Notificação push', both: 'Caixa + push' };
+const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+function PwaTab({ run, canSend }) {
+  const ov = useSection('pwa-overview', (r) => r, 30000);
+  const [filter, setFilter] = useState({ platform: 'all', region: 'all', activeDays: 0 });
+  const inst = useSection('pwa-installs', (r) => r.installs, 30000, true, filter);
+  const camps = useSection('campaigns', (r) => r.campaigns, 10000);
+  const blank = { title: 'Jogue agora', body: 'O Submundo Poker te espera na Arena.', route: 'arena', channels: 'both', kind: 'promo', segment: { platform: 'all', region: 'all', activeDays: 0 } };
+  const [form, setForm] = useState(blank);
+  const [est, setEst] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const o = ov.data;
+  const field = { minHeight: 40, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' };
+  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setEst(null); setConfirming(false); };
+  const setSeg = (patch) => set({ segment: { ...form.segment, ...patch } });
+  const regions = o ? [['all', 'Todas as regiões'], ...[...new Set(o.regions.map((r) => r.country))].map((c) => [c, `País: ${c}`]),
+    ...o.regions.filter((r) => r.regionCode).map((r) => [`${r.country}:${r.regionCode}`, `${r.region || r.regionCode} (${r.country})`])] : [['all', 'Todas as regiões']];
+  const estimate = () => run(async () => { setEst(await api('campaign-estimate', { campaign: form })); });
+  const test = () => run(async () => { const r = await api('campaign-test', { campaign: form }); camps.reload(); return r; }, 'Teste enviado para a sua conta (caixa de mensagens e seus aparelhos com notificação ativa).');
+  const send = () => run(async () => { await api('campaign-send', { campaign: form, confirm: true }); setConfirming(false); setEst(null); camps.reload(); }, 'Campanha enviada.');
+  const cancel = (c) => run(async () => { await api('campaign-cancel', { id: c.id }); camps.reload(); }, 'Envio cancelado.');
+  const card = (label, value, hint, id) => (
+    <div className="rounded-xl p-3" style={panel}><div className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</div><div className="text-xl font-bold" data-testid={id}>{value}</div>{hint && <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{hint}</div>}</div>
+  );
+  return (
+    <div className="space-y-4">
+      <SectionState sec={ov}>
+        {o && (<>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {card('Instalações detectadas', num(o.installs), 'contextos instalados, não aparelhos físicos', 'pwa-installs')}
+            {card('Ativas em 7 dias', num(o.active7))}
+            {card('Ativas em 30 dias', num(o.active30))}
+            {card('Push válido', num(o.pushActive), `${num(o.pushInvalid)} vencidas ou desativadas`, 'pwa-push')}
+            {card('Contas vinculadas', num(o.linkedAccounts), 'com login no app')}
+            {card('Aceitam promoções', num(o.promoOptIn))}
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="rounded-xl p-4" style={panel}>
+              <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Plataformas</h3>
+              {Object.entries(o.platforms).map(([k, v]) => (
+                <div key={k} className="mb-2"><div className="flex justify-between text-sm"><span>{PLAT_PT[k]}</span><span>{num(v)} · {pct(v, o.installs)}</span></div>
+                  <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.08)' }}><div style={{ height: 6, borderRadius: 3, width: pct(v, o.installs) === '—' ? 0 : pct(v, o.installs), background: 'var(--accent)' }} /></div></div>
+              ))}
+              <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>Última atividade: {o.lastActivity ? fmtDate(o.lastActivity) : '—'}</p>
+            </div>
+            <div className="rounded-xl p-4" style={panel}>
+              <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Regiões (aproximadas)</h3>
+              {o.regions.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Localização indisponível.</p> : (
+                <ul className="text-sm space-y-1">{o.regions.slice(0, 8).map((r) => <li key={`${r.country}${r.regionCode}`} className="flex justify-between"><span>{r.region || r.regionCode || '—'} ({r.country})</span><span>{num(r.n)}</span></li>)}</ul>
+              )}
+              {o.unknownLocation > 0 && <p className="text-xs mt-2" style={{ color: 'var(--text-muted)' }}>{num(o.unknownLocation)} sem localização disponível.</p>}
+            </div>
+          </div>
+        </>)}
+      </SectionState>
+
+      <div className="rounded-xl p-4" style={panel}>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+          <h3 className="font-bold text-sm" style={{ color: 'var(--accent)' }}>Instalações</h3>
+          <div className="flex gap-2 flex-wrap">
+            <select style={field} className="rounded-lg px-2 text-sm" value={filter.platform} onChange={(e) => setFilter({ ...filter, platform: e.target.value })} aria-label="Plataforma">
+              {[['all', 'Todas as plataformas'], ...Object.entries(PLAT_PT)].map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}
+            </select>
+            <select style={field} className="rounded-lg px-2 text-sm" value={filter.region} onChange={(e) => setFilter({ ...filter, region: e.target.value })} aria-label="Região">
+              {regions.map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}
+            </select>
+            <select style={field} className="rounded-lg px-2 text-sm" value={filter.activeDays} onChange={(e) => setFilter({ ...filter, activeDays: Number(e.target.value) })} aria-label="Atividade">
+              {[[0, 'Qualquer atividade'], [7, 'Ativas em 7 dias'], [30, 'Ativas em 30 dias']].map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}
+            </select>
+          </div>
+        </div>
+        <SectionState sec={inst}>
+          {inst.data && (inst.data.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma instalação com estes filtros.</p> : (
+            <div className="overflow-x-auto"><table className="w-full text-sm" data-testid="pwa-table">
+              <thead><tr style={{ color: 'var(--text-muted)' }} className="text-left text-xs"><th className="py-1 pr-3">Instalação</th><th className="pr-3">Plataforma</th><th className="pr-3">Localização</th><th className="pr-3">Contas</th><th className="pr-3">Push</th><th className="pr-3">Última atividade</th></tr></thead>
+              <tbody>{inst.data.map((i) => (
+                <tr key={i.installId + i.firstSeen} style={{ borderTop: '1px solid var(--panel-border)' }}>
+                  <td className="py-1.5 pr-3">{i.installId}<br /><span className="text-xs" style={{ color: 'var(--text-muted)' }}>{i.source === 'appinstalled' ? 'evento de instalação' : 'aberto instalado'} · {fmtDate(i.firstSeen)}</span></td>
+                  <td className="pr-3">{PLAT_PT[i.platform]}</td><td className="pr-3">{i.location || 'Localização indisponível'}</td>
+                  <td className="pr-3">{i.accounts.join(', ') || '—'}</td><td className="pr-3">{i.push ? 'Ativo' : '—'}</td><td className="pr-3">{fmtDate(i.lastSeen)}</td>
+                </tr>))}</tbody>
+            </table></div>
+          ))}
+        </SectionState>
+      </div>
+
+      {canSend && (
+        <div className="rounded-xl p-4" style={panel} data-testid="campaign-form">
+          <h3 className="font-bold text-sm mb-3" style={{ color: 'var(--accent)' }}>Nova campanha</h3>
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-sm">Título <span className="text-xs" style={{ color: 'var(--text-muted)' }}>({form.title.length}/60)</span>
+                <input className="w-full rounded-lg px-3 mt-1" style={field} maxLength={60} value={form.title} onChange={(e) => set({ title: e.target.value })} data-testid="camp-title" /></label>
+              <label className="block text-sm">Mensagem <span className="text-xs" style={{ color: 'var(--text-muted)' }}>({form.body.length}/180)</span>
+                <textarea rows={3} className="w-full rounded-lg px-3 py-2 mt-1" style={field} maxLength={180} value={form.body} onChange={(e) => set({ body: e.target.value })} data-testid="camp-body" /></label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-sm">Abre em<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.route} onChange={(e) => set({ route: e.target.value })}>{o && Object.entries(o.routes).map(([k, l]) => <option key={k} value={k} style={{ color: '#111' }}>{l}</option>)}</select></label>
+                <label className="text-sm">Canal<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.channels} onChange={(e) => set({ channels: e.target.value })}>{Object.entries(CHANNEL_PT).map(([k, l]) => <option key={k} value={k} style={{ color: '#111' }}>{l}</option>)}</select></label>
+                <label className="text-sm">Tipo<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.kind} onChange={(e) => set({ kind: e.target.value })}><option value="promo" style={{ color: '#111' }}>Promoção (só quem aceitou)</option><option value="service" style={{ color: '#111' }}>Aviso de serviço</option></select></label>
+                <label className="text-sm">Plataforma<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.segment.platform} onChange={(e) => setSeg({ platform: e.target.value })}>{[['all', 'Todas'], ...Object.entries(PLAT_PT)].map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}</select></label>
+                <label className="text-sm">Região<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.segment.region} onChange={(e) => setSeg({ region: e.target.value })}>{regions.map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}</select></label>
+                <label className="text-sm">Atividade<select className="w-full rounded-lg px-2 mt-1" style={field} value={form.segment.activeDays} onChange={(e) => setSeg({ activeDays: Number(e.target.value) })}>{[[0, 'Todos'], [7, 'Ativos em 7 dias'], [30, 'Ativos em 30 dias']].map(([v, l]) => <option key={v} value={v} style={{ color: '#111' }}>{l}</option>)}</select></label>
+              </div>
+            </div>
+            <div>
+              <div className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Prévia da notificação</div>
+              <div className="rounded-2xl p-3 flex gap-3 mb-3" style={{ background: 'rgba(240,240,245,0.95)', color: '#111' }} data-testid="camp-preview">
+                <img src="/icons/icon-192.png" alt="" width="40" height="40" className="rounded-lg shrink-0" />
+                <div className="min-w-0"><div className="text-xs" style={{ color: '#555' }}>Submundo Poker · agora</div><b className="text-sm block truncate">{form.title || 'Título'}</b><div className="text-sm">{form.body || 'Mensagem'}</div></div>
+              </div>
+              <div className="flex gap-2 flex-wrap mb-2">
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={test} data-testid="camp-test">Enviar teste para mim</button>
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={estimate} data-testid="camp-estimate">Calcular público</button>
+              </div>
+              {est && (
+                <div className="rounded-lg p-3 text-sm mb-2" style={{ border: '1px solid var(--panel-border)' }} data-testid="camp-audience">
+                  {form.channels !== 'push' && <div>Caixa de mensagens: <b>{num(est.users)}</b> conta(s)</div>}
+                  {form.channels !== 'inbox' && <div>Notificação push: <b>{num(est.subs)}</b> aparelho(s) com permissão</div>}
+                  {!confirming
+                    ? <button className="mt-2 px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} disabled={!est.users && !est.subs} onClick={() => setConfirming(true)}>Revisar e enviar</button>
+                    : (<div className="mt-2"><p className="text-xs mb-2" style={{ color: '#e6b84a' }}>Confirma o envio de “{form.title}” para este público? Não dá para desfazer as mensagens já entregues.</p>
+                      <div className="flex gap-2"><button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setConfirming(false)}>Voltar</button>
+                        <button className="px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} onClick={send} data-testid="camp-send">Confirmar envio</button></div></div>)}
+                </div>
+              )}
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>“Aceito” = o serviço de push recebeu. “Exibida” = o app confirmou na tela. Algumas confirmações não voltam (aparelho desligado, economia de bateria).</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-xl p-4" style={panel}>
+        <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Campanhas</h3>
+        <SectionState sec={camps}>
+          {camps.data && (camps.data.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma campanha ainda.</p> : (
+            <div className="overflow-x-auto"><table className="w-full text-sm" data-testid="camp-table">
+              <thead><tr className="text-left text-xs" style={{ color: 'var(--text-muted)' }}><th className="py-1 pr-3">Campanha</th><th className="pr-3">Público</th><th className="pr-3">Caixa</th><th className="pr-3">Push</th><th className="pr-3">Situação</th></tr></thead>
+              <tbody>{camps.data.map((c) => (
+                <tr key={c.id} style={{ borderTop: '1px solid var(--panel-border)' }} className="align-top">
+                  <td className="py-1.5 pr-3"><b>{c.title}</b>{c.test && <span className="text-xs" style={{ color: '#e6b84a' }}> · teste</span>}<br /><span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmtDate(c.createdAt)} · {c.createdBy} · {CHANNEL_PT[c.channels]} · abre {c.routeLabel}</span></td>
+                  <td className="pr-3 text-xs">{c.kind === 'promo' ? 'Promoção' : 'Serviço'}<br />{c.segment.platform === 'all' ? 'todas plataformas' : PLAT_PT[c.segment.platform]}{c.segment.region !== 'all' ? ` · ${c.segment.region}` : ''}{c.segment.activeDays ? ` · ativos ${c.segment.activeDays}d` : ''}</td>
+                  <td className="pr-3 text-xs">{c.inbox.total ? <>{num(c.inbox.total)} enviadas<br />{num(c.inbox.read)} lidas · {num(c.inbox.clicked)} abertas</> : '—'}</td>
+                  <td className="pr-3 text-xs">{c.push.total ? <>{num(c.push.accepted)} aceitas · {num(c.push.failed + c.push.invalid)} falhas{c.push.pending ? ` · ${num(c.push.pending)} na fila` : ''}<br />{num(c.push.displayed)} exibidas · {num(c.push.clicked)} cliques</> : '—'}</td>
+                  <td className="pr-3 text-xs">{CAMP_STATUS[c.status] || c.status}{c.status === 'sending' && canSend && <><br /><button className="underline" onClick={() => cancel(c)}>Cancelar</button></>}</td>
+                </tr>))}</tbody>
+            </table></div>
+          ))}
+        </SectionState>
+      </div>
+    </div>
+  );
+}
+
+/** Cadastros: documento (frente e verso) e selfie para aprovar ou recusar com motivo. As imagens só abrem quando você pede. */
+const DOC_PT = { doc_front: 'Frente', doc_back: 'Verso', selfie: 'Selfie' };
+function KycTab({ run }) {
+  const [status, setStatus] = useState('submitted');
+  const sec = useSection('kyc-queue', (r) => r, 20000, true, { status });
+  const [imgs, setImgs] = useState({});
+  const [reason, setReason] = useState({});
+  const d = sec.data;
+  const show = (doc) => run(async () => { const r = await api('kyc-document', { id: doc.id }); setImgs((m) => ({ ...m, [doc.id]: `data:${r.mime};base64,${r.data}` })); });
+  const decide = (u, decision) => run(async () => {
+    await api('kyc-review', { userId: u.userId, decision, reason: reason[u.userId] || '' });
+    setImgs({}); sec.reload();
+  }, decision === 'approved' ? `Cadastro de ${u.username} aprovado.` : `Cadastro de ${u.username} recusado.`);
+  const row = (label, value, ok) => <div className="flex justify-between gap-3 text-sm py-0.5"><span style={{ color: 'var(--text-muted)' }}>{label}</span><span className="text-right">{value || '—'}{ok !== undefined && <b style={{ color: ok ? '#5fd08a' : '#e6b84a' }}> {ok ? '✓' : '·'}</b>}</span></div>;
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-3">
+          <div className="flex gap-2 flex-wrap">
+            {[['submitted', 'Aguardando você'], ['approved', 'Aprovados'], ['rejected', 'Recusados']].map(([k, l]) => (
+              <button key={k} className="px-3 rounded-lg text-sm" style={{ ...btn(status === k ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setStatus(k)}>{l}</button>
+            ))}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Confira se o rosto da selfie é o mesmo do documento, se nome e nascimento batem com o cadastro e se o documento é legível e válido. Cada imagem aberta fica registrada na auditoria. Se o CPF ainda não foi conferido automaticamente, aprovar confirma nome, CPF e nascimento pelo documento.</p>
+          {d.users.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }} data-testid="kyc-empty">Nenhum cadastro aqui.</p>}
+          {d.users.map((u) => (
+            <div key={u.userId} className="rounded-xl p-4" style={panel} data-testid="kyc-row">
+              <div className="flex justify-between gap-2 mb-2 flex-wrap"><b>{u.username}</b><span className="text-xs" style={{ color: 'var(--text-muted)' }}>enviado em {u.submittedAt ? fmtDate(u.submittedAt) : '—'}</span></div>
+              <div className="grid sm:grid-cols-2 gap-x-6 mb-3">
+                <div>
+                  {row('Nome', u.fullName)}{row('CPF', u.cpf, u.verification === 'verified')}{row('Nascimento', u.birthDate ? u.birthDate.split('-').reverse().join('/') : null)}
+                  {row('Profissão', u.occupation)}
+                </div>
+                <div>
+                  {row('E-mail', u.email, u.emailOk)}{row('Celular', u.phone, u.phoneOk)}{row('Endereço', u.address)}
+                  {row('PEP', u.pep === null ? null : u.pep ? `Sim — ${u.pepDetail}` : 'Não')}
+                </div>
+              </div>
+              {u.pep && <p className="text-xs mb-2" style={{ color: '#e6b84a' }}>Pessoa politicamente exposta: redobre a atenção e guarde o motivo da decisão.</p>}
+              <div className="grid grid-cols-3 gap-2 mb-3">
+                {u.docs.map((doc) => (
+                  <div key={doc.id} className="rounded-lg p-2 text-center" style={{ border: '1px solid var(--panel-border)' }}>
+                    <div className="text-xs mb-1">{DOC_PT[doc.kind]}{doc.docType ? ` · ${doc.docType.toUpperCase()}` : ''}</div>
+                    {imgs[doc.id]
+                      ? <a href={imgs[doc.id]} target="_blank" rel="noreferrer"><img src={imgs[doc.id]} alt={`${DOC_PT[doc.kind]} de ${u.username}`} className="w-full rounded" style={{ maxHeight: 220, objectFit: 'contain' }} /></a>
+                      : <button className="px-3 rounded-lg text-xs w-full" style={{ ...btn('ghost'), minHeight: 36 }} onClick={() => show(doc)}>Ver imagem</button>}
+                  </div>
+                ))}
+              </div>
+              {u.status === 'submitted' ? (<>
+                <input className="w-full rounded-lg px-3 mb-2" style={{ minHeight: 40, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+                  placeholder="Motivo da recusa (o jogador vê)" value={reason[u.userId] || ''} onChange={(e) => setReason({ ...reason, [u.userId]: e.target.value })} aria-label={`Motivo da recusa para ${u.username}`} />
+                <div className="flex gap-2">
+                  <button className="px-4 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} onClick={() => decide(u, 'approved')} data-testid="kyc-approve">Aprovar</button>
+                  <button className="px-4 rounded-lg text-sm" style={{ ...btn('danger'), minHeight: 40 }} disabled={(reason[u.userId] || '').trim().length < 3} onClick={() => decide(u, 'rejected')}>Recusar</button>
+                </div>
+              </>) : <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{u.status === 'approved' ? 'Aprovado' : `Recusado: ${u.reason}`} por {u.reviewedBy} em {u.reviewedAt ? fmtDate(u.reviewedAt) : '—'}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionState>
+  );
+}
+
+/** Suporte: chamados dos jogadores, com resposta e encerramento. */
+function SupportTab({ run }) {
+  const [status, setStatus] = useState('open');
+  const sec = useSection('support-list', (r) => r, 15000, true, { status });
+  const [drafts, setDrafts] = useState({});
+  const d = sec.data;
+  const send = (t, close) => run(async () => { await api('support-reply', { id: t.id, text: drafts[t.id] || '', close }); setDrafts({ ...drafts, [t.id]: '' }); sec.reload(); }, close ? 'Respondido e resolvido.' : 'Resposta enviada.');
+  const setSt = (t, st) => run(async () => { await api('support-status', { id: t.id, status: st }); sec.reload(); });
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            {[['open', `Abertos (${d.open})`], ['closed', 'Resolvidos'], ['all', 'Todos']].map(([k, l]) => (
+              <button key={k} className="px-3 rounded-lg text-sm" style={{ ...btn(status === k ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setStatus(k)}>{l}</button>
+            ))}
+          </div>
+          {d.tickets.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhum chamado aqui.</p>}
+          {d.tickets.map((t) => (
+            <div key={t.id} className="rounded-xl p-4" style={panel} data-testid="support-row">
+              <div className="flex justify-between gap-2 mb-2 flex-wrap">
+                <b className="text-sm">{t.username} · {t.topicLabel}</b>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{fmtDate(t.updatedAt)}{t.lobbyId ? ` · mesa ${t.lobbyId.slice(0, 8)}` : ''}</span>
+              </div>
+              <ul className="space-y-1.5 mb-2">
+                {t.messages.map((m, i) => <li key={i} className="text-sm rounded-lg px-3 py-2" style={{ background: m.fromHouse ? 'rgba(201,164,92,0.12)' : 'rgba(255,255,255,0.05)' }}>
+                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{m.fromHouse ? `Casa (${m.author})` : m.author} · {fmtDate(m.at)}</span><br />{m.text}</li>)}
+              </ul>
+              <textarea rows={2} maxLength={2000} className="w-full rounded-lg px-3 py-2 mb-2" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }}
+                value={drafts[t.id] || ''} onChange={(e) => setDrafts({ ...drafts, [t.id]: e.target.value })} placeholder="Resposta para o jogador" aria-label={`Responder ${t.username}`} />
+              <div className="flex gap-2 flex-wrap">
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('primary'), minHeight: 40 }} disabled={!(drafts[t.id] || '').trim()} onClick={() => send(t, true)}>Responder e resolver</button>
+                <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} disabled={!(drafts[t.id] || '').trim()} onClick={() => send(t, false)}>Só responder</button>
+                {t.status === 'open'
+                  ? <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setSt(t, 'closed')}>Marcar resolvido</button>
+                  : <button className="px-3 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 40 }} onClick={() => setSt(t, 'open')}>Reabrir</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionState>
+  );
+}
+
+function HouseTab() {
+  const [days, setDays] = useState(30);
+  const sec = useSection('house-report', (r) => r, 30000, true, { days });
+  const d = sec.data;
+  const t = d?.totals;
+  const box = (label, value, id) => (
+    <div className="rounded-xl p-3" style={panel}><div className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</div><div className="text-xl font-bold" data-testid={id}>{num(value)}</div></div>
+  );
+  return (
+    <SectionState sec={sec}>
+      {d && (
+        <div className="space-y-4">
+          <RakebackSetting />
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>Período:</span>
+            {[1, 7, 30, 90].map((n) => (
+              <button key={n} className="px-3 rounded-lg text-sm" style={{ ...btn(days === n ? 'primary' : 'ghost'), minHeight: 40 }} onClick={() => setDays(n)}>{n === 1 ? 'Hoje' : `${n} dias`}</button>
+            ))}
+          </div>
+          <div className="grid gap-2 grid-cols-2 sm:grid-cols-4">
+            {box('Mesas · fichas compradas', t.purchased.rake, 'house-rake-purchased')}
+            {box('Torneios · fichas compradas', t.purchased.tournament_fee, 'house-fee-purchased')}
+            {box('Mesas · treino', t.training.rake, 'house-rake-training')}
+            {box('Torneios · treino', t.training.tournament_fee, 'house-fee-training')}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Livro-razão: {d.ledger ? `house:rake ${num(d.ledger.rake)} · house:fees ${num(d.ledger.fees)} fichas (desde o início)` : 'indisponível ou carteira de fichas compradas desligada'}.
+            {d.pendingLedger > 0 && ` ${d.pendingLedger} lançamento(s) aguardando o livro-razão.`}
+            {d.failedLedger > 0 && <b style={{ color: '#ff8a8a' }}> {d.failedLedger} lançamento(s) recusado(s): conferir.</b>}
+          </p>
+          <div className="rounded-xl p-4" style={panel}>
+            <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Por dia</h3>
+            {d.byDay.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma taxa no período.</p> : (
+              <table className="w-full text-sm"><thead><tr style={{ color: 'var(--text-muted)' }}><th className="text-left py-1">Dia</th><th className="text-right">Compradas</th><th className="text-right">Treino</th></tr></thead>
+                <tbody>{d.byDay.map((r) => <tr key={r.day}><td className="py-1">{r.day.split('-').reverse().join('/')}</td><td className="text-right">{num(r.purchased)}</td><td className="text-right">{num(r.training)}</td></tr>)}</tbody></table>
+            )}
+          </div>
+          <div className="rounded-xl p-4" style={panel}>
+            <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Por mesa e torneio</h3>
+            {d.byTable.length === 0 ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhuma taxa no período.</p> : (
+              <table className="w-full text-sm"><thead><tr style={{ color: 'var(--text-muted)' }}><th className="text-left py-1">Onde</th><th className="text-left">Tipo</th><th className="text-right">Vezes</th><th className="text-right">Fichas</th></tr></thead>
+                <tbody>{d.byTable.map((r) => <tr key={`${r.wallet}${r.kind}${r.name}`}><td className="py-1">{r.name}</td><td>{r.kind === 'rake' ? 'mesa' : 'torneio'} · {r.wallet === 'purchased' ? 'compradas' : 'treino'}</td><td className="text-right">{num(r.count)}</td><td className="text-right">{num(r.amount)}</td></tr>)}</tbody></table>
+            )}
+          </div>
+        </div>
+      )}
     </SectionState>
   );
 }

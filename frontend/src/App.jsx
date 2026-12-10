@@ -9,6 +9,13 @@ import Logo from './components/Logo.jsx';
 import { WS_PORT, API_BASE, WS_URL } from './constants.js';
 import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
+import { deviceId } from './utils/device.js';
+import RegisterWizard from './components/RegisterWizard.jsx';
+import UpdateBanner from './components/UpdateBanner.jsx';
+import { reportStandaloneOpen } from './pwa/install.js';
+import { relinkPush } from './pwa/push.js';
+import { setSynced } from './pwa/sync.js';
+import RealityCheck from './components/RealityCheck.jsx';
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -62,7 +69,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   // Se não der para saber o modo, pede todos os campos: o servidor é quem decide o que vale.
   const [regMode, setRegMode] = useState('required');
   useEffect(() => {
-    fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
+    fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required', 'complete'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
   }, []);
   const askIdentity = (mode === 'register' || mode === 'correct') && (mode === 'correct' || regMode !== 'off');
   const askFull = mode === 'correct' || regMode === 'required';
@@ -84,7 +91,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
       const res = await fetch(`${API_BASE}/api/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
+        body: JSON.stringify({ username: username.trim(), password, device: deviceId(), ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
       });
       const data = await res.json();
       if (data.error) {
@@ -128,7 +135,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   return (
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg-gradient)' }}>
       <div
-        className="w-full max-w-md rounded-2xl shadow-2xl p-8 animate-fadeIn"
+        className="w-full max-w-md rounded-2xl shadow-2xl p-5 sm:p-8 animate-fadeIn"
         style={{
           background: 'var(--panel-bg)',
           border: '1px solid var(--panel-border)',
@@ -156,6 +163,16 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
           </button>
         </div>
 
+        {mode === 'login' && (
+          // Arte original do Blefe, inteira e sem recorte (quadrada). A versão menor carrega primeiro no celular.
+          <picture className="login-blefe" data-testid="login-blefe">
+            <source type="image/webp" srcSet="/brand/blefe-480.webp 480w, /brand/blefe-800.webp 800w" sizes="(max-width: 480px) 86vw, 360px" />
+            <img src="/brand/blefe.png" width="1254" height="1254" alt="Blefe, o mascote do Submundo Poker: um cão de óculos escuros com corrente prata e a ficha verde com S, numa mesa de poker" decoding="async" />
+          </picture>
+        )}
+        {mode === 'register' && regMode === 'complete' ? (
+          <RegisterWizard onDone={(msg, name) => { setMode('login'); setUsername(name || ''); setPassword(''); setError(''); setNotice(msg); }} />
+        ) : (<>
         {mode === 'correct' && (
           <div className="mb-3 text-sm" role="status">
             <p style={{ color: 'var(--text-primary)' }}>Corrigir dados cadastrais</p>
@@ -255,6 +272,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
             O cadastro precisa ser aprovado pelo administrador. Você começa com 10.000 fichas virtuais, que não têm valor em dinheiro.
           </p>
         )}
+        </>)}
       </div>
     </div>
   );
@@ -312,11 +330,13 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const [adminPerms, setAdminPerms] = useState([]); // permissões delegadas pelo proprietário (pacotes, mesas, torneios)
   const [reconnect, setReconnect] = useState({ status: 'online', attempt: 0 });
   const [banner, setBanner] = useState(null); // { text, kind }
+  const [reality, setReality] = useState(null); // lembrete de tempo de jogo (jogo responsável)
   const bannerTimer = useRef(null);
   const retryTimer = useRef(null);
   const attemptRef = useRef(0);
   const manualClose = useRef(false);
   const currentSocket = useRef(null);
+  const lastPong = useRef(Date.now());
 
   const notify = useCallback((text, kind = 'info') => {
     setBanner({ text, kind });
@@ -328,15 +348,18 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     manualClose.current = false;
     clearTimeout(retryTimer.current);
     setIsConnecting(true);
+    setSynced(false); // jogadas travadas até o servidor mandar o estado atual da mesa
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(WS_URL);
     socket.onopen = () => {
-      socket.send(JSON.stringify({ type: 'join', token }));
+      socket.send(JSON.stringify({ type: 'join', token, device: deviceId() }));
     };
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
+      if (data.type === 'gameState' || data.type === 'lobbyList' || data.type === 'leftLobby') setSynced(true);
       if (data.type === 'joined') {
+        if (!window.location.pathname.startsWith('/game/')) setSynced(true);
         setPlayerId(data.playerId);
         setIsSiteAdmin(!!data.isAdmin);
         setAdminPerms(Array.isArray(data.adminPermissions) ? data.adminPermissions : []);
@@ -346,6 +369,10 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         setIsConnecting(false);
         attemptRef.current = 0;
         setReconnect({ status: 'online', attempt: 0 });
+        lastPong.current = Date.now();
+        // app instalado e push ficam ligados à conta (sem pedir permissão de novo)
+        reportStandaloneOpen({ force: true });
+        relinkPush();
 
         const currentPath = window.location.pathname;
         if (currentPath.startsWith('/game/')) {
@@ -358,6 +385,10 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/')) {
           navigate('/lobby');
         }
+      } else if (data.type === 'pong') {
+        lastPong.current = Date.now();
+      } else if (data.type === 'realityCheck') {
+        setReality(data);
       } else if (data.type === 'error') {
         if (data.code === 'auth_required') {
           localStorage.removeItem('pokerToken');
@@ -432,6 +463,44 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsConnecting(false);
   }, [ws, setWs, setPlayerId, setPlayerName]);
 
+  // Celular: ao voltar do segundo plano, desbloquear a tela ou trocar Wi-Fi/rede móvel, a conexão pode ter morrido sem aviso.
+  // Confere com um ping; sem resposta em 3 s (ou socket fechado), reconecta já e o servidor reenvia o estado da mesa.
+  useEffect(() => {
+    let probe = null;
+    const check = (why) => {
+      const token = localStorage.getItem('pokerToken');
+      const name = localStorage.getItem('pokerPlayerName');
+      if (!token || !name || manualClose.current) return;
+      const sock = currentSocket.current;
+      const restart = () => {
+        if (currentSocket.current === sock && sock) { try { sock.close(4100, why); } catch { /* já fechado */ } }
+        clearTimeout(retryTimer.current);
+        attemptRef.current = 0;
+        connectAndJoin(name, token);
+      };
+      if (!sock || sock.readyState === WebSocket.CLOSED || sock.readyState === WebSocket.CLOSING) { restart(); return; }
+      if (sock.readyState !== WebSocket.OPEN) return;
+      const sentAt = Date.now();
+      try { sock.send(JSON.stringify({ type: 'ping', t: sentAt })); } catch { restart(); return; }
+      clearTimeout(probe);
+      probe = setTimeout(() => { if (lastPong.current < sentAt) restart(); }, 3000);
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') check('visible'); };
+    const onOnline = () => check('online');
+    const conn = navigator.connection;
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onVisible);
+    conn?.addEventListener?.('change', onOnline);
+    return () => {
+      clearTimeout(probe);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onVisible);
+      conn?.removeEventListener?.('change', onOnline);
+    };
+  }, [connectAndJoin]);
+
   useEffect(() => {
     if (!ws && !playerId && !reconnectAttempted.current) {
       const savedName = localStorage.getItem('pokerPlayerName');
@@ -505,6 +574,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
 
   return (
     <>
+    {reality && <RealityCheck data={reality} onClose={() => setReality(null)} onLeave={() => { setReality(null); handleReturnToLobby(); }} />}
     {banner && (
       <div role="alert" className="fixed left-1/2 -translate-x-1/2 z-[3000] px-4 py-2 rounded-xl text-sm shadow-2xl max-w-[92vw] text-center"
         style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', background: banner.kind === 'error' ? '#7a2f2f' : 'var(--panel-bg)', color: '#fff', border: '1px solid var(--panel-border)' }}
@@ -512,6 +582,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         {banner.text}
       </div>
     )}
+    <UpdateBanner />
     <Routes>
       <Route path="/" element={
         isConnected ? <Navigate to="/lobby" replace />

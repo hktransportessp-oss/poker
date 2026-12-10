@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { API_BASE } from '../constants.js';
+import WithdrawPanel, { WITHDRAW_STAGE_PT } from './WithdrawPanel.jsx';
 
 export const REASON_PT = {
   welcome_bonus: 'Bônus de boas-vindas',
@@ -11,6 +12,7 @@ export const REASON_PT = {
   admin_adjust: 'Ajuste do administrador',
   tournament_entry: 'Inscrição em torneio',
   tournament_refund: 'Inscrição devolvida (torneio)',
+  tournament_prize: 'Prêmio de torneio',
 };
 const fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -64,8 +66,10 @@ const FAIL_PT = { insufficient_funds: 'Saldo insuficiente', expired: 'Cobrança 
 
 function purchasedLine(e) {
   const mesa = e.lobbyName ? ` “${e.lobbyName}”` : '';
+  if (e.kind === 'withdrawal') return { title: 'Saque por Pix', sub: `${brl(e.cents)} · ${WITHDRAW_STAGE_PT[e.detail?.stage] || ''}` };
   if (e.kind === 'purchase') return { title: 'Compra de fichas', sub: e.cents ? `Cobrança de ${brl(e.cents)}` : '' };
   if (e.kind === 'tournament_fee') return { title: `Inscrição no torneio${mesa}`, sub: `Cobrado: ${num(e.detail?.fee ?? Math.abs(e.chips))} fichas` };
+  if (e.kind === 'tournament_prize') return { title: `Prêmio do torneio${mesa}`, sub: e.detail?.place ? `${e.detail.place}º lugar` : '' };
   if (e.kind === 'tournament_refund') return { title: `Inscrição devolvida${mesa}`, sub: `Voltou para a carteira: ${num(e.chips)} fichas${e.detail?.reason === 'unregistered' ? ' (desistência)' : ' (torneio cancelado)'}` };
   if (e.kind === 'buy_in') return { title: `Entrada na mesa${mesa}`, sub: `Reservado: ${num(e.detail?.reserved ?? Math.abs(e.chips))} fichas` };
   const net = e.detail?.net;
@@ -120,6 +124,35 @@ const btnStyle = (primary, disabled) => ({
 });
 
 /** Carteira do jogador: duas carteiras (treino e fichas compradas), cada uma com saldo, fichas em jogo e extrato próprios. */
+// Taxa da casa paga pelo jogador nos últimos 30 dias (mesas com taxa e inscrições de torneio).
+function RakePanel() {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => { post('rake', { days: 30 }).then((r) => (r.totals ? setD(r) : setErr(true))).catch(() => setErr(true)); }, []);
+  if (err) return <p style={{ color: '#ff8a8a' }} data-testid="rake-error">Não foi possível carregar a taxa paga.</p>;
+  if (!d) return <p style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
+  return (
+    <div role="tabpanel" id="panel-rake" aria-labelledby="tab-rake" data-testid="wallet-panel-rake">
+      <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }}>A casa fica com uma parte de cada pote que vê o flop nas mesas com taxa, e com uma parte de cada inscrição de torneio. Aqui está o que você pagou nos últimos 30 dias.</p>
+      <dl className="grid grid-cols-2 gap-2 mb-3">
+        <div className="rounded-lg p-3" style={{ background: 'rgba(255,255,255,0.05)' }}><dt className="text-xs" style={{ color: 'var(--text-muted)' }}>Fichas compradas</dt><dd className="text-lg font-bold" data-testid="rake-total-purchased">{num(d.totals.purchased)}</dd></div>
+        <div className="rounded-lg p-3" style={{ background: 'rgba(255,255,255,0.05)' }}><dt className="text-xs" style={{ color: 'var(--text-muted)' }}>Fichas de treino</dt><dd className="text-lg font-bold" data-testid="rake-total-training">{num(d.totals.training)}</dd></div>
+      </dl>
+      {d.byDay.length === 0 ? <p style={{ color: 'var(--text-muted)' }}>Nenhuma taxa paga neste período.</p> : (
+        <div className="space-y-1.5">
+          {d.byDay.map((r) => (
+            <div key={`${r.day}-${r.wallet}`} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm" style={{ background: 'rgba(255,255,255,0.04)' }}>
+              <div><div>{r.day.split('-').reverse().join('/')} · {r.wallet === 'purchased' ? 'compradas' : 'treino'}</div>
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{r.hands > 0 ? `${r.hands} ${r.hands === 1 ? 'mão' : 'mãos'} com taxa` : ''}{r.hands > 0 && r.tournaments > 0 ? ' · ' : ''}{r.tournaments > 0 ? `torneios ${num(r.tournaments)}` : ''}</div></div>
+              <b>{num(r.tables + r.tournaments)}</b>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function LedgerModal({ onClose, onBalance }) {
   const [tab, setTab] = useState('training');
   const [wallets, setWallets] = useState(null);
@@ -131,6 +164,7 @@ export default function LedgerModal({ onClose, onBalance }) {
   const [payment, setPayment] = useState(null);
   const [picked, setPicked] = useState(null); // pacote escolhido, aguardando a confirmação do preço
   const [msg, setMsg] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const loadWallets = async () => {
     try {
@@ -174,6 +208,7 @@ export default function LedgerModal({ onClose, onBalance }) {
     setPicked(null);
     if (d.payment) { setPayment(d.payment); setBuying(false); if (open.purchased) loadRows('purchased'); }
     else if (d.error === 'package_changed') { setMsg('O preço ou a quantidade deste pacote mudou. Confira os valores atualizados e escolha de novo.'); await loadWallets(); }
+    else if (d.message) setMsg(d.message);
     else if (d.error === 'invalid_package') { setMsg('Este pacote não está mais à venda. Escolha outro.'); await loadWallets(); }
     else setMsg(d.error === 'purchases_disabled' ? 'A compra de fichas ainda não está disponível.' : d.error === 'too_many_pending' ? 'Você já tem cobranças aguardando pagamento.' : 'Não foi possível criar a cobrança.');
   };
@@ -191,7 +226,7 @@ export default function LedgerModal({ onClose, onBalance }) {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Carteira" data-testid="wallet-modal" className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Carteira" data-testid="wallet-modal" className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-4" style={{ background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)' }}>Minha carteira</h2>
           <button onClick={onClose} className="stage-btn px-3 rounded-lg" style={{ color: 'var(--accent)', minHeight: 44, minWidth: 44 }} aria-label="Fechar">✕</button>
@@ -203,7 +238,9 @@ export default function LedgerModal({ onClose, onBalance }) {
             <div role="tablist" aria-label="Carteiras" className="flex gap-2 mb-3">
               {tabBtn('training', 'Fichas de treino')}
               {tabBtn('purchased', 'Fichas compradas')}
+              {tabBtn('rake', 'Taxa paga')}
             </div>
+            {tab === 'rake' && <RakePanel />}
 
             {tab === 'training' && (
               <div role="tabpanel" id="panel-training" aria-labelledby="tab-training" data-testid="wallet-panel-training">
@@ -237,10 +274,12 @@ export default function LedgerModal({ onClose, onBalance }) {
                 {pu.enabled && pu.purchasesOpen && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
                 <div className="flex gap-2 mb-3">
                   <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { if (!buying) loadWallets(); setBuying((b) => !b); setPicked(null); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
+                  <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setWithdrawing((w) => !w)} aria-expanded={withdrawing} data-testid="wallet-withdraw">Sacar</button>
                   <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setOpen((o) => ({ ...o, purchased: !o.purchased }))} aria-expanded={open.purchased} data-testid="wallet-extrato-purchased">
-                    {open.purchased ? 'Ocultar extrato' : 'Ver extrato'}
+                    {open.purchased ? 'Ocultar extrato' : 'Extrato'}
                   </button>
                 </div>
+                {withdrawing && pu.enabled && <WithdrawPanel onChanged={() => { loadWallets(); if (open.purchased) loadRows('purchased'); }} />}
                 {buying && pu.purchasesOpen && (
                   <div className="space-y-2 mb-3" data-testid="purchase-packages">
                     {(pu.packages || []).length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhum pacote à venda no momento.</p>}

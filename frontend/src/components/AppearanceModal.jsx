@@ -53,7 +53,7 @@ export default function AppearanceModal({ theme, onThemeChange, onCardBackChange
   const flip = (id) => setGame((g) => { const v = !g[id]; saveGamePref(id, v); return { ...g, [id]: v }; });
   return (
     <div className="fixed inset-0 flex items-end sm:items-center justify-center p-3" style={{ zIndex: 100, background: 'rgba(0,0,0,.7)' }} onClick={onClose} role="dialog" aria-modal="true" aria-label="Mesa, baralho e jogo">
-      <div className="w-full rounded-xl p-4 overflow-y-auto" style={{ maxWidth: 420, maxHeight: '90vh', background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="w-full rounded-xl p-4 overflow-y-auto" style={{ maxWidth: 420, maxHeight: '90vh', background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold text-lg">Mesa, baralho e jogo</h3>
           <button onClick={onClose} aria-label="Fechar" className="rounded-lg" style={{ minHeight: 44, minWidth: 44, border: '1px solid var(--panel-border)' }}>✕</button>

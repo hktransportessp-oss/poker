@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { db } from './db.js';
 import * as wallet from './wallet.js';
 import * as pw from './purchased/purchasedWallet.js';
+import * as house from './house.js';
 
 export const ENTRY_WALLETS = ['free', 'training', 'purchased'];
 export const MAX_ENTRY_FEE = 100_000_000;
@@ -31,6 +32,11 @@ const view = (t, count, mine) => t && {
   status: t.status, cancelReason: t.cancel_reason, lobbyId: t.lobby_id, registered: count,
   spotsLeft: Math.max(0, t.max_players - count), registeredByMe: !!mine, myFeeStatus: mine ? mine.fee_status : null, finishedAt: t.finished_at,
   entryWallet: t.entry_wallet || 'free', entryFee: t.entry_fee || 0,
+  // Taxa da casa e prêmio: antes de terminar, estimativa com os inscritos atuais; depois, o que foi pago.
+  housePct: t.house_pct ?? 10,
+  prize: (t.entry_wallet || 'free') === 'free' ? null
+    : t.prize_status === 'settled' ? { settled: true, pool: t.prize_pool, fee: t.house_fee }
+      : (({ pool, fee, places }) => ({ settled: false, pool, fee, places }))(house.prizeBreakdown(count * (t.entry_fee || 0), count, t.house_pct ?? 10)),
 };
 
 const count = (id) => db.prepare(`SELECT COUNT(*) AS n FROM tournament_entries WHERE tournament_id = ? AND fee_status IN ${ACTIVE}`).get(id).n;
@@ -78,9 +84,13 @@ export function normalize(b) {
     entryFee = f;
   }
   if (entryWallet === 'purchased' && !pw.enabled()) return { error: 'purchased_wallet_off' };
+  // Parte das inscrições que fica com a casa (o resto é o prêmio). 0–50 %, padrão 10 %.
+  const hp = b.housePct === undefined || b.housePct === null || String(b.housePct).trim() === '' ? 10 : Number(String(b.housePct).replace(',', '.'));
+  if (!Number.isFinite(hp) || hp < 0 || hp > 50) return { error: 'invalid_house_pct' };
+  const housePct = Math.round(hp * 100) / 100;
   return {
     data: {
-      roomId: String(b.roomId), name, startAt, minPlayers, maxPlayers, entryWallet, entryFee,
+      roomId: String(b.roomId), name, startAt, minPlayers, maxPlayers, entryWallet, entryFee, housePct,
       startingChips: clamp(b.startingChips, 100, 1_000_000, 1500),
       smallBlind: clamp(b.smallBlind, 1, 100_000, 10),
       levelMinutes: clamp(b.levelMinutes, 1, 60, 5),
@@ -90,9 +100,9 @@ export function normalize(b) {
 
 export function create(d) {
   const id = crypto.randomUUID();
-  db.prepare(`INSERT INTO tournaments (id, room_id, name, start_at, min_players, max_players, starting_chips, small_blind, level_minutes, status, created_at, entry_wallet, entry_fee)
-              VALUES (?,?,?,?,?,?,?,?,?,'scheduled',?,?,?)`)
-    .run(id, d.roomId, d.name, d.startAt, d.minPlayers, d.maxPlayers, d.startingChips, d.smallBlind, d.levelMinutes, Date.now(), d.entryWallet, d.entryFee);
+  db.prepare(`INSERT INTO tournaments (id, room_id, name, start_at, min_players, max_players, starting_chips, small_blind, level_minutes, status, created_at, entry_wallet, entry_fee, house_pct)
+              VALUES (?,?,?,?,?,?,?,?,?,'scheduled',?,?,?,?)`)
+    .run(id, d.roomId, d.name, d.startAt, d.minPlayers, d.maxPlayers, d.startingChips, d.smallBlind, d.levelMinutes, Date.now(), d.entryWallet, d.entryFee, d.housePct ?? 10);
   return id;
 }
 
@@ -102,9 +112,9 @@ export function update(id, d) {
   if (!t) return { error: 'not_found' };
   if (t.status !== 'scheduled') return { error: 'tournament_started' };
   // Com inscritos, a inscrição (carteira e valor) não muda: quem já pagou pagou aquele valor naquela carteira.
-  if ((d.entryWallet !== t.entry_wallet || d.entryFee !== t.entry_fee) && count(id) > 0) return { error: 'entries_exist' };
-  db.prepare(`UPDATE tournaments SET room_id=?, name=?, start_at=?, min_players=?, max_players=?, starting_chips=?, small_blind=?, level_minutes=?, entry_wallet=?, entry_fee=? WHERE id=?`)
-    .run(d.roomId, d.name, d.startAt, d.minPlayers, d.maxPlayers, d.startingChips, d.smallBlind, d.levelMinutes, d.entryWallet, d.entryFee, id);
+  if ((d.entryWallet !== t.entry_wallet || d.entryFee !== t.entry_fee || (d.housePct ?? 10) !== t.house_pct) && count(id) > 0) return { error: 'entries_exist' };
+  db.prepare(`UPDATE tournaments SET room_id=?, name=?, start_at=?, min_players=?, max_players=?, starting_chips=?, small_blind=?, level_minutes=?, entry_wallet=?, entry_fee=?, house_pct=? WHERE id=?`)
+    .run(d.roomId, d.name, d.startAt, d.minPlayers, d.maxPlayers, d.startingChips, d.smallBlind, d.levelMinutes, d.entryWallet, d.entryFee, d.housePct ?? 10, id);
   return { id };
 }
 
