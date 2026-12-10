@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { API_BASE } from '../constants.js';
+import WithdrawPanel, { WITHDRAW_STAGE_PT } from './WithdrawPanel.jsx';
 
 export const REASON_PT = {
   welcome_bonus: 'Bônus de boas-vindas',
@@ -65,6 +66,7 @@ const FAIL_PT = { insufficient_funds: 'Saldo insuficiente', expired: 'Cobrança 
 
 function purchasedLine(e) {
   const mesa = e.lobbyName ? ` “${e.lobbyName}”` : '';
+  if (e.kind === 'withdrawal') return { title: 'Saque por Pix', sub: `${brl(e.cents)} · ${WITHDRAW_STAGE_PT[e.detail?.stage] || ''}` };
   if (e.kind === 'purchase') return { title: 'Compra de fichas', sub: e.cents ? `Cobrança de ${brl(e.cents)}` : '' };
   if (e.kind === 'tournament_fee') return { title: `Inscrição no torneio${mesa}`, sub: `Cobrado: ${num(e.detail?.fee ?? Math.abs(e.chips))} fichas` };
   if (e.kind === 'tournament_prize') return { title: `Prêmio do torneio${mesa}`, sub: e.detail?.place ? `${e.detail.place}º lugar` : '' };
@@ -162,6 +164,7 @@ export default function LedgerModal({ onClose, onBalance }) {
   const [payment, setPayment] = useState(null);
   const [picked, setPicked] = useState(null); // pacote escolhido, aguardando a confirmação do preço
   const [msg, setMsg] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
 
   const loadWallets = async () => {
     try {
@@ -223,7 +226,7 @@ export default function LedgerModal({ onClose, onBalance }) {
 
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Carteira" data-testid="wallet-modal" className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Carteira" data-testid="wallet-modal" className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl p-4" style={{ background: 'linear-gradient(var(--panel-bg), var(--panel-bg)), var(--bg-solid, #0b0d10)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-bold text-lg" style={{ fontFamily: 'var(--font-display)' }}>Minha carteira</h2>
           <button onClick={onClose} className="stage-btn px-3 rounded-lg" style={{ color: 'var(--accent)', minHeight: 44, minWidth: 44 }} aria-label="Fechar">✕</button>
@@ -271,10 +274,12 @@ export default function LedgerModal({ onClose, onBalance }) {
                 {pu.enabled && pu.purchasesOpen && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
                 <div className="flex gap-2 mb-3">
                   <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { if (!buying) loadWallets(); setBuying((b) => !b); setPicked(null); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
+                  <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setWithdrawing((w) => !w)} aria-expanded={withdrawing} data-testid="wallet-withdraw">Sacar</button>
                   <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setOpen((o) => ({ ...o, purchased: !o.purchased }))} aria-expanded={open.purchased} data-testid="wallet-extrato-purchased">
-                    {open.purchased ? 'Ocultar extrato' : 'Ver extrato'}
+                    {open.purchased ? 'Ocultar extrato' : 'Extrato'}
                   </button>
                 </div>
+                {withdrawing && pu.enabled && <WithdrawPanel onChanged={() => { loadWallets(); if (open.purchased) loadRows('purchased'); }} />}
                 {buying && pu.purchasesOpen && (
                   <div className="space-y-2 mb-3" data-testid="purchase-packages">
                     {(pu.packages || []).length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Nenhum pacote à venda no momento.</p>}
