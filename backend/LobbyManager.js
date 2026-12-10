@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import * as wallet from './wallet.js';
 import * as purchased from './purchased/purchasedWallet.js';
 import * as house from './house.js';
+import * as security from './security.js';
 import { normalizeRake } from './game/Rake.js';
 import { Game } from './game/Game.js';
 import { Tournament } from './game/Tournament.js';
@@ -113,7 +114,15 @@ export class LobbyManager {
           house.recordHandRake({ lobbyId, lobbyName: lobby.settings.name, walletKind: lobby.settings.wallet, handId: g.handId, amount: g.lastRake, by: g.lastRakeBy });
         } catch (e) { console.error('[casa] falha ao gravar a taxa da mão:', e.message); }
       }
-      if (lobby.settings.wallet === 'purchased') purchased.checkpoint(g.players);
+      if (lobby.settings.wallet === 'purchased') {
+        purchased.checkpoint(g.players);
+        // Segurança: quem perdeu para quem nesta mão (conluio e passagem de fichas)
+        try {
+          security.recordHandFlow({ bigBlind: g.bigBlind, players: g.players
+            .filter((p) => p.inHandId === g.handId && Number.isFinite(p.handStartChips))
+            .map((p) => ({ id: p.id, start: p.handStartChips, end: p.chips, totalBet: p.totalBet || 0, folded: !!p.folded })) });
+        } catch (e) { console.error('[segurança] fluxo da mão:', e.message); }
+      }
     };
     this.lobbies.set(lobbyId, lobby);
     this.lobbyChat.set(lobbyId, []);

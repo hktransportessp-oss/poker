@@ -36,6 +36,12 @@ export function startTurnTimerBroadcast(lobbyId, playerId, startTime = null) {
   });
 }
 
+/** Vez atual da mesa: quem joga e desde quando (ms). null se não há vez em andamento. */
+export function turnInfo(lobbyId) {
+  const t = lobbyTimers.get(lobbyId);
+  return t && t.turnStartTime ? { playerId: t.lastTurnPlayerId, startedAt: t.turnStartTime } : null;
+}
+
 export function stopTurnTimerBroadcast(lobbyId) {
   const timerData = lobbyTimers.get(lobbyId);
   if (timerData?.interval) {

@@ -5,6 +5,8 @@ import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
 import * as house from './house.js';
+import * as security from './security.js';
+import * as rg from './rg.js';
 import { permissionsOf } from './permissions.js';
 import { topRanking } from './ranking.js';
 import * as rooms from './rooms.js';
@@ -38,6 +40,7 @@ export function createAuthRouter(hooks = {}) {
   });
   router.post('/login', rateLimit(10, 60_000), (req, res) => {
     const r = login(req.body?.username, req.body?.password, req.ip);
+    if (r.userId) { try { security.recordSeen({ userId: r.userId, ip: req.ip, deviceId: req.body?.device }); } catch { /* não impede o login */ } }
     res.status(r.error === 'account_locked' ? 429 : r.error ? 401 : 200).json(r);
   });
   router.post('/logout', (req, res) => {
@@ -63,6 +66,21 @@ export function createAuthRouter(hooks = {}) {
     const u = userFromToken(req.body?.token);
     if (!u) return res.status(401).json({ error: 'invalid_session' });
     res.json({ chips: getBalance(u.id), ...walletSummary(u.id), bonusReadyAt: bonusReadyAt(u.id), entries: listLedger(u.id, req.body?.limit), purchased: await purchasedView(u.id) });
+  });
+  // ---- Jogo responsável: o próprio jogador consulta e define limites, pausa e autoexclusão ----
+  const rgUser = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
+  router.post('/rg/status', rateLimit(30, 60_000), (req, res) => { const u = rgUser(req, res); if (u) res.json(rg.status(u.id)); });
+  router.post('/rg/limits', rateLimit(20, 60_000), (req, res) => {
+    const u = rgUser(req, res); if (!u) return;
+    const r = rg.setLimits(u.id, req.body?.limits && typeof req.body.limits === 'object' ? req.body.limits : {});
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/rg/block', rateLimit(10, 60_000), (req, res) => {
+    const u = rgUser(req, res); if (!u) return;
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'confirm_required' });
+    const r = rg.block(u.id, req.body?.kind, req.body?.period);
+    if (r.ok) hooks.rgBlocked?.(u.id);
+    res.status(r.error ? 400 : 200).json(r);
   });
   // Taxa da casa paga pelo jogador (mesas e inscrições), por dia e carteira.
   router.post('/rake', rateLimit(30, 60_000), (req, res) => {
@@ -94,6 +112,8 @@ export function createAuthRouter(hooks = {}) {
     const t = tournaments.getRaw(String(req.body.id || ''));
     if (!t) return res.status(404).json({ error: 'not_found' });
     if (!rooms.canAccess(u.id, u.isAdmin, t.room_id)) return res.status(403).json({ error: 'no_room_access' });
+    const play = rg.canPlay(u.id);
+    if (play.error) return res.status(403).json({ error: play.error, message: play.message });
     const r = await tournaments.register(t.id, u, req.body.expect && typeof req.body.expect === 'object' ? req.body.expect : null);
     if (r.error) return res.status(400).json({ error: r.error });
     hooks.tournamentChanged?.();

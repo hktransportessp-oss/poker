@@ -31,6 +31,9 @@ import { botsEligible, seatedBot, seatedHumans } from './bots/policy.js';
 import * as gameHandlers from './handlers/gameHandlers.js';
 import * as settings from './settings.js';
 import * as house from './house.js';
+import * as security from './security.js';
+import * as rg from './rg.js';
+import * as monitor from './monitor.js';
 
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
@@ -338,6 +341,27 @@ function tournamentTick() {
     }
   }
 }
+// ---- Jogo responsável: lembrete de tempo de jogo para quem está numa mesa ----
+const realityTimer = setInterval(() => {
+  clientRegistry.forEach((ws, c) => {
+    if (!c.lobbyId || !c.connectedAt || ws.readyState !== 1 || !c.userId) return;
+    try {
+      const st = rg.status(c.userId);
+      const every = Math.max(10, st.realityMinutes || rg.DEFAULT_REALITY_MINUTES) * 60_000;
+      const elapsed = Date.now() - c.connectedAt;
+      if (!c.nextReality) c.nextReality = every;
+      if (elapsed >= c.nextReality) {
+        c.nextReality = elapsed + every;
+        ws.send(JSON.stringify({ type: 'realityCheck', minutes: Math.floor(elapsed / 60_000), lossToday: st.usage.lossDayChips }));
+      }
+      const over = rg.sessionExceeded(c.userId, c.connectedAt);
+      if (over && !c.sessionWarned) { c.sessionWarned = true; ws.send(JSON.stringify({ type: 'realityCheck', minutes: Math.floor(elapsed / 60_000), lossToday: st.usage.lossDayChips, limitReached: true, message: over.message })); }
+    } catch (e) { console.error('[jogo responsável]', e.message); }
+  });
+}, Number(process.env.REALITY_TICK_MS) || 60_000);
+realityTimer.unref?.();
+monitor.start();
+
 const tournamentTimer = setInterval(() => { try { tournamentTick(); } catch (e) { console.error('[torneios]', e.message); } }, 2000);
 tournamentTimer.unref?.();
 
@@ -553,8 +577,11 @@ function leaveForGood(lobbyId, playerId, name) {
   broadcastOnlinePlayers();
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   ws.isAlive = true;
+  // IP de quem conectou (atrás do Nginx: último endereço do X-Forwarded-For, o que o proxy viu). Usado contra várias contas na mesma mesa.
+  const xff = String(req?.headers?.['x-forwarded-for'] || '');
+  ws._ip = (xff ? xff.split(',').map((s) => s.trim()).filter(Boolean).at(-1) : req?.socket?.remoteAddress) || '';
   // Sem este tratador, uma mensagem acima do limite derrubava o servidor inteiro.
   ws.on('error', (err) => console.warn('Erro de conexão WebSocket:', err.message));
   ws.on('pong', () => { ws.isAlive = true; });
@@ -580,7 +607,14 @@ wss.on('connection', (ws) => {
     }
     try {
       messageRouter(msg, ws);
-      if (msg.type === 'join') { resumeIfHeld(ws); if (clientRegistry.get(ws)) sendNotice(ws); }
+      if (msg.type === 'join') {
+        const c = clientRegistry.get(ws);
+        if (c && !c.connectedAt) {
+          c.ip = ws._ip; c.deviceId = String(msg.device || '').slice(0, 64); c.connectedAt = Date.now();
+          try { security.recordSeen({ userId: c.userId, ip: c.ip, deviceId: c.deviceId }); } catch (e) { console.error('[segurança]', e.message); }
+        }
+        resumeIfHeld(ws); if (c) sendNotice(ws);
+      }
       else if (msg.type === 'getRooms') sendNotice(ws);
     } catch (err) {
       console.error('Erro ao tratar mensagem', msg.type, err.message);

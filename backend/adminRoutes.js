@@ -14,6 +14,9 @@ import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
 import * as house from './house.js';
+import * as security from './security.js';
+import * as rg from './rg.js';
+import * as monitor from './monitor.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -350,6 +353,28 @@ export function createAdminRouter(hooks = {}) {
 
   // ---- Financeiro (só o proprietário): prêmios e resumo. Pagamentos em reais são SIMULADOS nesta etapa. ----
   const ownerOnly = (req, res) => { if (req.owner) return true; fail(res, 'forbidden', 403); return false; };
+  // ---- Segurança: alertas de conluio, várias contas, ritmo de robô e conferência do dinheiro ----
+  router.post('/security-alerts', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ alerts: security.listAlerts({ status: req.body?.status || 'open' }), open: security.openAlertCount(), lastCheck: monitor.lastReport(), rgBlocks: rg.activeBlocks() });
+  });
+  router.post('/security-review', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = security.reviewAlert(req.body?.id, req.body?.status, req.admin.username, req.body?.note);
+    if (r.ok) settings.logAudit(req.admin, 'security_review', { targetType: 'alert', targetId: String(req.body?.id), detail: req.body?.status });
+    res.status(r.error ? 400 : 200).json(r);
+  });
+  router.post('/security-user', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const u = targetUser(req.body?.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    res.json({ profile: security.userProfile(u.id), rg: rg.status(u.id) });
+  });
+  router.post('/security-check', async (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    try { res.json({ report: await monitor.runChecks() }); } catch (e) { res.status(500).json({ error: 'server_error' }); }
+  });
+
   // Receita da casa: taxa das mesas e das inscrições, por dia e por mesa, e saldo das contas da casa no livro-razão.
   router.post('/house-report', async (req, res) => {
     if (!ownerOnly(req, res)) return;

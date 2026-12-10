@@ -4,6 +4,8 @@ import express from 'express';
 import { userFromToken, rateLimit } from '../auth.js';
 import { getBalance, bonusReadyAt, walletSummary } from '../wallet.js';
 import * as pw from './purchasedWallet.js';
+import * as rg from '../rg.js';
+import * as packagesDb from '../packages.js';
 import { processWebhook, sandboxConfirm } from './payments.js';
 
 const publicSummary = (s) => ({
@@ -52,6 +54,10 @@ export function createPurchasedRouters() {
   });
   api.post('/purchases/create', rateLimit(10, 60_000), (req, res) => {
     const u = user(req, res); if (!u) return;
+    // Jogo responsável: pausa, autoexclusão e limites de compra do próprio jogador
+    const pkg = packagesDb.getById(req.body?.packageId);
+    const ok = rg.canBuy(u.id, pkg?.priceCents || 0);
+    if (ok.error) return res.status(403).json({ error: ok.error, message: ok.message });
     const r = pw.createPurchase(u.id, req.body?.packageId, req.body?.expect && typeof req.body.expect === 'object' ? req.body.expect : null);
     if (r.error) return res.status(r.error === 'purchases_disabled' ? 403 : r.error === 'too_many_pending' ? 429 : 400).json({ error: r.error });
     res.json(r);

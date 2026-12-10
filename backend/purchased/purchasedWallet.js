@@ -59,6 +59,8 @@ export function init({ env = process.env, driverOverride = null } = {}) {
 }
 
 export const enabled = () => !!driver;
+/** Driver do livro-razão em uso (conferência automática). null se desligado. */
+export const ledgerDriver = () => driver;
 export const settings = () => cfg;
 /** Pacotes ativos cadastrados no painel, na ordem de exibição. */
 export const packages = () => packagesDb.listActive().map((p) => ({ id: p.id, name: p.name, chips: p.chips, cents: p.priceCents }));

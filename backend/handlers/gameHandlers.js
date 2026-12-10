@@ -3,6 +3,9 @@ import { getDealerMessage } from '../game/dealerMessages.js';
 import * as wallet from '../wallet.js';
 import * as purchased from '../purchased/purchasedWallet.js';
 import * as tournaments from '../tournaments.js';
+import * as rg from '../rg.js';
+import * as security from '../security.js';
+import * as timerUtils from '../utils/timerUtils.js';
 import { syncTrainingMode, seatedBot } from '../bots/policy.js';
 
 const VALID_ACTIONS = new Set(['fold', 'check', 'call', 'raise', 'allin']);
@@ -82,6 +85,11 @@ export function handleAction(msg, ws, clients, lobbyManager, broadcastGameState,
   const client = clients.get(ws);
   if (!client || !client.lobbyId) return;
   const { action } = msg;
+  // Tempo de decisão (só jogada humana, na própria vez): base do alerta de ritmo de robô
+  const turn = timerUtils.turnInfo?.(client.lobbyId);
+  if (turn && turn.playerId === client.playerId && turn.startedAt) {
+    try { security.recordActionTiming(client.userId, Date.now() - turn.startedAt); } catch { /* não atrapalha a jogada */ }
+  }
   applyPlayerAction(lobbyManager, client.lobbyId, client.playerId, client.name, action, msg.amount, {
     clients, broadcastGameState, broadcastAllInSound, stopTurnTimerBroadcast, ensureTurnTimer,
   });
@@ -126,6 +134,13 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
   if (lobby.tournamentId && seat && seat.isSpectator && !tournaments.isRegistered(lobby.tournamentId, client.userId)) {
     return err('not_registered', 'Você não está inscrito neste torneio. Inscreva-se na aba Torneios do lobby.');
   }
+  // Jogo responsável: pausa, autoexclusão e limite de tempo por sessão valem para qualquer mesa.
+  if (seat && seat.isSpectator) {
+    const play = rg.canPlay(client.userId);
+    if (play.error) return err(play.error, play.message);
+    const over = rg.sessionExceeded(client.userId, client.connectedAt);
+    if (over) return err(over.error, over.message);
+  }
   const seated = lobby.game.players.filter(p => !p.isSpectator).length;
   if (canSit && seated >= lobby.settings.maxPlayers) return err('table_full', 'Mesa cheia: todas as vagas estão ocupadas.');
   let buyIn = lobby.settings.startingChips;
@@ -143,6 +158,20 @@ export function handleSitIn(msg, ws, clients, lobbyManager, broadcastGameState, 
       return err('buyin_range', `A entrada nesta mesa é de ${minBuyIn.toLocaleString('pt-BR')} a ${maxBuyIn.toLocaleString('pt-BR')} fichas.`);
     }
     if (tableWallet === 'purchased') {
+      // Limite de perda do dia escolhido pelo jogador
+      const lossOk = rg.canBuyIn(client.userId, buyIn);
+      if (lossOk.error) return err(lossOk.error, lossOk.message);
+      // Duas contas do mesmo IP ou do mesmo aparelho não sentam juntas numa mesa paga
+      const seatedNow = [];
+      clients.forEach((c) => { if (c.lobbyId === lobby.id && lobby.game.players.some((p) => p.id === c.playerId && !p.isSpectator)) seatedNow.push({ userId: c.userId, ip: c.ip, deviceId: c.deviceId }); });
+      const conflict = security.seatConflict({ userId: client.userId, ip: client.ip, deviceId: client.deviceId }, seatedNow);
+      if (conflict) {
+        security.raiseAlert({ kind: 'seat_conflict', severity: 'warning', users: [client.userId, conflict.with], dedupe: `seat_conflict:${[client.userId, conflict.with].sort().join(',')}`,
+          title: `Tentativa de sentar na mesma mesa paga ${conflict.reason === 'same_ip' ? 'pelo mesmo IP' : 'pelo mesmo aparelho'} (${client.name})`, detail: { lobby: lobby.settings.name, reason: conflict.reason } });
+        return err('same_origin', conflict.reason === 'same_ip'
+          ? 'Já existe outro jogador desta mesma conexão de internet sentado nesta mesa. Nas mesas de fichas compradas, cada conexão senta uma vez.'
+          : 'Este aparelho já foi usado por outro jogador que está sentado nesta mesa. Nas mesas de fichas compradas isso não é permitido.');
+      }
       // Fichas compradas: a reserva passa pelo livro-razão (assíncrono); o assento só é ocupado depois da confirmação.
       sitInPurchased({ ws, client, clients, lobby, lobbyManager, buyIn, err, broadcastGameState })
         .catch((e) => { console.error('sitInPurchased:', e); err('wallet_error', 'Não foi possível concluir a entrada agora. Nenhuma ficha foi perdida.'); });

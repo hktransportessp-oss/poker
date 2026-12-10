@@ -31,6 +31,7 @@ export function startHand(game) {
     }
     p.resetForNewHand();
     p.handStartChips = p.chips;
+    p.inHandId = game.handId; // recebeu cartas nesta mão
     p.holeCards = [game.deck.draw(), game.deck.draw()];
     p.revealed = false;
     console.log(`${p.name} cards: ${p.holeCards[0].rank}${p.holeCards[0].suit} ${p.holeCards[1].rank}${p.holeCards[1].suit}`);

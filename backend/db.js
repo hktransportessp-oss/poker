@@ -344,3 +344,43 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_rake_paid_user ON rake_paid(user_id, created_at);
 `);
 db.exec('PRAGMA user_version = 9;');
+
+// ---- v10: segurança do jogo (aparelhos e IPs, fluxo de fichas entre jogadores, tempo de decisão, alertas) e jogo responsável ----
+db.exec(`
+  -- Onde cada conta aparece: IP e aparelho (identificador aleatório guardado no navegador). Base contra várias contas e conluio.
+  CREATE TABLE IF NOT EXISTS user_seen (
+    user_id TEXT NOT NULL, ip TEXT NOT NULL DEFAULT '', device_id TEXT NOT NULL DEFAULT '',
+    first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, ip, device_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_seen_device ON user_seen(device_id);
+  -- Fichas que passaram de um jogador para outro nas mesas de fichas compradas (quem perdeu → quem ganhou).
+  CREATE TABLE IF NOT EXISTS pair_flow (
+    from_user TEXT NOT NULL, to_user TEXT NOT NULL, chips INTEGER NOT NULL DEFAULT 0, hands INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL, PRIMARY KEY (from_user, to_user)
+  );
+  -- Mãos jogadas juntas (par não ordenado: a < b) e perdas totais por jogador, para calcular proporções.
+  CREATE TABLE IF NOT EXISTS pair_hands (a TEXT NOT NULL, b TEXT NOT NULL, hands INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
+  CREATE TABLE IF NOT EXISTS user_flow (user_id TEXT PRIMARY KEY, lost INTEGER NOT NULL DEFAULT 0, won INTEGER NOT NULL DEFAULT 0, hands INTEGER NOT NULL DEFAULT 0, big_folds INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+  -- Tempo de decisão por jogador (ms): contagem, soma, soma dos quadrados e decisões rápidas demais.
+  CREATE TABLE IF NOT EXISTS action_timing (user_id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, sum REAL NOT NULL DEFAULT 0, sumsq REAL NOT NULL DEFAULT 0, fast INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);
+  -- Alertas para o painel. dedupe evita repetir o mesmo alerta enquanto ele está aberto.
+  CREATE TABLE IF NOT EXISTS security_alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, severity TEXT NOT NULL, dedupe TEXT NOT NULL,
+    users TEXT NOT NULL DEFAULT '[]', title TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL, reviewed_at INTEGER, reviewed_by TEXT, note TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_alerts_open ON security_alerts(status, created_at);
+  -- Jogo responsável: limites escolhidos pelo jogador. Diminuir vale na hora; aumentar só depois de 24 h.
+  CREATE TABLE IF NOT EXISTS rg_limits (
+    user_id TEXT PRIMARY KEY, buy_day_cents INTEGER, buy_week_cents INTEGER, buy_month_cents INTEGER,
+    loss_day_chips INTEGER, session_minutes INTEGER, reality_minutes INTEGER,
+    pending TEXT, pending_at INTEGER, updated_at INTEGER NOT NULL
+  );
+  -- Pausa e autoexclusão. until NULL = permanente.
+  CREATE TABLE IF NOT EXISTS rg_blocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, kind TEXT NOT NULL, until INTEGER, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_rg_blocks_user ON rg_blocks(user_id);
+`);
+db.exec('PRAGMA user_version = 10;');

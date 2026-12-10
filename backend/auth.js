@@ -210,7 +210,7 @@ export function login(username, password, ip = '') {
   if (BLOCKING_VERIFICATION.has(user.verification)) return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
   joinPublicRoom(user.id);
   const isAdmin = isAdminName(user.username);
-  return { token: createSession(user.id), username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
+  return { token: createSession(user.id), userId: user.id, username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
 }
 
 export function userFromToken(token) {
