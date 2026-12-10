@@ -40,9 +40,28 @@ import * as pwa from './pwa.js';
 const app = express();
 // Atrás do proxy do Render o IP real vem em X-Forwarded-For; sem isto todos dividiriam o mesmo limite.
 app.set("trust proxy", 1);
+// CORS: ALLOWED_ORIGINS lista os sites que podem chamar a API de outro domínio ("*" = qualquer um).
+// Sem a variável: em produção só o próprio domínio (o app na VPS é servido pelo mesmo Nginx); em desenvolvimento, livre.
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
-app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
+const corsOptions = allowedOrigins.includes('*') ? undefined
+  : allowedOrigins.length ? { origin: allowedOrigins }
+    : process.env.NODE_ENV === 'production'
+      ? (req, cb) => {
+        const origin = req.headers.origin;
+        let same = !origin;
+        try { same = same || new URL(origin).host === req.headers.host; } catch { same = false; }
+        cb(null, { origin: same });
+      }
+      : undefined;
+if (process.env.NODE_ENV === 'production' && !allowedOrigins.length) console.log('CORS: ALLOWED_ORIGINS não definido; a API só atende o próprio domínio.');
+app.use(cors(corsOptions));
 app.disable('x-powered-by');
+// Cabeçalhos básicos também nas respostas da API (o Nginx acrescenta CSP e o resto no site)
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+  next();
+});
 
 const useHttps = process.env.SSL_KEY_PATH && process.env.SSL_CERT_PATH;
 let server;

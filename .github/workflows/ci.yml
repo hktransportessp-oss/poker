@@ -1,0 +1,53 @@
+# Testes e build em cada PR e em cada envio para a main. A main publica sozinha na VPS (timer de deploy):
+# proteja a main no GitHub exigindo este check verde antes do merge (Settings → Branches → Branch protection).
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    name: Backend (testes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+  frontend:
+    name: Frontend (build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: VITE_API_BASE=same-origin npm run build
+      - name: index.html aponta só para arquivos que existem
+        run: |
+          for a in $(grep -oE '(src|href)="/[^"]+\.(js|css)"' dist/index.html | sed -E 's/^(src|href)="\/(.*)"$/\2/'); do
+            test -f "dist/$a" || { echo "asset ausente: $a"; exit 1; }
+          done
+  deploy-scripts:
+    name: Scripts de deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: for f in deploy/*.sh; do bash -n "$f"; done
+      - name: Nginx aceita a configuração
+        run: |
+          sudo apt-get install -y -qq nginx >/dev/null
+          sudo mkdir -p /etc/nginx/snippets
+          sudo cp deploy/nginx-headers.conf /etc/nginx/snippets/submundo-headers.conf
+          sed "s/__DOMINIO__/_/" deploy/nginx-poker.conf | sudo tee /etc/nginx/sites-enabled/default >/dev/null
+          sudo nginx -t

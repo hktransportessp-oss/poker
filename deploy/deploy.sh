@@ -122,6 +122,14 @@ if [ -n "$DBP" ] && [ -f "$DBP" ]; then
   log "backup do banco: $B"
 fi
 
+# cabeçalhos de segurança do Nginx acompanham a release (só se o site já inclui o snippet; ver install.sh)
+SNIP=/etc/nginx/snippets/submundo-headers.conf; NEW_SNIP="$REL/$SHA/deploy/nginx-headers.conf"
+if [ -f "$SNIP" ] && [ -f "$NEW_SNIP" ] && ! cmp -s "$SNIP" "$NEW_SNIP" && command -v nginx >/dev/null; then
+  cp "$SNIP" "$SNIP.prev"; cp "$NEW_SNIP" "$SNIP"
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx && log "cabeçalhos do Nginx atualizados"
+  else cp "$SNIP.prev" "$SNIP"; log "AVISO: cabeçalhos novos do Nginx não passaram no nginx -t; mantidos os anteriores"; fi
+fi
+
 OLD_TARGET="$( [ -L "$CUR" ] && readlink -f "$CUR" || true )"
 switch_link "$CUR" "$REL/$SHA"
 if out="$(restart_and_verify "$SHA")"; then

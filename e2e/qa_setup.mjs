@@ -11,7 +11,8 @@ if(!room) room=(await post('/admin/room-create',{token:adm,name:'Mobile'})).room
 const AVS=['mulher','homem','neutro'];let avi=0;
 async function mk(n){await post('/register',{username:n,password:'senha12345',avatar:n.startsWith('Humano')?'homem':AVS[avi++%3]});
  const u=(await post('/admin/users',{token:adm})).users.find(x=>x.username===n);
- if(u.status==='pending')await post('/admin/approve',{token:adm,userId:u.id,roomIds:[room.id]});
+ // aprova sempre: com aprovação automática a conta nasce aprovada, mas sem acesso à sala Mobile
+ await post('/admin/approve',{token:adm,userId:u.id,roomIds:[room.id]});
  return (await post('/login',{username:n,password:'senha12345'})).token;}
 await mk('Humano'+SUF);
 const bots=[];

@@ -66,7 +66,7 @@ O acesso é controlado no servidor pelas permissões `notifications` (ver) e `no
      - **Bypass cache** para `/api/*`, `/ws*`, `/admin*`, `/sw.js`, `/manifest.webmanifest`, `/` e `/index.html`;
      - cache normal para `/assets/*`, que tem nome com hash.
    - Não ligar Rocket Loader nem Auto Minify no `sw.js`.
-3. **Nginx:** os mesmos cabeçalhos, para o navegador não segurar versões antigas.
+3. **Nginx:** a configuração do repositório (`deploy/nginx-poker.conf`) já traz essas regras; aplique com o `install.sh`, como explica o `docs/DEPLOY_VPS.md`. As regras equivalentes, para referência:
    ```nginx
    location = /sw.js               { add_header Cache-Control "no-cache, no-store, must-revalidate"; try_files $uri =404; }
    location = /manifest.webmanifest { add_header Cache-Control "no-cache"; default_type application/manifest+json; try_files $uri =404; }

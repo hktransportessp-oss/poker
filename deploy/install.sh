@@ -51,6 +51,17 @@ if ! grep -q '^ADMIN_USERNAME=.\+' "$ENV_FILE" || ! grep -q '^ADMIN_PASSWORD=.\{
   exit 1
 fi
 
+# Chaves geradas no próprio servidor (nunca no Git): fotos dos documentos e notificações push.
+# Se o app já criou as chaves em arquivo (versões anteriores), elas vão para o env sem trocar o valor:
+# trocar a chave de push invalida todos os aparelhos; trocar a dos documentos deixa as fotos ilegíveis.
+if ! grep -q '^KYC_ENC_KEY=.\+' "$ENV_FILE"; then
+  if [ -s "$DATA_DIR/kyc.key" ]; then echo "KYC_ENC_KEY=$(tr -d '\n' < "$DATA_DIR/kyc.key")" >> "$ENV_FILE"
+  else echo "KYC_ENC_KEY=$(openssl rand -hex 32)" >> "$ENV_FILE"; fi
+  echo "   KYC_ENC_KEY gravada em $ENV_FILE"
+fi
+NEED_VAPID=0; grep -q '^VAPID_PRIVATE_KEY=.\+' "$ENV_FILE" || NEED_VAPID=1
+grep -q '^ALLOWED_ORIGINS=' "$ENV_FILE" || { [ "$DOMAIN" != "_" ] && echo "ALLOWED_ORIGINS=https://$DOMAIN,http://$DOMAIN" >> "$ENV_FILE"; } || true
+
 echo "==> Comando de deploy e timer"
 install -m 755 "$REPO_DIR/deploy/deploy.sh" /usr/local/sbin/submundo-deploy
 cp "$REPO_DIR/deploy/poker.service" /etc/systemd/system/poker.service
@@ -62,11 +73,30 @@ echo "==> Primeiro deploy (release da main em $ROOT)"
 SUBMUNDO_ROOT="$ROOT" SKIP_WEB_CHECK=1 WEB_URL=http://127.0.0.1:3000 /usr/local/sbin/submundo-deploy
 systemctl enable poker >/dev/null
 
+if [ "$NEED_VAPID" = 1 ]; then
+  if [ -s "$DATA_DIR/vapid.json" ]; then KEYS="$(cat "$DATA_DIR/vapid.json")"
+  else KEYS="$(cd "$ROOT/current/backend" && node -e "process.stdout.write(JSON.stringify(require('web-push').generateVAPIDKeys()))")"; fi
+  PUB="$(printf '%s' "$KEYS" | sed -n 's/.*"publicKey":"\([^"]*\)".*/\1/p')"
+  PRIV="$(printf '%s' "$KEYS" | sed -n 's/.*"privateKey":"\([^"]*\)".*/\1/p')"
+  if [ -n "$PUB" ] && [ -n "$PRIV" ]; then
+    printf 'VAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\n' "$PUB" "$PRIV" >> "$ENV_FILE"
+    echo "   chaves de push (VAPID) gravadas em $ENV_FILE"; systemctl restart poker
+  fi
+fi
+
 echo "==> nginx"
-# Só cria o site se ainda não existe: reescrever apagaria o bloco HTTPS que o certbot adicionou.
-# Para recriar de propósito: FORCE_NGINX=1 sudo bash deploy/install.sh seudominio.com.br
-if [ ! -f /etc/nginx/sites-available/submundo ] || [ "${FORCE_NGINX:-0}" = "1" ]; then
-  sed "s/__DOMINIO__/$DOMAIN/" "$REPO_DIR/deploy/nginx-poker.conf" > /etc/nginx/sites-available/submundo
+mkdir -p /etc/nginx/snippets
+cp "$REPO_DIR/deploy/nginx-headers.conf" /etc/nginx/snippets/submundo-headers.conf
+SITE=/etc/nginx/sites-available/submundo
+# Cria o site se não existe ou se é da versão antiga sem HTTPS. Com HTTPS (bloco do certbot) não reescreve sozinho:
+#   FORCE_NGINX=1 sudo bash deploy/install.sh seudominio.com.br && sudo certbot --nginx -d seudominio.com.br
+# (o certbot reaproveita o certificado que já existe).
+if [ ! -f "$SITE" ] || [ "${FORCE_NGINX:-0}" = "1" ] || { ! grep -q 'submundo-nginx v2' "$SITE" && ! grep -q 'ssl_certificate' "$SITE"; }; then
+  [ -f "$SITE" ] && cp "$SITE" "$SITE.bak-$(date +%Y%m%d%H%M%S)"
+  sed "s/__DOMINIO__/$DOMAIN/" "$REPO_DIR/deploy/nginx-poker.conf" > "$SITE"
+elif ! grep -q 'submundo-nginx v2' "$SITE"; then
+  echo "   AVISO: o site do Nginx é da versão antiga e tem HTTPS. Para atualizar (cabeçalhos de segurança, app instalável):"
+  echo "   FORCE_NGINX=1 sudo bash deploy/install.sh $DOMAIN && sudo certbot --nginx -d $DOMAIN"
 fi
 ln -sf /etc/nginx/sites-available/submundo /etc/nginx/sites-enabled/submundo
 rm -f /etc/nginx/sites-enabled/default
@@ -74,9 +104,11 @@ nginx -t
 systemctl reload nginx
 systemctl enable --now submundo-deploy.timer
 
-echo "==> Backup diário do banco (03:30)"
+echo "==> Backup diário (03:30): banco, fotos dos documentos, chaves e /etc/poker.env"
+install -m 755 "$REPO_DIR/deploy/backup.sh" /usr/local/sbin/submundo-backup
+mkdir -p /var/backups/submundo; chmod 700 /var/backups/submundo
 cat >/etc/cron.d/submundo-backup <<CRON
-30 3 * * * $APP_USER cd $ROOT/current/backend && DB_PATH=$DATA_DIR/poker.db /usr/bin/node scripts/backup.mjs /var/backups/submundo/poker-\$(date +\%F).db >/dev/null 2>&1 && find /var/backups/submundo -name 'poker-*.db' -mtime +14 -delete
+30 3 * * * root SUBMUNDO_ROOT=$ROOT /usr/local/sbin/submundo-backup >>/var/log/submundo-backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/submundo-backup
 
