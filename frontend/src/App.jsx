@@ -11,6 +11,10 @@ import { BRAND_NAME, SUPPORT_EMAIL, SUPPORT_URL } from './brand.js';
 import Arena from './Arena.jsx';
 import { deviceId } from './utils/device.js';
 import RegisterWizard from './components/RegisterWizard.jsx';
+import UpdateBanner from './components/UpdateBanner.jsx';
+import { reportStandaloneOpen } from './pwa/install.js';
+import { relinkPush } from './pwa/push.js';
+import { setSynced } from './pwa/sync.js';
 import RealityCheck from './components/RealityCheck.jsx';
 
 const AUTH_ERRORS = {
@@ -332,6 +336,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
   const attemptRef = useRef(0);
   const manualClose = useRef(false);
   const currentSocket = useRef(null);
+  const lastPong = useRef(Date.now());
 
   const notify = useCallback((text, kind = 'info') => {
     setBanner({ text, kind });
@@ -343,6 +348,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     manualClose.current = false;
     clearTimeout(retryTimer.current);
     setIsConnecting(true);
+    setSynced(false); // jogadas travadas até o servidor mandar o estado atual da mesa
     const host = window.location.hostname;
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(WS_URL);
@@ -351,7 +357,9 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     };
     socket.onmessage = (event) => {
       const data = JSON.parse(event.data);
+      if (data.type === 'gameState' || data.type === 'lobbyList' || data.type === 'leftLobby') setSynced(true);
       if (data.type === 'joined') {
+        if (!window.location.pathname.startsWith('/game/')) setSynced(true);
         setPlayerId(data.playerId);
         setIsSiteAdmin(!!data.isAdmin);
         setAdminPerms(Array.isArray(data.adminPermissions) ? data.adminPermissions : []);
@@ -361,6 +369,10 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         setIsConnecting(false);
         attemptRef.current = 0;
         setReconnect({ status: 'online', attempt: 0 });
+        lastPong.current = Date.now();
+        // app instalado e push ficam ligados à conta (sem pedir permissão de novo)
+        reportStandaloneOpen({ force: true });
+        relinkPush();
 
         const currentPath = window.location.pathname;
         if (currentPath.startsWith('/game/')) {
@@ -373,6 +385,8 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/')) {
           navigate('/lobby');
         }
+      } else if (data.type === 'pong') {
+        lastPong.current = Date.now();
       } else if (data.type === 'realityCheck') {
         setReality(data);
       } else if (data.type === 'error') {
@@ -448,6 +462,44 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
     setIsSiteAdmin(false);
     setIsConnecting(false);
   }, [ws, setWs, setPlayerId, setPlayerName]);
+
+  // Celular: ao voltar do segundo plano, desbloquear a tela ou trocar Wi-Fi/rede móvel, a conexão pode ter morrido sem aviso.
+  // Confere com um ping; sem resposta em 3 s (ou socket fechado), reconecta já e o servidor reenvia o estado da mesa.
+  useEffect(() => {
+    let probe = null;
+    const check = (why) => {
+      const token = localStorage.getItem('pokerToken');
+      const name = localStorage.getItem('pokerPlayerName');
+      if (!token || !name || manualClose.current) return;
+      const sock = currentSocket.current;
+      const restart = () => {
+        if (currentSocket.current === sock && sock) { try { sock.close(4100, why); } catch { /* já fechado */ } }
+        clearTimeout(retryTimer.current);
+        attemptRef.current = 0;
+        connectAndJoin(name, token);
+      };
+      if (!sock || sock.readyState === WebSocket.CLOSED || sock.readyState === WebSocket.CLOSING) { restart(); return; }
+      if (sock.readyState !== WebSocket.OPEN) return;
+      const sentAt = Date.now();
+      try { sock.send(JSON.stringify({ type: 'ping', t: sentAt })); } catch { restart(); return; }
+      clearTimeout(probe);
+      probe = setTimeout(() => { if (lastPong.current < sentAt) restart(); }, 3000);
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') check('visible'); };
+    const onOnline = () => check('online');
+    const conn = navigator.connection;
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onVisible);
+    conn?.addEventListener?.('change', onOnline);
+    return () => {
+      clearTimeout(probe);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onVisible);
+      conn?.removeEventListener?.('change', onOnline);
+    };
+  }, [connectAndJoin]);
 
   useEffect(() => {
     if (!ws && !playerId && !reconnectAttempted.current) {
@@ -530,6 +582,7 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
         {banner.text}
       </div>
     )}
+    <UpdateBanner />
     <Routes>
       <Route path="/" element={
         isConnected ? <Navigate to="/lobby" replace />

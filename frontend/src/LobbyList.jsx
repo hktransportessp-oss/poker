@@ -7,6 +7,8 @@ import AppearanceModal from './components/AppearanceModal.jsx';
 import ResponsibleGamingModal from './components/ResponsibleGamingModal.jsx';
 import StatsModal from './components/StatsModal.jsx';
 import AccountModal from './components/AccountModal.jsx';
+import AppNotificationsModal from './components/AppNotificationsModal.jsx';
+import InboxModal from './components/InboxModal.jsx';
 import SupportModal from './components/SupportModal.jsx';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
@@ -49,6 +51,17 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const [showRG, setShowRG] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showAccount, setShowAccount] = useState(false);
+  const [showApp, setShowApp] = useState(false);
+  const [showInbox, setShowInbox] = useState(false);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const load = () => fetch(`${API_BASE}/api/inbox`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: localStorage.getItem('pokerToken'), countOnly: true }) })
+      .then((r) => r.json()).then((d) => { if (typeof d.unread === 'number') setUnread(d.unread); }).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    window.addEventListener('submundo:inbox', load);
+    return () => { clearInterval(t); window.removeEventListener('submundo:inbox', load); };
+  }, []);
   const [account, setAccount] = useState(null);
   useEffect(() => {
     if (showAccount) return;
@@ -236,6 +249,11 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   }, [lobbies]);
   useEffect(() => {
     if (pendingOpen === 'profile' || pendingOpen === 'prefs') setShowAppearance(true);
+    // destinos das notificações e da caixa de mensagens
+    if (pendingOpen === 'mensagens') setShowInbox(true);
+    if (pendingOpen === 'carteira') setShowLedger(true);
+    if (pendingOpen === 'app') setShowApp(true);
+    if (pendingOpen === 'torneios') setLobbyTab('torneios');
   }, []);
 
   const handleSendChat = () => {
@@ -330,6 +348,12 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                 <IconCoins size={14} /> {chips.toLocaleString('pt-BR')}
               </button>
             )}
+          <button type="button" onClick={() => setShowInbox(true)} className="relative shrink-0 rounded-lg flex items-center justify-center" data-testid="inbox-button"
+            style={{ minHeight: 44, minWidth: 44, background: 'var(--panel-bg)', color: 'var(--text-primary)', border: '1px solid var(--panel-border)' }}
+            aria-label={unread ? `Mensagens: ${unread} não lida${unread > 1 ? 's' : ''}` : 'Mensagens'}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full text-[10px] font-bold px-1.5" style={{ background: '#e05555', color: '#fff', minWidth: 18, lineHeight: '18px' }} data-testid="inbox-badge">{unread > 9 ? '9+' : unread}</span>}
+          </button>
           <div className="relative shrink-0">
               <button onClick={() => setMenuOpen((o) => !o)} aria-haspopup="menu" aria-expanded={menuOpen} aria-label="Menu"
                 className="rounded-lg text-lg flex items-center justify-center" data-testid="menu-button"
@@ -345,6 +369,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
                       { label: 'Carteira e extrato', run: () => setShowLedger(true) },
                       { label: 'Mesa, baralho e jogo', run: () => setShowAppearance(true) },
                       { label: 'Meu cadastro', run: () => setShowAccount(true) },
+                      { label: 'App e notificações', run: () => setShowApp(true) },
                       { label: 'Minhas estatísticas', run: () => setShowStats(true) },
                       { label: 'Falar com a casa', run: () => setShowSupport(true) },
                       { label: 'Jogo responsável', run: () => setShowRG(true) },
@@ -636,6 +661,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
       {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
       {showStats && <StatsModal onClose={() => setShowStats(false)} />}
       {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}
+      {showApp && <AppNotificationsModal onClose={() => setShowApp(false)} />}
+      {showInbox && <InboxModal onClose={() => setShowInbox(false)} onUnread={setUnread} />}
       {showSupport && <SupportModal onClose={() => setShowSupport(false)} />}
       {showAppearance && <AppearanceModal theme={theme} onThemeChange={onThemeChange} onClose={() => setShowAppearance(false)} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}

@@ -1,5 +1,8 @@
 // frontend/src/hooks/useGameActions.js
 import { chipClick, allInSound as allInSoundFunc } from './useSound';
+import { isSynced } from '../pwa/sync.js';
+
+let lastAction = { key: null, at: 0 };
 
 export function useGameActions(
   ws,
@@ -29,8 +32,15 @@ export function useGameActions(
 
   const handleAction = (type, amount = 0) => {
     if (isPaused) return;
+    // depois de uma queda, só joga quando a mesa estiver sincronizada com o servidor
+    if (!isSynced()) return;
+    // um ponto de decisão = uma jogada: toque duplo ou reenvio após reconectar leva o mesmo id e o servidor ignora a cópia
+    const key = gameState ? `${gameState.handNumber ?? ''}|${gameState.currentRound}|${gameState.totalPot ?? gameState.pot}|${gameState.currentBet}|${playerId}|${type}|${amount || 0}` : null;
+    if (key && key === lastAction.key && Date.now() - lastAction.at < 4000) return;
+    lastAction = { key, at: Date.now() };
+    const send = (msg) => sendWs({ ...msg, actionId: key ? key.slice(0, 64) : undefined });
     if (type === 'fold' || type === 'check') {
-      sendWs({ type: 'action', action: type });
+      send({ type: 'action', action: type });
     } else if (type === 'call') {
       const toCallVal = gameState && gameState.currentPlayerId === playerId && !currentPlayer?.isSpectator
         ? gameState.currentBet - (currentPlayer?.currentBet || 0)
@@ -39,18 +49,18 @@ export function useGameActions(
         addChipToQueue(toCallVal);
         if (soundEnabled) chipClick();
       }
-      sendWs({ type: 'action', action: 'call' });
+      send({ type: 'action', action: 'call' });
     } else if (type === 'raise') {
       addChipToQueue(amount);
       if (soundEnabled) chipClick();
-      sendWs({ type: 'action', action: 'raise', amount });
+      send({ type: 'action', action: 'raise', amount });
     } else if (type === 'allin') {
       addChipToQueue(currentPlayer?.chips || 0);
       if (soundEnabled) {
         chipClick();
         allInSoundFunc();
       }
-      sendWs({ type: 'action', action: 'allin' });
+      send({ type: 'action', action: 'allin' });
     }
   };
 
