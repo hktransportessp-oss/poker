@@ -1,6 +1,8 @@
 import { handNamePt } from '../utils/ptbr.js';
 import React, { useState, useEffect, useRef } from 'react';
 import Chat from './Chat.jsx';
+import HandRankings from './HandRankings.jsx';
+import { useTableAnnouncer } from '../hooks/useTableAnnouncer.js';
 import BettingPanel from './BettingPanel.jsx';
 import { IconTrophy } from './icons.jsx';
 import BuyInModal from './BuyInModal.jsx';
@@ -13,6 +15,7 @@ function formatChips(amount) {
 
 const GameOverlays = React.memo(function GameOverlays({
   gameState,
+  closeChat,
   currentPlayer,
   isPaused,
   winningHandName,
@@ -64,6 +67,9 @@ const GameOverlays = React.memo(function GameOverlays({
     };
   }, [displayedDealerMsg]);
 
+  const [showRankings, setShowRankings] = useState(false);
+  const announcement = useTableAnnouncer(gameState, playerId);
+
   return (
     <>
       {showChat && (
@@ -72,8 +78,12 @@ const GameOverlays = React.memo(function GameOverlays({
           playerName={currentPlayer?.name || '?'}
           onSendMessage={handleSendChat}
           onOpenHistory={requestHandHistory}
+          onOpenRankings={() => { closeChat?.(); setShowRankings(true); }}
         />
       )}
+      {showRankings && <HandRankings onClose={() => setShowRankings(false)} />}
+      {/* Avisos para leitor de tela: sua vez, cartas da mesa e vencedor */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="table-announcer">{announcement}</div>
 
       {isPaused && (
         <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center pointer-events-none">
