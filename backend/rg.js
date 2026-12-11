@@ -117,8 +117,8 @@ function bought(userId, kind) {
 /** Perda de hoje nas mesas pagas: entradas − saídas do dia (o que ainda está na mesa conta como perdido, por segurança). */
 export function lostToday(userId) {
   const since = periodStart('day');
-  const rows = db.prepare("SELECT kind, chips FROM purchased_statement WHERE user_id = ? AND created_at >= ? AND status <> 'failed' AND kind IN ('buy_in','cash_out')").all(userId, since);
-  const net = rows.reduce((s, r) => s + r.chips, 0); // buy_in negativo, cash_out positivo
+  const rows = db.prepare("SELECT kind, chips FROM purchased_statement WHERE user_id = ? AND created_at >= ? AND status <> 'failed' AND kind IN ('buy_in','cash_out','cardgame_entry','cardgame_prize','cardgame_refund')").all(userId, since);
+  const net = rows.reduce((s, r) => s + r.chips, 0); // entradas negativas; saídas, prêmios e devoluções positivos
   return Math.max(0, -net);
 }
 

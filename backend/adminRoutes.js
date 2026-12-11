@@ -22,6 +22,7 @@ import * as support from './support.js';
 import * as kyc from './kyc.js';
 import * as pwa from './pwa.js';
 import * as rakeback from './rakeback.js';
+import * as cardAdmin from './cardgames/admin.js';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -38,6 +39,7 @@ export function createAdminRouter(hooks = {}) {
   const ROUTE_PERMISSION = {
     '/package-list': 'packages_edit', '/package-save': 'packages_edit', '/package-toggle': 'packages_edit',
     '/official-list': 'tables_config', '/official-save': 'tables_config',
+    '/card-tables': 'tables_config', '/card-table-save': 'tables_config',
     '/tournament-list': 'tournaments_config', '/tournament-save': 'tournaments_config', '/tournament-cancel': 'tournaments_config',
     '/pwa-overview': 'notifications', '/pwa-installs': 'notifications', '/campaigns': 'notifications',
     '/campaign-estimate': 'notifications_send', '/campaign-test': 'notifications_send', '/campaign-send': 'notifications_send', '/campaign-cancel': 'notifications_send',
@@ -448,6 +450,38 @@ export function createAdminRouter(hooks = {}) {
       settings.logAudit(req.admin, 'rakeback_percent', { detail: String(r.percent) });
     }
     res.json({ percent: rakeback.percent() });
+  });
+
+  // ---- Truco e Pife: mesas por modalidade e carteira, ativar/pausar e consulta de partidas ----
+  router.post('/card-tables', (req, res) => res.json({ tables: cardAdmin.listTables(), live: hooks.cardLive?.() || [], owner: !!req.owner }));
+  router.post('/card-table-save', (req, res) => {
+    const n = cardAdmin.normalize(req.body);
+    if (n.error) return fail(res, n.error);
+    const id = req.body.id ? String(req.body.id) : null;
+    const before = id ? db.prepare('SELECT * FROM card_tables WHERE id = ?').get(id) : null;
+    // Mesa de fichas compradas: carteira e ativação são decisão do proprietário (dinheiro real)
+    const touchesMoney = n.data.wallet === 'purchased' || before?.wallet === 'purchased';
+    if (!req.owner && touchesMoney && (n.data.wallet !== (before?.wallet || n.data.wallet) || (n.data.active !== null && n.data.active !== !!before?.active) || !before)) {
+      return fail(res, 'forbidden', 403);
+    }
+    const r = cardAdmin.saveTable(id, n.data, req.admin.username);
+    if (r.error) return fail(res, r.error, r.error === 'not_found' ? 404 : 400);
+    settings.logChanges(req.admin, id ? 'card_table_updated' : 'card_table_created', { targetType: 'card_table', targetId: r.id, targetName: n.data.name },
+      before ? { wallet: before.wallet, entry: before.entry, feePct: before.fee_pct, active: !!before.active, name: before.name } : null,
+      { wallet: n.data.wallet, entry: n.data.entry, feePct: n.data.feePct, active: n.data.active === null ? !!before?.active : n.data.active, name: n.data.name },
+      ['wallet', 'entry', 'feePct', 'active', 'name']);
+    ok(res, { id: r.id });
+  });
+  router.post('/card-game-active', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    const r = cardAdmin.setGameActive(String(req.body?.game || ''), String(req.body?.wallet || ''), !!req.body?.active, req.admin.username);
+    if (r.error) return fail(res, r.error);
+    settings.logAudit(req.admin, req.body?.active ? 'card_game_activated' : 'card_game_paused', { targetType: 'card_game', targetId: `${req.body.game}:${req.body.wallet}` });
+    ok(res, r);
+  });
+  router.post('/card-matches', (req, res) => {
+    if (!ownerOnly(req, res)) return;
+    res.json({ matches: cardAdmin.listMatches(req.body || {}), totals: cardAdmin.totals({ days: req.body?.days }) });
   });
 
   // Saques: fila de revisão, aprovação e recusa (as fichas voltam ao jogador).
