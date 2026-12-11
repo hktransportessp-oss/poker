@@ -32,6 +32,10 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
+    envVars:
+      # O app usa o próprio domínio por padrão; no Render o backend fica em outro endereço.
+      - key: VITE_API_BASE
+        value: https://strateg-poker-beckend.onrender.com
     routes:
       # Necessário para links de convite (/convite/...) e recarregar a página (F5) funcionarem.
       - type: rewrite

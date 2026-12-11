@@ -1,15 +1,13 @@
 export const WS_PORT = 3000;
 // Endereço do servidor. Em desenvolvimento usa a porta 3000 da própria máquina.
-// Em produção: VITE_API_BASE definido no build. "same-origin" (ou vazio) = mesmo domínio do site
-// (VPS com nginx na frente); uma URL completa = outro servidor; sem a variável = Render (padrão antigo).
+// Em produção o padrão é o MESMO domínio do site (VPS com Nginx na frente: /api e /ws vão para o backend).
+// Para um backend em outro endereço (ex.: Render), defina VITE_API_BASE no build com a URL completa.
+// Antes, sem a variável, o app chamava um servidor antigo no Render e o login falhava na VPS.
 const envBase = import.meta.env.VITE_API_BASE;
-const sameOrigin = envBase === 'same-origin' || envBase === '';
+const sameOrigin = !envBase || envBase === 'same-origin';
 export const API_BASE = import.meta.env.DEV
   ? `${window.location.protocol}//${window.location.hostname}:${WS_PORT}`
-  : sameOrigin
-    ? ''
-    : (envBase || 'https://strateg-poker-beckend.onrender.com');
-// WebSocket: no mesmo domínio usa o caminho /ws (o nginx repassa só esse caminho ao backend).
+  : sameOrigin ? '' : envBase.replace(/\/$/, '');
 export const WS_URL = API_BASE
   ? API_BASE.replace(/^http/, 'ws')
   : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`;
