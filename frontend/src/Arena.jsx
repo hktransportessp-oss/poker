@@ -8,6 +8,7 @@ import LegalModal from './components/LegalModal.jsx';
 import RankingModal from './components/RankingModal.jsx';
 import HomeTable from './components/HomeTable.jsx';
 import Logo from './components/Logo.jsx';
+import InstallApp from './components/InstallApp.jsx';
 import { ChipS, OvalTable, RankingIcon, CardsIcon, ProfileIcon, Badge18 } from './components/ArenaArt.jsx';
 import './styles/arena.css';
 
@@ -93,7 +94,10 @@ export default function Arena({ renderAuth }) {
     <div className="arena" data-testid="arena">
       <header className="arena-head">
         <div className="arena-brand"><Logo size={36} /><span className="arena-name">{BRAND_NAME}</span></div>
-        <button type="button" className="ab ab-ghost ab-sm" onClick={() => openAuth('login')} data-testid="arena-login">Entrar</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <InstallApp className="ab ab-ghost ab-sm" />
+          <button type="button" className="ab ab-ghost ab-sm" onClick={() => openAuth('login')} data-testid="arena-login">Entrar</button>
+        </div>
       </header>
 
       <main className="arena-hero">

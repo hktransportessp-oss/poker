@@ -7,6 +7,7 @@ import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { GAMES } from './cardgames/cardUtils.js';
+import InstallApp from './components/InstallApp.jsx';
 import './styles/cards.css';
 import {
   IconUsers,
@@ -414,6 +415,8 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
             ⚙ Painel admin: aprovar cadastros, salas e mesas oficiais
           </button>
         )}
+
+        <InstallApp variant="banner" className="mb-4" />
 
         {notice && String(notice.publishedAt) !== noticeSeen && (
           <div role="status" data-testid="lobby-notice" className="mb-5 rounded-xl px-4 py-3 flex items-start gap-3"
