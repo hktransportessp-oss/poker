@@ -196,3 +196,9 @@
 .arena-game-t p { margin: 0; opacity: 0.75; font-size: 15px; }
 .arena-game-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .arena-game-note { font-size: 13px; opacity: 0.7; }
+
+/* Cabeçalho com "Instalar" e "Entrar" em telas estreitas: botões mais compactos e o nome quebra em duas linhas */
+@media (max-width: 440px) {
+  .arena-head .ab-sm { padding: 0 12px; font-size: 15px; }
+  .arena-name { white-space: normal; line-height: 1.15; font-size: 13px; }
+}
