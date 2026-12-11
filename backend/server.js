@@ -494,6 +494,7 @@ const adminHooks = {
   closeOfficial,
   requestGracefulClose,
   cardLive: () => cardGames.liveSummary(),
+  publicCardTables: () => cardGames.listTables().map((t) => ({ game: t.game, wallet: t.wallet, entry: t.entry, prize: t.prize, feePct: t.feePct })),
   officialStatus(id) {
     const lobbyId = officialLobbies.get(id);
     const lobby = lobbyId && lobbyManager.getLobby(lobbyId);

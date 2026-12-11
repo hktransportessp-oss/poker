@@ -311,16 +311,21 @@ function checkOffline() {
   }
 }
 
-/** Partida atual (ou recém-encerrada) do jogador, para reconectar. */
+/** Partida em espera ou em jogo do jogador (volta automática ao reconectar e botão no salão). */
 export function currentMatchOf(userId) {
   const id = byUser.get(userId);
-  if (id && matches.get(id)) return id;
+  return id && matches.get(id) ? id : null;
+}
+/** Inclui partidas recém-encerradas (resultado visível por 10 min). */
+function recentMatchOf(userId) {
+  const id = currentMatchOf(userId);
+  if (id) return id;
   for (const m of matches.values()) if (m.players.some((p) => p.userId === userId)) return m.id;
   return null;
 }
 
 export function resync(userId, matchId) {
-  const id = matchId && matches.get(matchId)?.players.some((p) => p.userId === userId) ? matchId : currentMatchOf(userId);
+  const id = matchId && matches.get(matchId)?.players.some((p) => p.userId === userId) ? matchId : recentMatchOf(userId);
   const m = id && matches.get(id);
   if (!m) return err('not_in_match', 'Partida não encontrada.');
   setOnline(userId, true);
