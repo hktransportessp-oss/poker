@@ -27,17 +27,29 @@ const FACTS = [
   { suit: 'club', title: 'Salas do seu grupo', text: 'Cada sala tem mesas, chat e jogadores próprios. O administrador decide quem entra em cada uma.' },
 ];
 
+// Modalidades da Arena: cada uma com mesas grátis (fichas de treino) e de fichas compradas.
+const GAMES_ARENA = [
+  { id: 'poker', name: 'Poker', text: 'Texas Hold’em em mesas e torneios.' },
+  { id: 'truco_paulista', name: 'Truco Paulista', text: 'Duplas, vira e manilhas. Partida até 12.' },
+  { id: 'truco_mineiro', name: 'Truco Mineiro', text: 'Duplas com manilhas fixas: 4♣, 7♥, A♠ e 7♦.' },
+  { id: 'pife', name: 'Pife', text: 'Um contra um. Feche trincas e sequências e bata.' },
+];
+
 const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 const when = (ts) => new Date(ts).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 // Mesas abertas e próximo torneio, da vitrine pública (só contagens; sem nomes). Some quando não há nada.
-function useLive() {
+function useArenaData() {
   const [live, setLive] = useState(null);
   useEffect(() => {
     let off = false;
     fetch(`${API_BASE}/api/arena`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (!off && d) setLive(d); }).catch(() => {});
     return () => { off = true; };
   }, []);
+  return live;
+}
+
+function liveLines(live) {
   if (!live) return [];
   const lines = [];
   const tables = Array.isArray(live.tables) ? live.tables : [];
@@ -53,7 +65,11 @@ export default function Arena({ renderAuth }) {
   const [legal, setLegal] = useState(null);
   const [auth, setAuth] = useState(null); // { mode, intro }
   const [help, setHelp] = useState(false);
-  const live = useLive();
+  const arenaData = useArenaData();
+  const live = liveLines(arenaData);
+  const cardTables = Array.isArray(arenaData?.cardTables) ? arenaData.cardTables : [];
+  // Fichas compradas de uma modalidade de cartas: aberta se alguma mesa paga dela estiver ativa
+  const paidOpen = (game) => game === 'poker' || cardTables.some((t) => t.game === game && t.wallet === 'purchased');
 
   // Trava a rolagem do fundo e fecha com Esc enquanto o login está aberto.
   useEffect(() => {
@@ -82,8 +98,8 @@ export default function Arena({ renderAuth }) {
 
       <main className="arena-hero">
         <div className="arena-intro">
-          <h1 className="arena-title">Texas Hold’em entre amigos</h1>
-          <p className="arena-lede">Mesas fechadas para o seu grupo, torneios com hora marcada e um dealer que comenta cada jogada. Tudo com fichas de treino.</p>
+          <h1 className="arena-title">Poker, truco e pife entre amigos</h1>
+          <p className="arena-lede">Texas Hold’em, Truco Paulista, Truco Mineiro e Pife. Jogue grátis com fichas de treino ou com fichas compradas.</p>
         </div>
         <HomeTable />
         <div className="arena-actions">
@@ -91,6 +107,23 @@ export default function Arena({ renderAuth }) {
           <button type="button" className="ab ab-silver" onClick={() => openAuth('register')} data-testid="arena-register">Criar conta</button>
         </div>
       </main>
+
+      <section className="arena-games" aria-labelledby="arena-games-t" data-testid="arena-games">
+        <h2 id="arena-games-t">Jogos</h2>
+        <ul className="arena-game-list">
+          {GAMES_ARENA.map((g) => (
+            <li key={g.id} className="arena-game" data-testid={`arena-game-${g.id}`}>
+              <div className="arena-game-t"><h3>{g.name}</h3><p>{g.text}</p></div>
+              <div className="arena-game-modes">
+                <button type="button" className="ab ab-ghost ab-sm" onClick={needLogin(`Entre para jogar ${g.name}.`, `cartas:${g.id}`)} data-testid={`arena-${g.id}-gratis`}>Grátis</button>
+                <button type="button" className="ab ab-silver ab-sm" onClick={needLogin(`Entre para jogar ${g.name} com fichas compradas.`, `cartas:${g.id}`)} data-testid={`arena-${g.id}-paga`}
+                  aria-describedby={paidOpen(g.id) ? undefined : `arena-${g.id}-paused`}>Fichas compradas</button>
+                {!paidOpen(g.id) && <span id={`arena-${g.id}-paused`} className="arena-game-note">mesas pagas pausadas agora</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className="arena-how" aria-labelledby="arena-how-t">
         <h2 id="arena-how-t">Como funciona</h2>

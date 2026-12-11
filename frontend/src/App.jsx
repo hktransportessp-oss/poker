@@ -20,6 +20,7 @@ import { applyA11y } from './utils/a11y.js';
 // Painel do administrador e cadastro completo ficam em arquivos separados: o jogador comum não baixa esse código.
 const AdminPanel = lazyComponent(() => import('./AdminPanel.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando o painel…</div>);
 const RegisterWizard = lazyComponent(() => import('./components/RegisterWizard.jsx'));
+const CardMatchPage = lazyComponent(() => import('./cardgames/CardMatchPage.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando a mesa…</div>);
 
 const AUTH_ERRORS = {
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
@@ -386,9 +387,13 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           } else {
             navigate('/lobby');
           }
-        } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/')) {
+        } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/') && !currentPath.startsWith('/cartas/')) {
           navigate('/lobby');
         }
+      } else if (data.type === 'cg:resume') {
+        // partida de Truco/Pife em andamento: volta para a mesa ao reconectar
+        const p = window.location.pathname;
+        if (!p.startsWith('/cartas/') && !p.startsWith('/game/') && p !== '/admin') navigate(`/cartas/${data.matchId}`);
       } else if (data.type === 'pong') {
         lastPong.current = Date.now();
       } else if (data.type === 'realityCheck') {
@@ -622,6 +627,11 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       <Route path="/admin" element={
         <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           {isSiteAdmin || adminPerms.length > 0 ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
+        </ProtectedRoute>
+      } />
+      <Route path="/cartas/:matchId" element={
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
+          <CardMatchPage ws={ws} />
         </ProtectedRoute>
       } />
       <Route path="/game/:lobbyId" element={

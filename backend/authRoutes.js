@@ -185,7 +185,7 @@ export function createAuthRouter(hooks = {}) {
     res.json(house.playerRake(u.id, { days: req.body?.days }));
   });
   // Vitrine pública da Arena (home): sem login, só contagens.
-  const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList(), tables: hooks.publicTables?.() || [] }); };
+  const arena = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ tournaments: tournaments.publicList(), tables: hooks.publicTables?.() || [], cardTables: hooks.publicCardTables?.() || [] }); };
   // Ranking público de fichas virtuais (só nome de usuário e total).
   const rankingRoute = (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ranking: topRanking(30) }); };
   router.get('/ranking', rateLimit(30, 60_000), rankingRoute);

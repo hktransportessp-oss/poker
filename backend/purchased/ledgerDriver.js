@@ -17,6 +17,7 @@ export const acct = {
   available: (userId) => `users:${userId}:available`,
   pool: (lobbyId) => `tables:${lobbyId}:pool`,
   tournamentEntries: (tournamentId) => `tournaments:${tournamentId}:entries`,
+  cardPot: (matchId) => `cardgames:${matchId}:pot`, // entradas de uma partida de Truco ou Pife até a liquidação
   cashReceived: 'treasury:brl:received',
   houseRake: 'house:rake',   // taxa das mesas
   houseFees: 'house:fees',   // taxa sobre inscrições de torneio

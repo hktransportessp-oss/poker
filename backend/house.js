@@ -138,7 +138,7 @@ export async function report({ days = 30 } = {}) {
   const d = Math.min(366, Math.max(1, Math.floor(Number(days) || 30)));
   const since = now() - d * DAY;
   const rows = db.prepare('SELECT * FROM house_revenue WHERE created_at >= ? ORDER BY created_at').all(since);
-  const totals = { purchased: { rake: 0, tournament_fee: 0 }, training: { rake: 0, tournament_fee: 0 } };
+  const totals = { purchased: { rake: 0, tournament_fee: 0, cardgame_fee: 0 }, training: { rake: 0, tournament_fee: 0, cardgame_fee: 0 } };
   const byDay = new Map();
   const byTable = new Map();
   let failed = 0; let pending = 0;

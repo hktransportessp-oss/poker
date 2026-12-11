@@ -324,7 +324,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS house_revenue (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ref TEXT NOT NULL UNIQUE,
-    kind TEXT NOT NULL,            -- rake | tournament_fee
+    kind TEXT NOT NULL,            -- rake | tournament_fee | cardgame_fee
     wallet TEXT NOT NULL,          -- training | purchased
     amount INTEGER NOT NULL,
     lobby_id TEXT, lobby_name TEXT, tournament_id TEXT, hand_id TEXT,
@@ -508,3 +508,42 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_messages(user_id, created_at);
 `);
 db.exec('PRAGMA user_version = 14;');
+
+// v15: Truco Paulista 2×2, Truco Mineiro 2×2 e Pife 1×1 (mesas por modalidade e carteira, partidas e inscrições).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS card_tables (
+    id TEXT PRIMARY KEY, game TEXT NOT NULL, wallet TEXT NOT NULL, name TEXT NOT NULL,
+    entry INTEGER NOT NULL DEFAULT 0, fee_pct INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT
+  );
+  CREATE TABLE IF NOT EXISTS card_matches (
+    id TEXT PRIMARY KEY, table_id TEXT NOT NULL, game TEXT NOT NULL, wallet TEXT NOT NULL, entry INTEGER NOT NULL, fee_pct INTEGER NOT NULL,
+    seats INTEGER NOT NULL,
+    -- waiting → running → settling → settled | cancelled (entradas devolvidas)
+    status TEXT NOT NULL, result TEXT, cancel_reason TEXT,
+    created_at INTEGER NOT NULL, started_at INTEGER, ended_at INTEGER, settled_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_card_matches_status ON card_matches(status, created_at);
+  CREATE TABLE IF NOT EXISTS card_match_entries (
+    match_id TEXT NOT NULL, user_id TEXT NOT NULL, seat INTEGER NOT NULL,
+    -- reserving (livro-razão) → paid → won | lost | refunding → refunded ; failed (sem saldo) ; abandoned (saiu antes de confirmar)
+    status TEXT NOT NULL, amount INTEGER NOT NULL, prize INTEGER NOT NULL DEFAULT 0,
+    attempt INTEGER NOT NULL DEFAULT 1, -- entrou de novo na mesma partida depois de sair: nova referência no livro-razão
+    joined_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    PRIMARY KEY (match_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_card_entries_user ON card_match_entries(user_id, joined_at);
+`);
+{
+  const t = Date.now();
+  const seed = db.prepare(`INSERT OR IGNORE INTO card_tables (id, game, wallet, name, entry, fee_pct, active, sort, created_at, updated_at, updated_by)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sistema')`);
+  // Grátis: fichas de treino, sem taxa. Fichas compradas: começam pausadas até o dono ativar no painel.
+  seed.run('ct-paulista-gratis', 'truco_paulista', 'training', 'Paulista grátis', 1000, 0, 1, 1, t, t);
+  seed.run('ct-paulista-paga', 'truco_paulista', 'purchased', 'Paulista R$ 5', 5000, 5, 0, 2, t, t);
+  seed.run('ct-mineiro-gratis', 'truco_mineiro', 'training', 'Mineiro grátis', 1000, 0, 1, 1, t, t);
+  seed.run('ct-mineiro-paga', 'truco_mineiro', 'purchased', 'Mineiro R$ 5', 5000, 5, 0, 2, t, t);
+  seed.run('ct-pife-gratis', 'pife', 'training', 'Pife grátis', 1000, 0, 1, 1, t, t);
+  seed.run('ct-pife-paga', 'pife', 'purchased', 'Pife R$ 5', 5000, 5, 0, 2, t, t);
+}
+db.exec('PRAGMA user_version = 15;');

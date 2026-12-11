@@ -1,6 +1,7 @@
 // backend/MessageRouter.js
 import * as lobbyHandlers from './handlers/lobbyHandlers.js';
 import * as gameHandlers from './handlers/gameHandlers.js';
+import * as cardHandlers from './handlers/cardHandlers.js';
 
 export function createMessageRouter(deps) {
   const {
@@ -24,7 +25,9 @@ export function createMessageRouter(deps) {
 
   return function route(msg, ws) {
     const { type } = msg;
-    if (type === 'join') {
+    if (type.startsWith('cg:')) {
+      cardHandlers.handle(msg, ws, clientRegistry); // Truco e Pife
+    } else if (type === 'join') {
       lobbyHandlers.handleJoin(msg, ws, clientRegistry, broadcastLobbyList, broadcastOnlinePlayers, generalChat);
     } else if (type === 'getRooms') {
       lobbyHandlers.handleGetRooms(ws, clientRegistry);

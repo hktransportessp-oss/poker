@@ -13,6 +13,7 @@ import * as withdrawals from './purchased/withdrawals.js';
 import { acct } from './purchased/ledgerDriver.js';
 import { CHIP_ASSET } from './purchased/config.js';
 import { raiseAlert } from './security.js';
+import * as cardEscrow from './cardgames/escrow.js';
 
 let last = null;
 export const lastReport = () => last;
@@ -49,6 +50,7 @@ export async function runChecks({ driver = null } = {}) {
       const pools = new Map();
       for (const l of lobbies) { const b = await d.balance(acct.pool(l), CHIP_ASSET); pools.set(l, b); held += b; }
       for (const t of tours) held += await d.balance(acct.tournamentEntries(t), CHIP_ASSET);
+      for (const mid of cardEscrow.potMatchIds()) held += await d.balance(acct.cardPot(mid), CHIP_ASSET); // Truco e Pife
       held += await d.balance(acct.houseRake, CHIP_ASSET) + await d.balance(acct.houseFees, CHIP_ASSET);
       const wd = withdrawals.ledgerFigures();
       for (const id of wd.holdIds) held += await d.balance(acct.withdrawHold(id), CHIP_ASSET);
@@ -87,7 +89,7 @@ export async function runChecks({ driver = null } = {}) {
   const stuck = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'pending' AND created_at < ?").get(Date.now() - 10 * 60_000).n);
   add('Operações pendentes há mais de 10 min', stuck === 0, stuck ? `${stuck}` : '');
   if (stuck) raiseAlert({ kind: 'ops_stuck', severity: 'warning', dedupe: 'ops_stuck', title: `${stuck} operação(ões) de fichas compradas pendente(s) há mais de 10 minutos.` });
-  const rejectedOut = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'rejected' AND kind IN ('cash_out','rake','tournament_prize','tournament_house','withdraw_settle','withdraw_release')").get().n);
+  const rejectedOut = Number(db.prepare("SELECT COUNT(*) AS n FROM purchased_ops WHERE status = 'rejected' AND kind IN ('cash_out','rake','tournament_prize','tournament_house','withdraw_settle','withdraw_release','cg_refund','cg_prize','cg_fee')").get().n);
   add('Saídas, taxas e prêmios recusados', rejectedOut === 0, rejectedOut ? `${rejectedOut}` : '');
   if (rejectedOut) raiseAlert({ kind: 'ops_rejected', severity: 'critical', dedupe: 'ops_rejected', title: `${rejectedOut} saída(s) de mesa, taxa(s) ou prêmio(s) recusado(s) pelo livro-razão. Conferir.` });
 

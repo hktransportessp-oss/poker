@@ -35,6 +35,7 @@ import * as security from './security.js';
 import * as rg from './rg.js';
 import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
+import * as cardGames from './cardgames/manager.js';
 import * as pwa from './pwa.js';
 
 const app = express();
@@ -89,6 +90,19 @@ const wss = new WebSocketServer({ server, maxPayload: WS_MAX_PAYLOAD });
 
 const lobbyManager = new LobbyManager();
 const clientRegistry = new ClientRegistry();
+// Truco e Pife: partidas em espera ou em jogo no reinício são canceladas e devolvidas; as encerradas são liquidadas.
+const cardRec = cardGames.init({
+  send(userId, msg) {
+    const s = JSON.stringify(msg);
+    clientRegistry.forEach((ws, c) => { if (c.userId === userId && ws.readyState === 1) ws.send(s); });
+  },
+  peers(userId) {
+    const out = [];
+    clientRegistry.forEach((ws, c) => { if (c.userId === userId) out.push({ userId, ip: c.ip, deviceId: c.deviceId }); });
+    return out;
+  },
+});
+if (cardRec.settled || cardRec.cancelled) console.log(`Truco/Pife: ${cardRec.settled} partida(s) liquidada(s), ${cardRec.cancelled} devolvida(s) no reinício.`);
 const generalChat = [];
 const roomChats = new Map();
 function getRoomChat(roomId) {
@@ -479,6 +493,8 @@ const adminHooks = {
   disableOfficial(id) { official.setEnabled(id, false); closeOfficial(id, { force: true }); },
   closeOfficial,
   requestGracefulClose,
+  cardLive: () => cardGames.liveSummary(),
+  publicCardTables: () => cardGames.listTables().map((t) => ({ game: t.game, wallet: t.wallet, entry: t.entry, prize: t.prize, feePct: t.feePct })),
   officialStatus(id) {
     const lobbyId = officialLobbies.get(id);
     const lobby = lobbyId && lobbyManager.getLobby(lobbyId);
@@ -658,6 +674,7 @@ wss.on('connection', (ws, req) => {
           try { security.recordSeen({ userId: c.userId, ip: c.ip, deviceId: c.deviceId }); } catch (e) { console.error('[segurança]', e.message); }
         }
         resumeIfHeld(ws); if (c) sendNotice(ws);
+        if (c) { const cm = cardGames.currentMatchOf(c.userId); if (cm) { cardGames.setOnline(c.userId, true); ws.send(JSON.stringify({ type: 'cg:resume', matchId: cm })); } }
       }
       else if (msg.type === 'getRooms') sendNotice(ws);
     } catch (err) {
@@ -671,6 +688,7 @@ wss.on('connection', (ws, req) => {
     if (!client) return;
     timerUtils.clearTimer(ws, clientRegistry);
     clientRegistry.remove(ws);
+    { let still = false; clientRegistry.forEach((w2, c2) => { if (c2.userId === client.userId && w2.readyState === 1) still = true; }); if (!still) cardGames.setOnline(client.userId, false); }
     if (client.lobbyId) {
       // Outra conexão do mesmo jogador já está ativa (troca de rede/aba): ela assume o assento.
       let other = null;
