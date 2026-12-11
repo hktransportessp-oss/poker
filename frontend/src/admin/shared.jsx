@@ -43,6 +43,11 @@ export const ERRORS = {
   prize_not_cancellable: 'Só dá para cancelar um prêmio ainda não pago.',
   invalid_prize_amount: 'Informe o valor do prêmio em reais (por exemplo 50,00).',
   invalid_place: 'Colocação inválida.',
+  invalid_entry: 'Entrada inválida: número inteiro de fichas (mesas de fichas compradas: mínimo 100).',
+  invalid_fee: 'A taxa da casa vai de 0 a 20%.',
+  invalid_game: 'Modalidade inválida.',
+  invalid_wallet: 'Carteira inválida.',
+  game_locked: 'A modalidade de uma mesa não muda. Crie outra mesa.',
 };
 
 export async function api(path, body = {}) {
@@ -96,6 +101,7 @@ export function Badge({ status }) {
 }
 
 export const HINTS = {
+  cards: 'Mesas de Truco Paulista, Truco Mineiro e Pife. Cada mesa define carteira, entrada e taxa; as de fichas compradas começam pausadas até você ativar. Pausar não interrompe partidas em andamento.',
   pending: 'Como aprovar um cadastro: abra a pessoa, marque as salas em que ela pode jogar e toque em Aprovar. Sem sala marcada ela entra, mas não vê mesas.',
   players: 'Aqui você bloqueia ou libera jogadores, muda as salas deles e ajusta fichas. Todo ajuste fica registrado em Movimentações.',
   rooms: 'Como liberar uma sala: crie a sala, toque em Jogadores e escolha quem pode entrar. Só quem está liberado enxerga as mesas dela.',

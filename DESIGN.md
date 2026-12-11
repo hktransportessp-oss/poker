@@ -164,7 +164,7 @@ Desfoque (`backdrop-filter`) só em painéis; o modo desempenho remove efeitos p
 ## Página inicial (visitante)
 
 - **Mesma identidade do jogo:** fundo grafite, Outfit, e a mesa no estilo Clube Verde (feltro verde, aro de couro, pote dourado, saldos azuis); nada de azul royal ou madeira. Os valores ficam em `styles/arena.css` (fixos: a vitrine usa sempre o tema padrão, seja qual for o tema salvo no navegador).
-- **Primeira dobra:** título "Texas Hold’em entre amigos", uma frase do que é o Submundo, a mesa e os botões **Ver as regras** (grafite) e **Criar conta** (prata). Cabem antes do menu inferior de 320 × 640 para cima.
+- **Primeira dobra:** título "Poker, truco e pife entre amigos", uma frase do que é o Submundo, a mesa e os botões **Ver as regras** (grafite) e **Criar conta** (prata). Cabem antes do menu inferior de 320 × 640 para cima.
 - **Mesa da home** (`components/HomeTable.jsx`): mão fictícia vista do seu lugar, no desenho da mesa real (feltro grafite, aro prata, retratos do jogo, cinco lugares de cartas comunitárias, selo "Sua vez"). O único movimento automático é o flop sendo distribuído e a vez acendendo; com movimento reduzido fica tudo parado.
 - **Como funciona:** três fatos reais com naipes desenhados (fichas de treino, mesas e torneios, salas do grupo). Se a vitrine pública (`/api/arena`) tiver mesas abertas ou torneio marcado, aparece uma linha com as contagens, sem nomes.
 - **Textos:** frase normal, sem caixa alta e sem prometer o que o jogo não faz. Os valores (10.000 fichas iniciais, bônus diário de 2.000) vêm de `backend/auth.js` e `backend/wallet.js`: se mudarem lá, mude aqui.

@@ -21,6 +21,7 @@ import { SupportTab } from './admin/SupportTab.jsx';
 import { FinanceTab } from './admin/FinanceTab.jsx';
 import { AccessTab } from './admin/AccessTab.jsx';
 import { HandsTab } from './admin/HandsTab.jsx';
+import { CardGamesTab } from './admin/CardGamesTab.jsx';
 
 export default function AdminPanel({ onLogout }) {
   const navigate = useNavigate();
@@ -105,6 +106,7 @@ export default function AdminPanel({ onLogout }) {
           const tabs = [
             owner && ['pending', `Pendentes (${pending.length})`], owner && ['players', `Jogadores (${players.length})`], owner && ['rooms', `Salas (${rooms.length})`],
             has('tables_config') && ['official', `Mesas oficiais (${officialTables.length})`],
+            has('tables_config') && ['cards', 'Truco e Pife'],
             has('tournaments_config') && ['tournaments', `Torneios (${tournamentsSec.data ? tournamentsSec.data.filter((t) => ['scheduled', 'open', 'running'].includes(t.status)).length : 0})`],
             has('packages_edit') && ['packages', 'Pacotes'],
             has('notifications') && ['pwa', 'PWA e notificações'],
@@ -129,6 +131,7 @@ export default function AdminPanel({ onLogout }) {
           {tab === 'rooms' && <SectionState sec={roomsSec}><RoomsTab rooms={rooms} users={users} tables={officialTables} run={run} flash={flash} /></SectionState>}
           {tab === 'official' && <SectionState sec={officialSec}><OfficialTab tables={officialTables} rooms={rooms} run={run} /></SectionState>}
           {tab === 'tournaments' && <SectionState sec={tournamentsSec}><TournamentsTab list={tournamentsSec.data || []} rooms={rooms} run={run} /></SectionState>}
+          {tab === 'cards' && <CardGamesTab run={run} owner={owner} />}
           {tab === 'hands' && <HandsTab />}
           {tab === 'ledger' && <LedgerList endpoint="admin/ledger" showUser />}
           {tab === 'settings' && <SettingsTab run={run} />}

@@ -5,7 +5,9 @@ import TableArt from './components/TableArt.jsx';
 import { BRAND_NAME } from './brand.js';
 import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { GAMES } from './cardgames/cardUtils.js';
+import './styles/cards.css';
 import {
   IconUsers,
   IconCards,
@@ -30,6 +32,7 @@ const SupportModal = lazyComponent(() => import('./components/SupportModal.jsx')
 const LedgerModal = lazyComponent(() => import('./components/LedgerModal.jsx'));
 const HelpModal = lazyComponent(() => import('./components/HelpModal.jsx'));
 const CreateLobbyModal = lazyComponent(() => import('./CreateLobbyModal.jsx'));
+const CardLobby = lazyComponent(() => import('./cardgames/CardLobby.jsx'));
 
 function formatChips(amount) {
   if (amount >= 1_000_000) return (amount / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
@@ -50,7 +53,11 @@ function stakeMatch(l, f) {
 
 export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChange, onCreateLobby, onJoinLobby, onLogout }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showLedger, setShowLedger] = useState(false);
+  const [ledgerTab, setLedgerTab] = useState(null);
+  const [afterLedger, setAfterLedger] = useState(null); // compra pedida por uma mesa de Truco/Pife: volta para a confirmação
+
   const [showAppearance, setShowAppearance] = useState(false);
   const [showRG, setShowRG] = useState(false);
   const [showStats, setShowStats] = useState(false);
@@ -89,6 +96,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const readOnce = (key) => { try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch { return null; } };
   const [pendingTable] = useState(() => { try { return JSON.parse(readOnce('pokerPendingTable') || 'null'); } catch { return null; } });
   const [pendingOpen] = useState(() => readOnce('pokerPendingOpen'));
+  // Jogo escolhido: vem da Arena (antes do login), da volta de uma partida de cartas ou da última escolha.
+  const [game, setGame] = useState(() => {
+    const valid = (g) => GAMES.some((x) => x.id === g);
+    const fromArena = pendingOpen && pendingOpen.startsWith('cartas:') ? pendingOpen.slice(7) : null;
+    const fromMatch = location.state?.cardGame;
+    let saved = null; try { saved = localStorage.getItem('submundoGame'); } catch { /* sem armazenamento */ }
+    return [fromArena, fromMatch, saved].find(valid) || 'poker';
+  });
+  const chooseGame = (g) => { setGame(g); try { localStorage.setItem('submundoGame', g); } catch { /* sem armazenamento */ } };
   // Convite por link (antes ficava no menu da mesa; a mesa agora só tem chat e "Encerrar partida").
   const [invited, setInvited] = useState(null);
   const copyInvite = async (lobby) => {
@@ -408,6 +424,15 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           </div>
         )}
 
+        {/* Jogo: Poker, Truco Paulista, Truco Mineiro ou Pife */}
+        <div className="cg-games lobby-seg mb-5" role="tablist" aria-label="Jogo">
+          {GAMES.map((g) => (
+            <button key={g.id} role="tab" aria-selected={game === g.id} onClick={() => chooseGame(g.id)} data-testid={`game-tab-${g.id}`}
+              className={`lobby-seg-btn ${game === g.id ? 'is-on' : ''}`}>{g.short}</button>
+          ))}
+        </div>
+        {game !== 'poker' && <CardLobby ws={ws} game={game} onBuyChips={(after) => { setAfterLedger(() => after); setLedgerTab('purchased'); setShowLedger(true); }} />}
+        {game === 'poker' && (<>
         {/* Salas */}
         {rooms.length > 0 && (
           <div className="mb-5">
@@ -588,6 +613,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           )}
         </div>
 
+        </>)}
         {/* Chat & players (recolhido por padrão) */}
         <button type="button" className="lobby-chat-toggle" aria-expanded={chatOpen} aria-controls="lobby-chat-panel" data-testid="chat-toggle" onClick={() => setChatOpen((o) => !o)}>
           <span className="lobby-h2">Chat geral</span>
@@ -661,7 +687,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
           onCreate={handleCreate}
         />
       )}
-      {showLedger && <LedgerModal onClose={() => setShowLedger(false)} onBalance={setChips} />}
+      {showLedger && <LedgerModal initialTab={ledgerTab || undefined} onClose={() => { setShowLedger(false); setLedgerTab(null); const next = afterLedger; setAfterLedger(null); next?.(); }} onBalance={setChips} />}
       {showRG && <ResponsibleGamingModal onClose={() => setShowRG(false)} />}
       {showStats && <StatsModal onClose={() => setShowStats(false)} />}
       {showAccount && <AccountModal onClose={() => setShowAccount(false)} />}

@@ -13,6 +13,9 @@ export const REASON_PT = {
   tournament_entry: 'Inscrição em torneio',
   tournament_refund: 'Inscrição devolvida (torneio)',
   tournament_prize: 'Prêmio de torneio',
+  cardgame_entry: 'Entrada no Truco/Pife',
+  cardgame_refund: 'Entrada devolvida (Truco/Pife)',
+  cardgame_prize: 'Prêmio no Truco/Pife',
 };
 const fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -71,6 +74,9 @@ function purchasedLine(e) {
   if (e.kind === 'tournament_fee') return { title: `Inscrição no torneio${mesa}`, sub: `Cobrado: ${num(e.detail?.fee ?? Math.abs(e.chips))} fichas` };
   if (e.kind === 'tournament_prize') return { title: `Prêmio do torneio${mesa}`, sub: e.detail?.place ? `${e.detail.place}º lugar` : '' };
   if (e.kind === 'tournament_refund') return { title: `Inscrição devolvida${mesa}`, sub: `Voltou para a carteira: ${num(e.chips)} fichas${e.detail?.reason === 'unregistered' ? ' (desistência)' : ' (torneio cancelado)'}` };
+  if (e.kind === 'cardgame_entry') return { title: `Entrada${mesa}`, sub: `Reservado: ${num(Math.abs(e.chips))} fichas` };
+  if (e.kind === 'cardgame_prize') return { title: `Prêmio${mesa}`, sub: `Recebido: ${num(e.chips)} fichas` };
+  if (e.kind === 'cardgame_refund') return { title: `Entrada devolvida${mesa}`, sub: `Voltou para a carteira: ${num(e.chips)} fichas` };
   if (e.kind === 'buy_in') return { title: `Entrada na mesa${mesa}`, sub: `Reservado: ${num(e.detail?.reserved ?? Math.abs(e.chips))} fichas` };
   const net = e.detail?.net;
   const sub = `Voltou para a carteira: ${num(e.chips)} fichas${net ? ` (${net > 0 ? 'ganho' : 'perda'} de ${num(Math.abs(net))})` : ''}`;
@@ -153,8 +159,8 @@ function RakePanel() {
   );
 }
 
-export default function LedgerModal({ onClose, onBalance }) {
-  const [tab, setTab] = useState('training');
+export default function LedgerModal({ onClose, onBalance, initialTab }) {
+  const [tab, setTab] = useState(initialTab === 'purchased' ? 'purchased' : 'training');
   const [wallets, setWallets] = useState(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState({ training: false, purchased: false });

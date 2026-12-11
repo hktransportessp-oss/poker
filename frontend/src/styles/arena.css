@@ -185,3 +185,14 @@
   .arena-hero { gap: 8px; }
   .ht { width: min(100%, 460px, calc((100svh - 380px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 100 / 128)); }
 }
+
+/* Jogos da Arena: Poker, Truco Paulista, Truco Mineiro e Pife, cada um com Grátis e Fichas compradas */
+.arena-games { max-width: 1120px; margin: 0 auto; padding: 36px 16px 0; }
+.arena-games h2 { margin: 0 0 14px; font-size: 22px; font-weight: 600; }
+.arena-game-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+@media (min-width: 760px) { .arena-game-list { grid-template-columns: 1fr 1fr; } }
+.arena-game { display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(201, 206, 214, 0.22); background: rgba(10, 11, 14, 0.72); }
+.arena-game-t h3 { margin: 0 0 2px; font-size: 18px; font-weight: 700; }
+.arena-game-t p { margin: 0; opacity: 0.75; font-size: 15px; }
+.arena-game-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.arena-game-note { font-size: 13px; opacity: 0.7; }
