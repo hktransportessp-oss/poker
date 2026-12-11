@@ -252,6 +252,20 @@ export function userFromToken(token) {
   return { ...row, isAdmin: isAdminName(row.username) };
 }
 
+/**
+ * Troca a senha da conta do administrador pela de ADMIN_PASSWORD (comando de recuperação: scripts/admin-password.mjs).
+ * Cria a conta se ela não existir, libera se estiver bloqueada e encerra as sessões abertas. Nunca mostra a senha.
+ */
+export function resetAdminPassword() {
+  if (!ADMIN_USERNAME) return { error: 'ADMIN_USERNAME não está definido no arquivo de configuração.' };
+  if (ADMIN_PASSWORD.length < 8) return { error: 'ADMIN_PASSWORD precisa ter pelo menos 8 caracteres.' };
+  const u = db.prepare('SELECT id, username FROM users WHERE username = ?').get(ADMIN_USERNAME);
+  if (!u) { ensureAdminAccount(); return { ok: true, created: true, username: ADMIN_USERNAME }; }
+  db.prepare("UPDATE users SET password_hash = ?, status = 'approved' WHERE id = ?").run(hashPassword(ADMIN_PASSWORD), u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  return { ok: true, created: false, username: u.username };
+}
+
 /** Cria (ou libera) a conta do administrador ao ligar o servidor. */
 export function ensureAdminAccount() {
   if (!ADMIN_USERNAME) {
