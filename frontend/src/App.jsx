@@ -98,7 +98,15 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: username.trim(), password, device: deviceId(), ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
       });
-      const data = await res.json();
+      // Resposta que não é da API (página de erro do Nginx, servidor fora do ar): diz o que houve, com o código.
+      let data;
+      try { data = await res.json(); } catch { data = null; }
+      if (!data) {
+        setError(res.status === 429 ? 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.'
+          : res.status >= 500 ? `O servidor do jogo não está respondendo (erro ${res.status}). Ele pode estar reiniciando; se continuar, o administrador precisa verificar o serviço.`
+            : `O site não encontrou o servidor do jogo (erro ${res.status}). Avise o administrador.`);
+        return;
+      }
       if (data.error) {
         if (data.field && FIELD_ERRORS[data.error]) setFieldErrors({ [data.field]: FIELD_ERRORS[data.error] });
         else setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
@@ -119,7 +127,9 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
               : data.approved ? 'Cadastro concluído! Você já pode entrar com este usuário e senha.' : 'Cadastro enviado! Assim que o administrador aprovar, você poderá entrar com este usuário e senha.');
       } else onLogin(data.username, data.token);
     } catch {
-      setError('Não foi possível conectar ao servidor. Verifique sua internet e tente de novo em instantes.');
+      setError(navigator.onLine === false
+        ? 'Sem internet neste aparelho. Conecte e tente de novo.'
+        : 'Não foi possível falar com o servidor do jogo. Se a internet está funcionando, o servidor pode estar fora do ar: tente de novo em instantes.');
     } finally {
       clearTimeout(slowTimer);
       setSlow(false);

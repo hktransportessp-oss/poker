@@ -95,6 +95,18 @@ O build da VPS usa `VITE_API_BASE=same-origin`: a API fica em `/api`, o jogo em 
 ## Variáveis (`/etc/poker.env`)
 `PORT`, `HOST` (127.0.0.1 na VPS), `DB_PATH`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `REGISTRATION_MODE` (off | declared | required), `ALLOWED_ORIGINS` (só se o site ficar em outro domínio). Nunca commite esse arquivo.
 
+### Não consigo entrar como administrador
+
+A conta do administrador é criada **uma vez**, no primeiro boot. Mudar `ADMIN_PASSWORD` depois não troca a senha sozinho.
+Para a senha do arquivo passar a valer (e liberar a conta, encerrando sessões antigas):
+
+```bash
+sudo bash -c 'set -a; . /etc/poker.env; set +a; cd /srv/submundo/current/backend && node scripts/admin-password.mjs'
+sudo systemctl restart poker   # zera o bloqueio de 15 min por 5 senhas erradas
+```
+
+O nome de usuário é o de `ADMIN_USERNAME` (maiúsculas e minúsculas tanto faz). A senha nunca aparece na tela.
+
 ## Login e tentativas erradas
 5 senhas erradas do mesmo IP para a mesma conta (ou 30 de qualquer origem) travam o login dessa conta por 15 minutos (`account_locked`). Reiniciar o servidor zera o contador. Ajustável por `LOGIN_MAX_FAILS`.
 
