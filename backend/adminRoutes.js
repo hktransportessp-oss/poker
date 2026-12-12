@@ -10,6 +10,8 @@ import * as official from './official.js';
 import * as tournaments from './tournaments.js';
 import * as handLog from './handLog.js';
 import * as settings from './settings.js';
+import * as twoFactor from './twoFactor.js';
+import * as mailSettings from './mailSettings.js';
 import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
@@ -64,7 +66,7 @@ export function createAdminRouter(hooks = {}) {
   const targetUser = (id) => db.prepare('SELECT id, username, status FROM users WHERE id = ?').get(String(id || ''));
 
   router.post('/users', (req, res) => {
-    const users = db.prepare('SELECT id, username, status, verification, chips, created_at FROM users ORDER BY created_at DESC').all();
+    const users = db.prepare('SELECT id, username, status, verification, chips, created_at, two_factor AS twoFactor FROM users ORDER BY created_at DESC').all();
     const links = db.prepare('SELECT user_id, room_id FROM room_members').all();
     const byUser = new Map();
     for (const l of links) { if (!byUser.has(l.user_id)) byUser.set(l.user_id, []); byUser.get(l.user_id).push(l.room_id); }
@@ -110,6 +112,39 @@ export function createAdminRouter(hooks = {}) {
     db.prepare("UPDATE users SET status = 'blocked' WHERE id = ?").run(u.id);
     deleteSessionsFor(u.id);
     hooks.onUserBlocked?.(u.id);
+    ok(res);
+  });
+
+  // Envio de e-mail (códigos do cadastro e da verificação em duas etapas). Só o dono. A chave nunca volta para a tela.
+  router.post('/mail-config', (req, res) => res.json(mailSettings.summary()));
+  router.post('/mail-config-save', (req, res) => {
+    const r = mailSettings.save({ provider: String(req.body?.provider || ''), from: req.body?.from, apiKey: req.body?.apiKey }, req.admin.username);
+    if (r.error) return fail(res, r.error);
+    settings.logAudit(req.admin, 'mail_config_saved', { targetType: 'setting', targetId: 'mail_config', targetName: 'Envio de e-mail', detail: { provider: r.provider, from: r.from, keyEnding: r.keyEnding } });
+    ok(res, r);
+  });
+  router.post('/mail-config-clear', (req, res) => {
+    const r = mailSettings.clear();
+    settings.logAudit(req.admin, 'mail_config_cleared', { targetType: 'setting', targetId: 'mail_config', targetName: 'Envio de e-mail' });
+    ok(res, r);
+  });
+  let lastMailTest = 0;
+  router.post('/mail-test', async (req, res) => {
+    if (Date.now() - lastMailTest < 15_000) return fail(res, 'wait', 429);
+    lastMailTest = Date.now();
+    const r = await mailSettings.test(req.body?.to);
+    return r.error ? fail(res, r.error, r.error === 'invalid_email' ? 400 : 503) : ok(res);
+  });
+
+  // Suporte: jogador que perdeu o acesso ao e-mail. Desliga a verificação em duas etapas, encerra as sessões e
+  // esquece os aparelhos lembrados. Só o dono; nunca na conta do admin (essa se recupera pelo terminal da VPS).
+  router.post('/user-2fa-off', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    if (isAdminName(u.username)) return fail(res, 'cannot_change_admin');
+    twoFactor.setOff(u.id);
+    deleteSessionsFor(u.id);
+    settings.logAudit(req.admin, 'two_factor_off', { targetType: 'user', targetId: u.id, targetName: u.username, detail: { by: 'admin' } });
     ok(res);
   });
 

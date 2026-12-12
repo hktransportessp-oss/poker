@@ -7,6 +7,12 @@ export const ERRORS = {
   not_pending: 'Este cadastro já foi tratado.',
   no_identity_data: 'Esta conta não tem dados para conferir.',
   nothing_to_verify: 'Não há nada a conferir nesta conta.',
+  invalid_api_key: 'Chave em formato inválido. A do Resend começa com re_ e a do Brevo com xkeysib-.',
+  invalid_from: 'Remetente inválido. Use "Nome <email@dominio>" ou só o e-mail.',
+  missing_api_key: 'Cole a chave de API.', invalid_provider: 'Escolha o serviço.',
+  email_unavailable: 'Configure o envio de e-mail primeiro.', email_failed: 'O serviço recusou ou não respondeu. Confira a chave e se o domínio está verificado.',
+  email_quota: 'O limite de e-mails do dia acabou.', wait: 'Aguarde alguns segundos antes de testar de novo.',
+  cannot_change_admin: 'A conta do administrador se recupera pelo terminal da VPS (scripts/admin-password.mjs).',
   cannot_block_admin: 'O administrador não pode ser bloqueado.',
   invalid_amount: 'Valor inválido.',
   insufficient_funds: 'O jogador não tem fichas suficientes para essa retirada.',
@@ -232,7 +238,7 @@ export const ACTION_LABEL = {
   table_created: 'Criou mesa', table_updated: 'Alterou mesa', tournament_created: 'Criou torneio', tournament_updated: 'Alterou torneio', tournament_cancelled: 'Cancelou torneio',
   permission_granted: 'Concedeu permissão a', permission_revoked: 'Retirou permissão de', prize_registered: 'Registrou prêmio', prize_paid_simulated: 'Pagou prêmio (simulado)', prize_cancelled: 'Cancelou prêmio',
   bots_enabled: 'Permitiu bots', bots_disabled: 'Desativou bots', manual_approval: 'Aprovação manual de cadastros',
-  notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby',
+  notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby', two_factor_off: 'Desligou a verificação em 2 etapas de', mail_config_saved: 'Salvou o envio de e-mail', mail_config_cleared: 'Apagou a chave de e-mail',
 };
 export function auditText(e) {
   const base = ACTION_LABEL[e.action] || e.action;

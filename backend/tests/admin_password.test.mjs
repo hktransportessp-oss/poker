@@ -24,6 +24,13 @@ test('conta criada antes com outra senha: o comando passa a aceitar a senha do A
   assert.ok(ok.token); assert.equal(ok.isAdmin, true);
 });
 
+test('admin que perdeu o e-mail: o comando de recuperação também desliga a verificação em duas etapas', () => {
+  db.prepare("UPDATE users SET two_factor = 1, two_factor_at = 1 WHERE username = 'Dono'").run();
+  assert.equal(auth.login('Dono', 'senhaNova123', '4.4.4.4').needsTwoFactor, true);
+  assert.equal(auth.resetAdminPassword().ok, true);
+  assert.ok(auth.login('Dono', 'senhaNova123', '5.5.5.5').token);
+});
+
 test('sem conta ainda: o comando cria; senha curta é recusada sem mudar nada', () => {
   db.prepare("DELETE FROM users WHERE username = 'Dono'").run();
   assert.equal(auth.resetAdminPassword().created, true);
