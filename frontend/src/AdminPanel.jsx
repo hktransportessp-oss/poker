@@ -79,7 +79,7 @@ export default function AdminPanel({ onLogout }) {
   const players = users.filter((u) => u.status !== 'pending');
 
   return (
-    <div className="min-h-screen p-4 md:p-8 admin-root" style={{ background: 'var(--bg-gradient)', color: 'var(--text-primary)' }}>
+    <div className="min-h-screen safe-screen admin-root" style={{ background: 'var(--bg-gradient)', color: 'var(--text-primary)' }}>
       <div className="max-w-5xl mx-auto">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">

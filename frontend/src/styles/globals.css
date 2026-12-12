@@ -6,6 +6,12 @@
    Base
    -------------------------------------------------------------------------- */
 :root {
+  /* Áreas seguras do iPhone (relógio/ilha no topo, barra home embaixo). O app usa a tela inteira
+     (viewport-fit=cover + barra de status transparente), então cada tela precisa desviar delas. */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
   --bg-gradient: radial-gradient(ellipse at 50% -10%, #17203a 0%, #0b0f1c 45%, #06080f 100%);
   --accent: #d4af37;
   --font-body: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -604,7 +610,7 @@ body {
   .admin-root button, .admin-root select, .admin-root input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }
   .admin-root input, .admin-root select, .admin-root textarea { font-size: 16px; }
 }
-html, body { max-width: 100%; overflow-x: hidden; touch-action: manipulation; }
+html, body { max-width: 100%; overflow-x: hidden; overflow-x: clip; touch-action: manipulation; }
 
 /* Valor impresso na ficha de cima (cor + número, para não depender só da cor) */
 .chip-denom {
@@ -949,3 +955,29 @@ html.a11y-contrast .suit-red { color: #ff4d4d !important; }
 html.a11y-reduce-motion *, html.a11y-reduce-motion *::before, html.a11y-reduce-motion *::after {
   animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
 }
+
+/* ===== Áreas seguras (iPhone com o app instalado) =====
+   Telas comuns: o conteúdo começa abaixo do relógio e termina acima da barra home. */
+.safe-screen {
+  padding-top: calc(16px + var(--sat)); padding-bottom: calc(16px + var(--sab));
+  padding-left: max(16px, var(--sal)); padding-right: max(16px, var(--sar));
+}
+@media (min-width: 768px) {
+  .safe-screen { padding-top: calc(24px + var(--sat)); padding-bottom: calc(24px + var(--sab)); padding-left: max(24px, var(--sal)); padding-right: max(24px, var(--sar)); }
+}
+/* No celular, o topo do salão (saldo, carteira, mensagens e menu) fica sempre visível ao rolar. */
+@media (max-width: 767px) {
+  .safe-screen .lobby-header {
+    position: sticky; top: 0; z-index: 30;
+    margin: calc(-16px - var(--sat)) calc(-1 * max(16px, var(--sar))) 20px calc(-1 * max(16px, var(--sal)));
+    padding: calc(8px + var(--sat)) max(16px, var(--sar)) 8px max(16px, var(--sal));
+    background: rgba(8, 10, 16, .88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--panel-border);
+  }
+}
+/* Janelas (carteira, cadastro, ajuda…): nunca por baixo do relógio nem da barra home. */
+.fixed.inset-0.p-3, .fixed.inset-0.p-4 {
+  padding-top: max(12px, calc(8px + var(--sat))); padding-bottom: max(12px, calc(8px + var(--sab)));
+  padding-left: max(12px, var(--sal)); padding-right: max(12px, var(--sar));
+}
+.fixed.inset-0.p-3 > *, .fixed.inset-0.p-4 > * { max-height: 100% !important; }
