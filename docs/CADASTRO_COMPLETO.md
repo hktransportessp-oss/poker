@@ -23,7 +23,7 @@ Contas antigas também completam tudo por "Meu cadastro", inclusive nome, CPF e 
 ## Envio dos códigos
 | Variável | Para que serve |
 |---|---|
-| `MESSAGING_MODE` | `log` (padrão fora de produção): o código vai para o log e aparece na tela de teste. `webhook`: POST em `MESSAGING_WEBHOOK_URL` com `{channel: 'email'|'sms', to, subject, text}`, assinado em `x-signature` com `MESSAGING_WEBHOOK_SECRET`. Serve para ligar Resend, SendGrid, Zenvia, Twilio etc. `off`: não envia (padrão em produção até configurar). |
+| `MESSAGING_MODE` | `log` (padrão fora de produção): o código vai para o log e aparece na tela de teste. `webhook`: POST em `MESSAGING_WEBHOOK_URL` com `{channel: 'email'|'sms', to, subject, text}`, assinado em `x-signature` com `MESSAGING_WEBHOOK_SECRET`. Serve para ligar Resend, SendGrid, Zenvia, Twilio etc. `resend` ou `brevo`: e-mail direto pela API (veja `docs/VERIFICACAO_EM_DUAS_ETAPAS.md`; SMS nesses modos não sai). `off`: não envia (padrão em produção até configurar). |
 
 ## Documentos
 - As imagens são aceitas só em JPG, PNG ou WEBP (10 KB a 5 MB). O tipo é conferido pelo conteúdo, não pelo nome do arquivo.
