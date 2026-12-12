@@ -159,6 +159,39 @@ function RakePanel() {
   );
 }
 
+/** Pix do Asaas: QR Code, copia e cola e acompanhamento até o pagamento chegar. */
+function PixPayment({ payment, post, onDone }) {
+  const [pix, setPix] = useState(payment.pix || null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let off = false; let first = !payment.pix?.image;
+    const tick = async () => {
+      const d = await post('purchases/status', { paymentId: payment.id, withQr: first }).catch(() => null);
+      first = false;
+      if (off || !d?.payment) return;
+      if (d.payment.pix) setPix((cur) => ({ ...d.payment.pix, image: d.payment.pix.image || cur?.image || null }));
+      if (d.payment.status === 'credited' || d.payment.status === 'paid') onDone('Pix recebido. Suas fichas foram creditadas.');
+      else if (d.payment.status === 'failed') onDone(d.payment.failReason === 'expired' ? 'Este Pix venceu sem pagamento. Gere outro quando quiser.' : 'Este Pix não foi concluído. Nada foi cobrado.');
+    };
+    const t = setInterval(tick, 4000);
+    if (first) tick();
+    return () => { off = true; clearInterval(t); };
+  }, [payment.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(pix.payload); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { setCopied(false); }
+  };
+  if (!pix?.payload) return <p className="text-sm mt-2" role="status">Gerando o QR Code do Pix…</p>;
+  return (
+    <div className="mt-2 space-y-2" data-testid="pix-payment">
+      {pix.image && <img src={`data:image/png;base64,${pix.image}`} alt="QR Code do Pix" width="200" height="200" className="mx-auto rounded-lg" style={{ background: '#fff', padding: 6 }} data-testid="pix-qr" />}
+      <label className="block text-xs" style={{ color: 'var(--text-muted)' }} htmlFor="pix-code">Pix copia e cola</label>
+      <textarea id="pix-code" readOnly value={pix.payload} rows={3} className="w-full rounded-lg p-2 text-xs" style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)', wordBreak: 'break-all' }} onFocus={(e) => e.target.select()} data-testid="pix-code" />
+      <button className="w-full" style={btnStyle(true)} onClick={copy} data-testid="pix-copy">{copied ? 'Código copiado' : 'Copiar código Pix'}</button>
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }} role="status">Pague no app do seu banco. Esta tela confirma sozinha quando o Pix chegar{pix.expiresAt ? ` (vale até ${String(pix.expiresAt).slice(8, 10)}/${String(pix.expiresAt).slice(5, 7)} às ${String(pix.expiresAt).slice(11, 16)})` : ''}.</p>
+    </div>
+  );
+}
+
 export default function LedgerModal({ onClose, onBalance, initialTab }) {
   const [tab, setTab] = useState(initialTab === 'purchased' ? 'purchased' : 'training');
   const [wallets, setWallets] = useState(null);
@@ -277,7 +310,7 @@ export default function LedgerModal({ onClose, onBalance, initialTab }) {
                   <p className="text-sm mb-3" style={{ color: '#e6b84a' }} role="alert">Não foi possível consultar o saldo agora. Suas fichas estão guardadas; tente de novo em instantes. <button className="underline" onClick={loadWallets}>Tentar de novo</button></p>
                 )}
                 {pu.enabled && !pu.purchasesOpen && <p className="text-sm mb-3" style={{ color: 'var(--text-muted)' }} data-testid="purchases-closed">A compra de fichas ainda não está disponível.</p>}
-                {pu.enabled && pu.purchasesOpen && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
+                {pu.enabled && pu.purchasesOpen && pu.paymentsTest && <p className="text-xs mb-3" style={{ color: '#e6b84a' }} data-testid="purchases-sandbox">Ambiente de teste: nenhuma cobrança real é feita.</p>}
                 <div className="flex gap-2 mb-3">
                   <button className="flex-1" style={btnStyle(true, !pu.purchasesOpen)} disabled={!pu.purchasesOpen} onClick={() => { if (!buying) loadWallets(); setBuying((b) => !b); setPicked(null); setMsg(''); }} aria-expanded={buying} data-testid="wallet-buy">Comprar fichas</button>
                   <button className="flex-1" style={btnStyle(false, !pu.enabled)} disabled={!pu.enabled} onClick={() => setWithdrawing((w) => !w)} aria-expanded={withdrawing} data-testid="wallet-withdraw">Sacar</button>
@@ -303,7 +336,9 @@ export default function LedgerModal({ onClose, onBalance, initialTab }) {
                           <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Preço a pagar</dt><dd className="font-bold" data-testid="purchase-confirm-price">{brl(picked.cents)}</dd></div>
                           <div className="flex justify-between gap-3"><dt style={{ color: 'var(--text-muted)' }}>Carteira que recebe</dt><dd className="font-bold" data-testid="purchase-confirm-wallet">Fichas compradas</dd></div>
                         </dl>
-                        <p className="text-xs mb-3" style={{ color: '#e6b84a' }}>Ambiente de teste: nenhuma cobrança real é feita.</p>
+                        {pu.paymentsTest
+                          ? <p className="text-xs mb-3" style={{ color: '#e6b84a' }}>Ambiente de teste: nenhuma cobrança real é feita.</p>
+                          : <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>Pagamento por Pix. As fichas entram assim que o banco confirmar.</p>}
                         <div className="flex gap-2">
                           <button className="flex-1" style={btnStyle(false)} onClick={() => setPicked(null)} data-testid="purchase-confirm-back">Voltar</button>
                           <button className="flex-1" style={btnStyle(true)} onClick={() => startPurchase(picked)} data-testid="purchase-confirm-ok">Confirmar compra</button>
@@ -316,7 +351,9 @@ export default function LedgerModal({ onClose, onBalance, initialTab }) {
                   <div className="rounded-xl p-3 mb-3" style={{ background: 'rgba(230,184,74,0.1)', border: '1px solid #e6b84a' }} data-testid="payment-pending">
                     <div className="font-semibold">Aguardando pagamento</div>
                     <div className="text-sm" style={{ color: 'var(--text-muted)' }}>{num(payment.chips)} fichas · {brl(payment.amountCents)}</div>
-                    <button className="w-full mt-2" style={btnStyle(true)} onClick={confirmSandbox} data-testid="payment-sandbox-confirm">Simular pagamento (teste)</button>
+                    {payment.provider === 'asaas'
+                      ? <PixPayment payment={payment} post={post} onDone={(text) => { setMsg(text); setPayment(null); loadWallets(); loadRows('purchased'); }} />
+                      : <button className="w-full mt-2" style={btnStyle(true)} onClick={confirmSandbox} data-testid="payment-sandbox-confirm">Simular pagamento (teste)</button>}
                   </div>
                 )}
                 {msg && <p role="status" className="text-sm mb-2" style={{ color: 'var(--accent)' }}>{msg}</p>}
