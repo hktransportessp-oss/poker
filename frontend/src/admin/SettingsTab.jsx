@@ -2,6 +2,54 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { LedgerList } from '../components/LedgerModal.jsx';
 import { ERRORS, api, panel, input, btn, fmtDate, STATUS, VERIF, VerifBadge, IdentityLine, Badge, HINTS, useSection, SectionState, fmtTime, botLine, SummaryBar, parseReais, brl, centsToInput, num, WALLET_PT, FIELD_PT, fmtChange, ACTION_LABEL, auditText } from './shared.jsx';
 
+/** Envio de e-mail: o dono cola a chave do Resend ou do Brevo. A chave nunca volta para a tela. */
+function MailSettings({ run }) {
+  const [cfg, setCfg] = useState(null);
+  const [provider, setProvider] = useState('resend');
+  const [from, setFrom] = useState('Submundo Poker <nao-responda@mail.submundopoker.tech>');
+  const [key, setKey] = useState('');
+  const [to, setTo] = useState('');
+  const load = useCallback(() => api('mail-config').then((d) => { setCfg(d); if (d.provider) setProvider(d.provider); if (d.from) setFrom(d.from); }).catch(() => {}), []);
+  useEffect(() => { load(); }, [load]);
+  if (!cfg) return null;
+  const save = () => run(async () => { await api('mail-config-save', { provider, from, apiKey: key }); setKey(''); await load(); }, 'Envio de e-mail salvo.');
+  const test = () => run(() => api('mail-test', { to }), `E-mail de teste enviado para ${to}. Confira a caixa de entrada e o spam.`);
+  const clear = () => window.confirm('Apagar a chave salva? Os códigos por e-mail param de sair até você colar outra.') && run(async () => { await api('mail-config-clear'); await load(); }, 'Chave apagada.');
+  const field = { ...input, minHeight: 44 };
+  return (
+    <div className="rounded-xl p-4" style={panel} data-testid="mail-settings">
+      <h3 className="font-bold text-sm mb-1" style={{ color: 'var(--accent)' }}>Envio de e-mail</h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+        Usado nos códigos de confirmação do cadastro e da verificação em duas etapas.{' '}
+        {cfg.source === 'env' ? <strong>Definido no arquivo de configuração do servidor ({cfg.envMode}); o que for salvo aqui só vale se ele for removido.</strong>
+          : cfg.source === 'panel' ? <>Em uso: <strong>{cfg.provider === 'brevo' ? 'Brevo' : 'Resend'}</strong>, chave terminada em <strong>{cfg.keyEnding}</strong>.</>
+            : <strong>Ainda não configurado.</strong>}
+      </p>
+      <label className="block text-xs mb-1" htmlFor="mail-provider">Serviço</label>
+      <select id="mail-provider" className="w-full rounded-lg px-3 text-sm mb-2" style={field} value={provider} onChange={(e) => setProvider(e.target.value)} data-testid="mail-provider">
+        <option value="resend">Resend (grátis: 100 por dia)</option>
+        <option value="brevo">Brevo (grátis: 300 por dia)</option>
+      </select>
+      <label className="block text-xs mb-1" htmlFor="mail-from">Remetente</label>
+      <input id="mail-from" className="w-full rounded-lg px-3 text-sm mb-2" style={field} value={from} onChange={(e) => setFrom(e.target.value)} autoComplete="off" data-testid="mail-from" />
+      <label className="block text-xs mb-1" htmlFor="mail-key">Chave de API {cfg.keyEnding && cfg.provider === provider ? '(deixe vazio para manter a atual)' : ''}</label>
+      <input id="mail-key" type="password" className="w-full rounded-lg px-3 text-sm mb-1" style={field} value={key} onChange={(e) => setKey(e.target.value.trim())}
+        placeholder={provider === 'brevo' ? 'xkeysib-…' : 're_…'} autoComplete="off" spellCheck={false} data-testid="mail-key" />
+      <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>Fica guardada cifrada no servidor e nunca aparece de novo aqui.</p>
+      <div className="flex gap-2 flex-wrap">
+        <button className="px-4 rounded-lg text-sm font-semibold flex-1" style={{ ...btn('primary'), minHeight: 44 }} onClick={save} data-testid="mail-save">Salvar</button>
+        {cfg.source === 'panel' && <button className="px-4 rounded-lg text-sm" style={{ ...btn('ghost'), minHeight: 44 }} onClick={clear}>Apagar chave</button>}
+      </div>
+      {cfg.available && (
+        <div className="flex gap-2 mt-3">
+          <input type="email" className="flex-1 min-w-0 rounded-lg px-3 text-sm" style={field} value={to} onChange={(e) => setTo(e.target.value)} placeholder="seu@email.com" aria-label="E-mail para o teste" data-testid="mail-test-to" />
+          <button className="px-4 rounded-lg text-sm font-semibold shrink-0 whitespace-nowrap" style={{ ...btn("ghost"), minHeight: 44 }} disabled={!to} onClick={test} data-testid="mail-test">Testar envio</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SettingsTab({ run }) {
   const cfg = useSection('settings', (r) => r, 15000);
   const audit = useSection('audit', (r) => r.entries, 15000);
@@ -27,6 +75,8 @@ export function SettingsTab({ run }) {
             Verificação de maioridade em uso: <strong>{{ off: 'sem pergunta de idade', declared: 'data de nascimento (18+)', required: 'dados cadastrais completos' }[c?.registrationMode] || '—'}</strong>. Esta opção é definida no servidor e não muda ao alternar a aprovação manual.
           </p>
         </div>
+
+        <MailSettings run={run} />
 
         <div className="rounded-xl p-4" style={panel}>
           <h3 className="font-bold text-sm mb-2" style={{ color: 'var(--accent)' }}>Sala pública</h3>

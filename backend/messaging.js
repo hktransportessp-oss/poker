@@ -13,8 +13,22 @@
 // Resend e Brevo só mandam e-mail: SMS nesses modos responde 'sms_not_supported'.
 import crypto from 'node:crypto';
 
+// Serviço configurado pelo dono no painel (mailSettings.js). Só vale quando MESSAGING_MODE não está no arquivo de configuração.
+let panelProvider = null;
+export function setPanelProvider(fn) { panelProvider = fn; }
+
 export function messagingConfig(env = process.env) {
   const production = env.NODE_ENV === 'production';
+  if (!env.MESSAGING_MODE && env === process.env && panelProvider) {
+    const p = panelProvider();
+    if (p) {
+      return {
+        mode: p.provider, production, url: '', secret: '', exposeDevCode: false, from: p.from,
+        resendKey: p.provider === 'resend' ? p.key : '', brevoKey: p.provider === 'brevo' ? p.key : '',
+        resendUrl: env.RESEND_API_URL || 'https://api.resend.com/emails', brevoUrl: env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email',
+      };
+    }
+  }
   const mode = ['log', 'webhook', 'off', 'resend', 'brevo'].includes(env.MESSAGING_MODE) ? env.MESSAGING_MODE : (production ? 'off' : 'log');
   return {
     mode, production, url: env.MESSAGING_WEBHOOK_URL || '', secret: env.MESSAGING_WEBHOOK_SECRET || '', exposeDevCode: mode === 'log' && !production,

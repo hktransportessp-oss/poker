@@ -146,3 +146,44 @@ test('Resend e Brevo: chamada certa, sem SMS, cota e falha viram erro claro', as
   const down = async () => { throw new Error('rede'); };
   assert.equal((await sendMessage({ channel: 'email', to: 'a@b.com', subject: 'S', text: 'T' }, { env: resend, fetchImpl: down })).error, 'messaging_failed');
 });
+
+test('painel: dono cola a chave do Resend; fica cifrada, nunca volta para a tela e o envio de teste usa a chave', async () => {
+  const http = await import('node:http');
+  const fs = await import('node:fs');
+  const got = [];
+  const fake = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"id":"x"}'); }); });
+  await new Promise((r) => fake.listen(0, r));
+  const srv = await startServer({ env: { REGISTRATION_MODE: 'off', MESSAGING_MODE: '', RESEND_API_URL: `http://localhost:${fake.address().port}/emails` } });
+  const KEY = 're_TesteDoPainel_1234567890abcdWXYZ';
+  try {
+    const adm = (await srv.api('/login', { username: 'Dono', password: 'senhaAdmin1' })).token;
+    assert.equal((await srv.api('/admin/mail-config', { token: adm })).source, 'none');
+    assert.equal((await srv.api('/admin/mail-config-save', { token: adm, provider: 'resend', from: 'Submundo Poker <nao-responda@mail.submundopoker.tech>', apiKey: 'chave-errada' })).error, 'invalid_api_key');
+    assert.equal((await srv.api('/admin/mail-config-save', { token: adm, provider: 'resend', from: 'sem email', apiKey: KEY })).error, 'invalid_from');
+    const s = await srv.api('/admin/mail-config-save', { token: adm, provider: 'resend', from: 'Submundo Poker <nao-responda@mail.submundopoker.tech>', apiKey: KEY });
+    assert.equal(s.ok, true); assert.equal(s.source, 'panel'); assert.equal(s.keyEnding, 'WXYZ'); assert.equal(s.available, true);
+    const view = await srv.api('/admin/mail-config', { token: adm });
+    assert.ok(!JSON.stringify(view).includes(KEY.slice(0, 20)), 'a chave não volta para a tela');
+    // salvar de novo sem chave mantém a atual
+    assert.equal((await srv.api('/admin/mail-config-save', { token: adm, provider: 'resend', from: 'nao-responda@mail.submundopoker.tech' })).keyEnding, 'WXYZ');
+    assert.equal((await srv.api('/admin/mail-config-save', { token: adm, provider: 'brevo', from: 'nao-responda@mail.submundopoker.tech' })).error, 'missing_api_key');
+    // teste de envio sai pelo Resend com a chave
+    assert.equal((await srv.api('/admin/mail-test', { token: adm, to: 'dono@exemplo.com' })).ok, true);
+    assert.equal(got.length, 1);
+    assert.equal(got[0].auth, `Bearer ${KEY}`);
+    assert.deepEqual(got[0].body.to, ['dono@exemplo.com']);
+    assert.equal(got[0].body.from, 'nao-responda@mail.submundopoker.tech');
+    assert.equal((await srv.api('/admin/mail-test', { token: adm, to: 'dono@exemplo.com' })).status, 429, 'um teste a cada 15 s');
+    // não está em texto no banco nem no log; jogador comum não acessa
+    for (const f of [srv.db, `${srv.db}-wal`]) if (fs.existsSync(f)) assert.ok(!fs.readFileSync(f).includes(KEY), `chave em texto em ${f}`);
+    assert.ok(!srv.log().includes(KEY));
+    await srv.api('/register', { username: 'Curioso', password: 'senha12345', avatar: 'sombra' });
+    const cur = (await srv.api('/admin/users', { token: adm })).users.find((u) => u.username === 'Curioso');
+    await srv.api('/admin/approve', { token: adm, userId: cur.id, roomIds: [] });
+    const t = (await srv.api('/login', { username: 'Curioso', password: 'senha12345' })).token;
+    assert.equal((await srv.api('/admin/mail-config', { token: t })).status, 403);
+    // com o painel configurado, a verificação em duas etapas fica disponível
+    assert.equal((await srv.api('/account/2fa/status', { token: t })).available, true);
+    assert.equal((await srv.api('/admin/mail-config-clear', { token: adm })).source, 'none');
+  } finally { await srv.stop(); fake.close(); }
+});

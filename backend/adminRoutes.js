@@ -11,6 +11,7 @@ import * as tournaments from './tournaments.js';
 import * as handLog from './handLog.js';
 import * as settings from './settings.js';
 import * as twoFactor from './twoFactor.js';
+import * as mailSettings from './mailSettings.js';
 import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
@@ -112,6 +113,27 @@ export function createAdminRouter(hooks = {}) {
     deleteSessionsFor(u.id);
     hooks.onUserBlocked?.(u.id);
     ok(res);
+  });
+
+  // Envio de e-mail (códigos do cadastro e da verificação em duas etapas). Só o dono. A chave nunca volta para a tela.
+  router.post('/mail-config', (req, res) => res.json(mailSettings.summary()));
+  router.post('/mail-config-save', (req, res) => {
+    const r = mailSettings.save({ provider: String(req.body?.provider || ''), from: req.body?.from, apiKey: req.body?.apiKey }, req.admin.username);
+    if (r.error) return fail(res, r.error);
+    settings.logAudit(req.admin, 'mail_config_saved', { targetType: 'setting', targetId: 'mail_config', targetName: 'Envio de e-mail', detail: { provider: r.provider, from: r.from, keyEnding: r.keyEnding } });
+    ok(res, r);
+  });
+  router.post('/mail-config-clear', (req, res) => {
+    const r = mailSettings.clear();
+    settings.logAudit(req.admin, 'mail_config_cleared', { targetType: 'setting', targetId: 'mail_config', targetName: 'Envio de e-mail' });
+    ok(res, r);
+  });
+  let lastMailTest = 0;
+  router.post('/mail-test', async (req, res) => {
+    if (Date.now() - lastMailTest < 15_000) return fail(res, 'wait', 429);
+    lastMailTest = Date.now();
+    const r = await mailSettings.test(req.body?.to);
+    return r.error ? fail(res, r.error, r.error === 'invalid_email' ? 400 : 503) : ok(res);
   });
 
   // Suporte: jogador que perdeu o acesso ao e-mail. Desliga a verificação em duas etapas, encerra as sessões e

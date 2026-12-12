@@ -287,3 +287,19 @@ export function review(userId, decision, byName, reason = '') {
   }
   return { ok: true };
 }
+
+// ---------------------------------------------------------------- segredos de configuração
+
+/** Cifra um segredo curto (chave de API do serviço de e-mail) com a mesma chave dos documentos. */
+export function sealSecret(text) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', encKey(), iv);
+  const enc = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64');
+}
+export function openSecret(sealed) {
+  const b = Buffer.from(String(sealed), 'base64');
+  const d = crypto.createDecipheriv('aes-256-gcm', encKey(), b.subarray(0, 12));
+  d.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+}

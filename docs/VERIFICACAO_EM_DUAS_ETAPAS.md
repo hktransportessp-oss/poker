@@ -32,7 +32,25 @@ pede um código de 6 dígitos mandado ao e-mail confirmado da conta. Só a senha
 - **Serviço fora do ar ou cota do dia esgotada:** quem já tem a verificação ligada vê um aviso claro. Aparelhos lembrados
   continuam entrando normalmente.
 
-## Configurar o envio de e-mail (grátis)
+## Configurar o envio de e-mail pelo painel (sem terminal)
+
+1. No Resend, crie a chave: **API Keys → Create API Key**, permissão **Sending access**. Toque em copiar.
+2. No Submundo, abra **Painel admin → Configurações → Envio de e-mail** e preencha:
+   - **Serviço:** Resend;
+   - **Remetente:** `Submundo Poker <nao-responda@mail.submundopoker.tech>`, que é o domínio verificado no Resend;
+   - **Chave de API:** cole a chave e toque em **Salvar**.
+3. Ponha seu e-mail e toque em **Testar envio**.
+
+Como a chave fica guardada:
+- cifrada no banco (AES-256-GCM, a mesma chave `KYC_ENC_KEY` dos documentos do cadastro);
+- nunca volta para a tela, que mostra só os 4 últimos caracteres;
+- nunca vai para o log;
+- só o dono acessa a seção;
+- salvar e apagar ficam no histórico de ações, sem a chave.
+
+Se `MESSAGING_MODE` estiver definido no `/etc/poker.env`, o arquivo vale e o painel avisa isso.
+
+## Configurar o envio de e-mail pelo arquivo do servidor (grátis)
 
 Os dois serviços abaixo têm plano gratuito. Escolha **um** e coloque as variáveis só em `/etc/poker.env` (nunca no Git).
 
@@ -67,11 +85,12 @@ servem para os códigos de confirmação do cadastro completo.
 | `POST /api/account/2fa/confirm` | `{ purpose, code }` → liga ou desliga. |
 | `POST /api/account/2fa/forget-devices` | Esquece os aparelhos lembrados. |
 | `POST /api/admin/user-2fa-off` | Dono: desliga para um jogador e encerra as sessões dele. |
+| `POST /api/admin/mail-config` / `mail-config-save` / `mail-config-clear` / `mail-test` | Dono: envio de e-mail pelo painel. |
 
 ## Arquivos
 
 - `backend/twoFactor.js`: códigos, desafios de login e aparelhos lembrados.
-- `backend/messaging.js`: modos `resend` e `brevo`.
+- `backend/messaging.js`: modos `resend` e `brevo`. `backend/mailSettings.js`: chave salva pelo painel (cifrada).
 - Banco: migração v18, com as tabelas `login_challenges`, `trusted_devices` e `two_factor_codes` e a coluna
   `users.two_factor`.
 - `frontend/src/components/LoginCode.jsx` (tela do código), `AccountModal.jsx` (ligar e desligar) e
