@@ -10,6 +10,7 @@ import * as official from './official.js';
 import * as tournaments from './tournaments.js';
 import * as handLog from './handLog.js';
 import * as settings from './settings.js';
+import * as twoFactor from './twoFactor.js';
 import * as packages from './packages.js';
 import * as perms from './permissions.js';
 import * as finance from './finance.js';
@@ -64,7 +65,7 @@ export function createAdminRouter(hooks = {}) {
   const targetUser = (id) => db.prepare('SELECT id, username, status FROM users WHERE id = ?').get(String(id || ''));
 
   router.post('/users', (req, res) => {
-    const users = db.prepare('SELECT id, username, status, verification, chips, created_at FROM users ORDER BY created_at DESC').all();
+    const users = db.prepare('SELECT id, username, status, verification, chips, created_at, two_factor AS twoFactor FROM users ORDER BY created_at DESC').all();
     const links = db.prepare('SELECT user_id, room_id FROM room_members').all();
     const byUser = new Map();
     for (const l of links) { if (!byUser.has(l.user_id)) byUser.set(l.user_id, []); byUser.get(l.user_id).push(l.room_id); }
@@ -110,6 +111,18 @@ export function createAdminRouter(hooks = {}) {
     db.prepare("UPDATE users SET status = 'blocked' WHERE id = ?").run(u.id);
     deleteSessionsFor(u.id);
     hooks.onUserBlocked?.(u.id);
+    ok(res);
+  });
+
+  // Suporte: jogador que perdeu o acesso ao e-mail. Desliga a verificação em duas etapas, encerra as sessões e
+  // esquece os aparelhos lembrados. Só o dono; nunca na conta do admin (essa se recupera pelo terminal da VPS).
+  router.post('/user-2fa-off', (req, res) => {
+    const u = targetUser(req.body.userId);
+    if (!u) return fail(res, 'user_not_found', 404);
+    if (isAdminName(u.username)) return fail(res, 'cannot_change_admin');
+    twoFactor.setOff(u.id);
+    deleteSessionsFor(u.id);
+    settings.logAudit(req.admin, 'two_factor_off', { targetType: 'user', targetId: u.id, targetName: u.username, detail: { by: 'admin' } });
     ok(res);
   });
 

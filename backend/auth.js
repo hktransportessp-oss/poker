@@ -5,6 +5,7 @@ import { isAdminName, ADMIN_USERNAME, ADMIN_PASSWORD } from './config.js';
 import { permissionsOf } from './permissions.js';
 import { registrationMode, validateBirthDate, validateCpf, normalizeFullName, cpfHash, maskCpf, BLOCKING_VERIFICATION, todaySP, validateEmail, validatePhone, validateAddress, validateDeclarations } from './registration.js';
 import * as kyc from './kyc.js';
+import * as twoFactor from './twoFactor.js';
 import { verifyIdentity } from './datavalid.js';
 import { manualApproval, publicRoomId } from './settings.js';
 import { addMember } from './rooms.js';
@@ -221,7 +222,31 @@ function noteLoginFail(name, ip, now) {
 }
 const clearLoginFails = (name, ip) => fails.delete(failKey(name, ip));
 
-export function login(username, password, ip = '') {
+/** Sessão aberta e dados de quem entrou (depois da senha e, se ligada, da verificação por e-mail). */
+function loginPayload(user) {
+  joinPublicRoom(user.id);
+  const isAdmin = isAdminName(user.username);
+  return { token: createSession(user.id), userId: user.id, username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
+}
+
+/** Mesmas travas do login (aprovação, bloqueio, conferência cadastral). Devolve o erro ou null. */
+function accessError(user) {
+  if (!user) return 'invalid_credentials';
+  if (user.status === 'pending') return 'pending_approval';
+  if (user.status === 'blocked') return 'blocked';
+  if (BLOCKING_VERIFICATION.has(user.verification) && user.kyc_profile !== 'complete') return user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending';
+  return null;
+}
+
+/** Segunda etapa conferida (twoFactor.verifyLogin): confere as travas de novo e abre a sessão. */
+export function finishTwoFactorLogin(userId) {
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  const e = accessError(user);
+  if (e) return { error: e };
+  return loginPayload(user);
+}
+
+export function login(username, password, ip = '', { trustToken } = {}) {
   const now = Date.now();
   const nameKey = String(username || '').trim();
   const wait = loginLocked(nameKey, ip, now);
@@ -232,14 +257,13 @@ export function login(username, password, ip = '') {
                   : (hashPassword('x'), false);
   if (!ok) { noteLoginFail(nameKey, ip, now); return { error: 'invalid_credentials' }; }
   clearLoginFails(nameKey, ip);
-  if (user.status === 'pending') return { error: 'pending_approval' };
-  if (user.status === 'blocked') return { error: 'blocked' };
   // Aprovação do admin e verificação cadastral são coisas separadas: o acesso exige as duas.
   // cadastro completo: entra mesmo com a conferência pendente; o dinheiro é que fica travado até completar (kyc.moneyReady)
-  if (BLOCKING_VERIFICATION.has(user.verification) && user.kyc_profile !== 'complete') return { error: user.verification === 'divergent' ? 'verification_divergent' : 'verification_pending' };
-  joinPublicRoom(user.id);
-  const isAdmin = isAdminName(user.username);
-  return { token: createSession(user.id), userId: user.id, username: user.username, chips: user.chips, isAdmin, adminPermissions: isAdmin ? [] : permissionsOf(user.id) };
+  const e = accessError(user);
+  if (e) return { error: e };
+  // Verificação em duas etapas ligada: sem aparelho lembrado, a sessão só abre depois do código mandado por e-mail.
+  if (user.two_factor === 1 && !twoFactor.trusted(user.id, trustToken)) return { needsTwoFactor: true, userId: user.id };
+  return loginPayload(user);
 }
 
 export function userFromToken(token) {
@@ -263,6 +287,7 @@ export function resetAdminPassword() {
   if (!u) { ensureAdminAccount(); return { ok: true, created: true, username: ADMIN_USERNAME }; }
   db.prepare("UPDATE users SET password_hash = ?, status = 'approved' WHERE id = ?").run(hashPassword(ADMIN_PASSWORD), u.id);
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  twoFactor.setOff(u.id); // recuperação pelo terminal da VPS: quem perdeu o e-mail também precisa conseguir entrar
   return { ok: true, created: false, username: u.username };
 }
 

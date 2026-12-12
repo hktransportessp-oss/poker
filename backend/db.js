@@ -579,3 +579,25 @@ db.exec(`
   seed.run('bj-compartilhada', 'Compartilhada', 'shared', 5, 10, 1000, 2, t, t);
 }
 db.exec('PRAGMA user_version = 17;');
+
+// v18: verificação em duas etapas por e-mail. Conta com two_factor = 1 pede, depois da senha, um código de 6 dígitos
+// mandado ao e-mail confirmado. Aparelho lembrado (trusted_devices) pula o código por 30 dias. Os códigos e os tokens
+// ficam só como hash. (A versão só sobe: se outra migração já marcou um número maior, ele fica.)
+addColumn('users', 'two_factor', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'two_factor_at', 'INTEGER');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS login_challenges (
+    id_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, sends INTEGER NOT NULL DEFAULT 1, sent_at INTEGER NOT NULL, ip TEXT, created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_login_challenges_user ON login_challenges(user_id, created_at);
+  CREATE TABLE IF NOT EXISTS trusted_devices (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_trusted_devices_user ON trusted_devices(user_id);
+  CREATE TABLE IF NOT EXISTS two_factor_codes (
+    user_id TEXT NOT NULL, purpose TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL, PRIMARY KEY (user_id, purpose)
+  );
+`);
+if (db.prepare('PRAGMA user_version').get().user_version < 18) db.exec('PRAGMA user_version = 18;');

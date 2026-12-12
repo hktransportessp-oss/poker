@@ -123,6 +123,8 @@ export function setContact(userId, { email, phone }) {
     const e = validateEmail(email); if (e.error) return { ...e, field: 'email' };
     if (db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').get(e.email, userId)) return { error: 'email_taken', field: 'email' };
     const cur = user(userId).email;
+    // Com a verificação em duas etapas ligada, o código vai para este e-mail: trocar exige desligar antes (com código no atual).
+    if (cur !== e.email && db.prepare('SELECT two_factor FROM users WHERE id = ?').get(userId)?.two_factor === 1) return { error: 'two_factor_email_locked', field: 'email' };
     if (cur !== e.email) db.prepare('UPDATE users SET email = ?, email_verified_at = NULL WHERE id = ?').run(e.email, userId);
     out.email = maskEmail(e.email);
   }

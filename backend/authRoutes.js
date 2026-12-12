@@ -1,6 +1,7 @@
 // backend/authRoutes.js
 import express from 'express';
-import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar, correctIdentity, retryVerification } from './auth.js';
+import { register, login, logout, userFromToken, rateLimit, avatarOf, setAvatar, correctIdentity, retryVerification, finishTwoFactorLogin } from './auth.js';
+import * as twoFactor from './twoFactor.js';
 import { registrationMode } from './registration.js';
 import { createAdminRouter } from './adminRoutes.js';
 import * as tournaments from './tournaments.js';
@@ -52,10 +53,28 @@ export function createAuthRouter(hooks = {}) {
     });
     res.status(r.error ? (r.error === 'invalid_credentials' ? 401 : r.error === 'cpf_taken' ? 409 : 400) : 200).json(r);
   });
-  router.post('/login', rateLimit(10, 60_000), (req, res) => {
-    const r = login(req.body?.username, req.body?.password, req.ip);
-    if (r.userId) { try { security.recordSeen({ userId: r.userId, ip: req.ip, deviceId: req.body?.device }); pwa.touchUser(r.userId); } catch { /* não impede o login */ } }
+  const loginOk = (req, r) => { try { security.recordSeen({ userId: r.userId, ip: req.ip, deviceId: req.body?.device }); pwa.touchUser(r.userId); } catch { /* não impede o login */ } };
+  router.post('/login', rateLimit(10, 60_000), async (req, res) => {
+    const r = login(req.body?.username, req.body?.password, req.ip, { trustToken: typeof req.body?.trustToken === 'string' ? req.body.trustToken : undefined });
+    if (r.needsTwoFactor) {
+      // senha certa: a sessão só abre com o código do e-mail
+      const c = await twoFactor.startLogin(r.userId, req.ip);
+      return res.status(c.error ? 503 : 200).json(c);
+    }
+    if (r.userId) loginOk(req, r);
     res.status(r.error === 'account_locked' ? 429 : r.error ? 401 : 200).json(r);
+  });
+  router.post('/login/code', rateLimit(15, 60_000), (req, res) => {
+    const v = twoFactor.verifyLogin(req.body?.challenge, req.body?.code, { remember: req.body?.remember === true });
+    if (v.error) return res.status(v.error === 'too_many_attempts' ? 429 : 401).json(v);
+    const r = finishTwoFactorLogin(v.userId);
+    if (r.error) return res.status(401).json(r);
+    loginOk(req, r);
+    res.json({ ...r, ...(v.trustToken ? { trustToken: v.trustToken } : {}) });
+  });
+  router.post('/login/code/resend', rateLimit(5, 60_000), async (req, res) => {
+    const r = await twoFactor.resendLogin(req.body?.challenge);
+    res.status(r.error ? (r.error === 'wait' || r.error === 'too_many_codes' ? 429 : r.error === 'challenge_expired' ? 401 : 503) : 200).json(r);
   });
   router.post('/logout', (req, res) => {
     logout(req.body?.token);
@@ -127,6 +146,11 @@ export function createAuthRouter(hooks = {}) {
   const acc = (req, res) => { const u = userFromToken(req.body?.token); if (!u) res.status(401).json({ error: 'invalid_session' }); return u; };
   const reply = (res, r) => res.status(r.error ? (['email_taken', 'phone_taken', 'cpf_taken'].includes(r.error) ? 409 : 400) : 200).json(r);
   router.post('/account/status', rateLimit(60, 60_000), (req, res) => { const u = acc(req, res); if (u) res.json(kyc.status(u.id)); });
+  // verificação em duas etapas por e-mail
+  router.post('/account/2fa/status', rateLimit(60, 60_000), (req, res) => { const u = acc(req, res); if (u) res.json(twoFactor.status(u.id)); });
+  router.post('/account/2fa/start', rateLimit(6, 60_000), async (req, res) => { const u = acc(req, res); if (u) reply(res, await twoFactor.startChange(u.id, req.body?.purpose)); });
+  router.post('/account/2fa/confirm', rateLimit(15, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, twoFactor.confirmChange(u.id, req.body?.purpose, req.body?.code)); });
+  router.post('/account/2fa/forget-devices', rateLimit(10, 60_000), (req, res) => { const u = acc(req, res); if (u) res.json({ ok: true, removed: twoFactor.forgetDevices(u.id) }); });
   router.post('/account/contact', rateLimit(10, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.setContact(u.id, { email: req.body?.email, phone: req.body?.phone })); });
   router.post('/account/send-code', rateLimit(6, 60_000), async (req, res) => { const u = acc(req, res); if (u) reply(res, await kyc.sendCode(u.id, req.body?.channel)); });
   router.post('/account/confirm-code', rateLimit(15, 60_000), (req, res) => { const u = acc(req, res); if (u) reply(res, kyc.confirmCode(u.id, req.body?.channel, req.body?.code)); });
