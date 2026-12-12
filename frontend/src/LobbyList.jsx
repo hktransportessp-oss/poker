@@ -323,7 +323,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
   const WALLET_NAME = { training: 'Fichas de treino', purchased: 'Fichas compradas' };
 
   return (
-    <div className="min-h-screen p-4 md:p-6" style={{ background: 'var(--bg-gradient)' }}>
+    <div className="min-h-screen safe-screen" style={{ background: 'var(--bg-gradient)' }}>
       {confirmTour && (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => setConfirmTour(null)}>
           <div role="dialog" aria-modal="true" aria-label="Confirmar inscrição" data-testid="tour-confirm" className="w-full max-w-sm rounded-2xl p-4" style={{ background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' }} onClick={(e) => e.stopPropagation()}>

@@ -148,7 +148,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   });
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg-gradient)' }}>
+    <div className="min-h-screen flex items-center justify-center safe-screen" style={{ background: 'var(--bg-gradient)' }}>
       <div
         className="w-full max-w-md rounded-2xl shadow-2xl p-5 sm:p-8 animate-fadeIn"
         style={{
@@ -296,7 +296,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
 function ConnectionScreen({ status, attempt, onLogout }) {
   const waking = attempt >= 3;
   return (
-    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg-gradient)', color: 'var(--text-muted)' }}>
+    <div className="min-h-screen flex items-center justify-center safe-screen" style={{ background: 'var(--bg-gradient)', color: 'var(--text-muted)' }}>
       <div className="flex flex-col items-center gap-3 text-center max-w-xs" role="status" aria-live="polite">
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-t-transparent" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
         <span className="text-sm tracking-widest uppercase" style={{ color: 'var(--accent)' }}>{status === 'reconnecting' ? 'Reconectando…' : 'Conectando…'}</span>
@@ -695,7 +695,7 @@ function InvitePage({ ws, onGoLobby }) {
 
   const box = { background: 'var(--panel-bg)', border: '1px solid var(--panel-border)', color: 'var(--text-primary)' };
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--bg-gradient)' }}>
+    <div className="min-h-screen flex items-center justify-center safe-screen" style={{ background: 'var(--bg-gradient)' }}>
       <div className="w-full max-w-sm rounded-2xl p-6 text-center" style={box}>
         <h1 className="text-xl font-bold mb-2" style={{ fontFamily: 'var(--font-display)' }}>Convite para a mesa</h1>
         {state.phase === 'joining' && <p style={{ color: 'var(--text-muted)' }}>Entrando na mesa…</p>}
