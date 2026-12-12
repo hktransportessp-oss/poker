@@ -36,6 +36,7 @@ import * as rg from './rg.js';
 import * as monitor from './monitor.js';
 import * as withdrawals from './purchased/withdrawals.js';
 import * as cardGames from './cardgames/manager.js';
+import * as blackjack from './blackjack/manager.js';
 import * as pwa from './pwa.js';
 
 const app = express();
@@ -103,6 +104,13 @@ const cardRec = cardGames.init({
   },
 });
 if (cardRec.settled || cardRec.cancelled) console.log(`Truco/Pife: ${cardRec.settled} partida(s) liquidada(s), ${cardRec.cancelled} devolvida(s) no reinício.`);
+// Blackjack 21: rodadas com resultado gravado são pagas; as que estavam em aberto no reinício são devolvidas.
+blackjack.init({
+  send(userId, msg) {
+    const s = JSON.stringify(msg);
+    clientRegistry.forEach((ws, c) => { if (c.userId === userId && ws.readyState === 1) ws.send(s); });
+  },
+});
 const generalChat = [];
 const roomChats = new Map();
 function getRoomChat(roomId) {
@@ -494,6 +502,7 @@ const adminHooks = {
   closeOfficial,
   requestGracefulClose,
   cardLive: () => cardGames.liveSummary(),
+  blackjackLive: () => blackjack.liveSummary(),
   publicCardTables: () => cardGames.listTables().map((t) => ({ game: t.game, wallet: t.wallet, entry: t.entry, prize: t.prize, feePct: t.feePct })),
   officialStatus(id) {
     const lobbyId = officialLobbies.get(id);
@@ -675,6 +684,7 @@ wss.on('connection', (ws, req) => {
         }
         resumeIfHeld(ws); if (c) sendNotice(ws);
         if (c) { const cm = cardGames.currentMatchOf(c.userId); if (cm) { cardGames.setOnline(c.userId, true); ws.send(JSON.stringify({ type: 'cg:resume', matchId: cm })); } }
+        if (c) { const bt = blackjack.currentTableOf(c.userId); if (bt) { blackjack.setOnline(c.userId, true); ws.send(JSON.stringify({ type: 'bj:resume', instanceId: bt })); } }
       }
       else if (msg.type === 'getRooms') sendNotice(ws);
     } catch (err) {
@@ -688,7 +698,7 @@ wss.on('connection', (ws, req) => {
     if (!client) return;
     timerUtils.clearTimer(ws, clientRegistry);
     clientRegistry.remove(ws);
-    { let still = false; clientRegistry.forEach((w2, c2) => { if (c2.userId === client.userId && w2.readyState === 1) still = true; }); if (!still) cardGames.setOnline(client.userId, false); }
+    { let still = false; clientRegistry.forEach((w2, c2) => { if (c2.userId === client.userId && w2.readyState === 1) still = true; }); if (!still) { cardGames.setOnline(client.userId, false); blackjack.setOnline(client.userId, false); } }
     if (client.lobbyId) {
       // Outra conexão do mesmo jogador já está ativa (troca de rede/aba): ela assume o assento.
       let other = null;

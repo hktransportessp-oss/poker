@@ -547,3 +547,35 @@ db.exec(`
   seed.run('ct-pife-paga', 'pife', 'purchased', 'Pife R$ 5', 5000, 5, 0, 2, t, t);
 }
 db.exec('PRAGMA user_version = 15;');
+
+// v17 (a v16 fica com a integração Asaas): Blackjack 21 com fichas de treino. Mesas (individual e compartilhada),
+// rodadas e apostas de cada jogador por rodada. Cada aposta é cobrada e paga uma única vez:
+//   bj_bets.status placed → settled (pagamento) | refunded (devolução); a troca de estado e o movimento no saldo
+//   acontecem na mesma transação. bj_rounds.status open → settling (resultado gravado) → settled | cancelled.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bj_tables (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL, seats INTEGER NOT NULL,
+    min_bet INTEGER NOT NULL, max_bet INTEGER NOT NULL, wallet TEXT NOT NULL DEFAULT 'training',
+    active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS bj_rounds (
+    id TEXT PRIMARY KEY, table_id TEXT NOT NULL, instance_id TEXT NOT NULL, status TEXT NOT NULL,
+    result TEXT, cancel_reason TEXT, created_at INTEGER NOT NULL, dealt_at INTEGER, settled_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_bj_rounds_status ON bj_rounds(status, created_at);
+  CREATE TABLE IF NOT EXISTS bj_bets (
+    round_id TEXT NOT NULL, user_id TEXT NOT NULL, seat INTEGER NOT NULL,
+    wagered INTEGER NOT NULL, returned INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
+    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    PRIMARY KEY (round_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_bj_bets_user ON bj_bets(user_id, created_at);
+`);
+{
+  const t = Date.now();
+  const seed = db.prepare(`INSERT OR IGNORE INTO bj_tables (id, name, mode, seats, min_bet, max_bet, wallet, active, sort, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, 'training', 1, ?, ?, ?)`);
+  seed.run('bj-individual', 'Individual', 'solo', 1, 10, 1000, 1, t, t);
+  seed.run('bj-compartilhada', 'Compartilhada', 'shared', 5, 10, 1000, 2, t, t);
+}
+db.exec('PRAGMA user_version = 17;');

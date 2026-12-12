@@ -20,6 +20,7 @@ import { applyA11y } from './utils/a11y.js';
 // Painel do administrador e cadastro completo ficam em arquivos separados: o jogador comum não baixa esse código.
 const AdminPanel = lazyComponent(() => import('./AdminPanel.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando o painel…</div>);
 const RegisterWizard = lazyComponent(() => import('./components/RegisterWizard.jsx'));
+const BlackjackPage = lazyComponent(() => import('./cardgames/BlackjackPage.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando a mesa…</div>);
 const CardMatchPage = lazyComponent(() => import('./cardgames/CardMatchPage.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando a mesa…</div>);
 
 const AUTH_ERRORS = {
@@ -397,13 +398,17 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
           } else {
             navigate('/lobby');
           }
-        } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/') && !currentPath.startsWith('/cartas/')) {
+        } else if (currentPath !== '/admin' && !currentPath.startsWith('/convite/') && !currentPath.startsWith('/cartas/') && currentPath !== '/21') {
           navigate('/lobby');
         }
       } else if (data.type === 'cg:resume') {
         // partida de Truco/Pife em andamento: volta para a mesa ao reconectar
         const p = window.location.pathname;
         if (!p.startsWith('/cartas/') && !p.startsWith('/game/') && p !== '/admin') navigate(`/cartas/${data.matchId}`);
+      } else if (data.type === 'bj:resume') {
+        // mesa de 21 com lugar guardado: volta para ela ao reconectar
+        const p = window.location.pathname;
+        if (p !== '/21' && !p.startsWith('/cartas/') && !p.startsWith('/game/') && p !== '/admin') navigate('/21');
       } else if (data.type === 'pong') {
         lastPong.current = Date.now();
       } else if (data.type === 'realityCheck') {
@@ -637,6 +642,11 @@ function AppRoutes({ ws, playerId, playerName, setPlayerId, setPlayerName, setWs
       <Route path="/admin" element={
         <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
           {isSiteAdmin || adminPerms.length > 0 ? <AdminPanel onLogout={handleLogout} /> : <Navigate to="/lobby" replace />}
+        </ProtectedRoute>
+      } />
+      <Route path="/21" element={
+        <ProtectedRoute isConnected={isConnected} isConnecting={isConnecting} playerName={playerName} reconnect={reconnect} onLogout={handleLogout}>
+          <BlackjackPage ws={ws} />
         </ProtectedRoute>
       } />
       <Route path="/cartas/:matchId" element={

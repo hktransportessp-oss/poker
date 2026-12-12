@@ -7,6 +7,8 @@ import Avatar, { normalizeAvatarId } from './components/Avatar.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { GAMES } from './cardgames/cardUtils.js';
+import GamePicker from './cardgames/GamePicker.jsx';
+import BlackjackLobby from './cardgames/BlackjackLobby.jsx';
 import InstallApp from './components/InstallApp.jsx';
 import './styles/cards.css';
 import {
@@ -428,13 +430,10 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         )}
 
         {/* Jogo: Poker, Truco Paulista, Truco Mineiro ou Pife */}
-        <div className="cg-games lobby-seg mb-5" role="tablist" aria-label="Jogo">
-          {GAMES.map((g) => (
-            <button key={g.id} role="tab" aria-selected={game === g.id} onClick={() => chooseGame(g.id)} data-testid={`game-tab-${g.id}`}
-              className={`lobby-seg-btn ${game === g.id ? 'is-on' : ''}`}>{g.short}</button>
-          ))}
-        </div>
-        {game !== 'poker' && <CardLobby ws={ws} game={game} onBuyChips={(after) => { setAfterLedger(() => after); setLedgerTab('purchased'); setShowLedger(true); }} />}
+        <div className="mb-6"><GamePicker game={game} onChoose={chooseGame} /></div>
+        <div id="game-panel" aria-label={`Salas de ${GAMES.find((g) => g.id === game)?.name || 'Poker'}`} role="region">
+        {game === 'blackjack' && <BlackjackLobby ws={ws} />}
+        {game !== 'poker' && game !== 'blackjack' && <CardLobby ws={ws} game={game} onBuyChips={(after) => { setAfterLedger(() => after); setLedgerTab('purchased'); setShowLedger(true); }} />}
         {game === 'poker' && (<>
         {/* Salas */}
         {rooms.length > 0 && (
@@ -617,6 +616,7 @@ export default function LobbyList({ ws, playerName, isAdmin, theme, onThemeChang
         </div>
 
         </>)}
+        </div>
         {/* Chat & players (recolhido por padrão) */}
         <button type="button" className="lobby-chat-toggle" aria-expanded={chatOpen} aria-controls="lobby-chat-panel" data-testid="chat-toggle" onClick={() => setChatOpen((o) => !o)}>
           <span className="lobby-h2">Chat geral</span>

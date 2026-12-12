@@ -16,6 +16,12 @@ export const REASON_PT = {
   cardgame_entry: 'Entrada no Truco/Pife',
   cardgame_refund: 'Entrada devolvida (Truco/Pife)',
   cardgame_prize: 'Prêmio no Truco/Pife',
+  blackjack_bet: 'Aposta no 21',
+  blackjack_double: 'Dobrou no 21',
+  blackjack_split: 'Dividiu no 21',
+  blackjack_insurance: 'Seguro no 21',
+  blackjack_payout: 'Pagamento no 21',
+  blackjack_refund: 'Aposta devolvida (21)',
 };
 const fmt = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
