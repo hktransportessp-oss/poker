@@ -7,6 +7,7 @@ export const ERRORS = {
   not_pending: 'Este cadastro já foi tratado.',
   no_identity_data: 'Esta conta não tem dados para conferir.',
   nothing_to_verify: 'Não há nada a conferir nesta conta.',
+  cannot_change_admin: 'A conta do administrador se recupera pelo terminal da VPS (scripts/admin-password.mjs).',
   cannot_block_admin: 'O administrador não pode ser bloqueado.',
   invalid_amount: 'Valor inválido.',
   insufficient_funds: 'O jogador não tem fichas suficientes para essa retirada.',
@@ -232,7 +233,7 @@ export const ACTION_LABEL = {
   table_created: 'Criou mesa', table_updated: 'Alterou mesa', tournament_created: 'Criou torneio', tournament_updated: 'Alterou torneio', tournament_cancelled: 'Cancelou torneio',
   permission_granted: 'Concedeu permissão a', permission_revoked: 'Retirou permissão de', prize_registered: 'Registrou prêmio', prize_paid_simulated: 'Pagou prêmio (simulado)', prize_cancelled: 'Cancelou prêmio',
   bots_enabled: 'Permitiu bots', bots_disabled: 'Desativou bots', manual_approval: 'Aprovação manual de cadastros',
-  notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby',
+  notice_published: 'Publicou aviso do lobby', notice_cleared: 'Retirou aviso do lobby', two_factor_off: 'Desligou a verificação em 2 etapas de',
 };
 export function auditText(e) {
   const base = ACTION_LABEL[e.action] || e.action;

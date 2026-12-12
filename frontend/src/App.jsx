@@ -16,6 +16,7 @@ import { setSynced } from './pwa/sync.js';
 import RealityCheck from './components/RealityCheck.jsx';
 import { lazyComponent } from './utils/lazyComponent.jsx';
 import { applyA11y } from './utils/a11y.js';
+import LoginCode, { readTrust } from './components/LoginCode.jsx';
 
 // Painel do administrador e cadastro completo ficam em arquivos separados: o jogador comum não baixa esse código.
 const AdminPanel = lazyComponent(() => import('./AdminPanel.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando o painel…</div>);
@@ -24,6 +25,8 @@ const BlackjackPage = lazyComponent(() => import('./cardgames/BlackjackPage.jsx'
 const CardMatchPage = lazyComponent(() => import('./cardgames/CardMatchPage.jsx'), <div className="min-h-screen flex items-center justify-center" style={{ color: 'var(--text-muted)' }}>Carregando a mesa…</div>);
 
 const AUTH_ERRORS = {
+  email_failed: 'Sua conta pede um código por e-mail, mas não foi possível mandar agora. Tente de novo em instantes.',
+  email_quota: 'Sua conta pede um código por e-mail, mas o limite de e-mails do dia acabou. Tente mais tarde ou fale com o administrador.',
   invalid_username: 'Usuário inválido: use 3 a 15 letras, números ou _.',
   invalid_password: 'A senha deve ter entre 8 e 128 caracteres.',
   username_taken: 'Esse nome de usuário já está em uso.',
@@ -74,6 +77,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
   const [fieldErrors, setFieldErrors] = useState({});
   // Se não der para saber o modo, pede todos os campos: o servidor é quem decide o que vale.
   const [regMode, setRegMode] = useState('required');
+  const [twoFa, setTwoFa] = useState(null); // { challenge, to, devCode } depois da senha certa numa conta com verificação por e-mail
   useEffect(() => {
     fetch(`${API_BASE}/api/registration-config`).then((r) => r.json()).then((d) => { if (['off', 'declared', 'required', 'complete'].includes(d.mode)) setRegMode(d.mode); }).catch(() => {});
   }, []);
@@ -97,7 +101,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
       const res = await fetch(`${API_BASE}/api/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password, device: deviceId(), ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
+        body: JSON.stringify({ username: username.trim(), password, device: deviceId(), ...(mode === 'login' ? { trustToken: readTrust(username) } : {}), ...(mode === 'register' ? { avatar: avatar || 'sombra' } : {}), ...identity }),
       });
       // Resposta que não é da API (página de erro do Nginx, servidor fora do ar): diz o que houve, com o código.
       let data;
@@ -108,6 +112,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
             : `O site não encontrou o servidor do jogo (erro ${res.status}). Avise o administrador.`);
         return;
       }
+      if (data.twoFactor) { setTwoFa({ challenge: data.challenge, to: data.to, devCode: data.devCode }); setPassword(''); return; }
       if (data.error) {
         if (data.field && FIELD_ERRORS[data.error]) setFieldErrors({ [data.field]: FIELD_ERRORS[data.error] });
         else setError(AUTH_ERRORS[data.error] || 'Não foi possível entrar. Tente novamente.');
@@ -169,6 +174,10 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
           </p>
         </div>
 
+        {twoFa ? (
+          <LoginCode username={username} challenge={twoFa.challenge} to={twoFa.to} devCode={twoFa.devCode}
+            onDone={(d) => onLogin(d.username, d.token)} onBack={() => { setTwoFa(null); setError(''); }} />
+        ) : (<>
         {invite && <p className="text-sm text-center mb-4" style={{ color: 'var(--accent)' }}>Você foi convidado para uma mesa. Entre (ou crie sua conta) para aceitar o convite.</p>}
         <div className="flex mb-5">
           <button className="flex-1 pb-2 text-sm font-semibold tracking-wide" style={tabStyle(mode === 'login')} onClick={() => { setMode('login'); setError(''); }}>
@@ -288,6 +297,7 @@ function LoginPage({ onLogin, invite = false, initialMode = 'login', intro = '' 
             O cadastro precisa ser aprovado pelo administrador. Você começa com 10.000 fichas virtuais, que não têm valor em dinheiro.
           </p>
         )}
+        </>)}
         </>)}
       </div>
     </div>

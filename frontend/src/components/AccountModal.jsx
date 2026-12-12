@@ -17,10 +17,14 @@ const ERR = {
   too_many_attempts: 'Muitas tentativas. Peça um novo código.', wait: 'Aguarde um minuto para pedir outro código.', too_many_codes: 'Limite de códigos de hoje atingido. Tente amanhã.',
   messaging_off: 'O envio de códigos ainda não está ligado. Fale com a casa.', messaging_failed: 'Não conseguimos enviar agora. Tente de novo em instantes.',
   invalid_image: 'Envie uma foto em JPG, PNG ou WEBP.', image_too_small: 'A foto ficou pequena demais. Tire outra mais próxima.', image_too_large: 'A foto passou de 5 MB.',
+  two_factor_email_locked: 'Com a verificação em duas etapas ligada, desligue-a antes de trocar o e-mail.',
+  email_not_confirmed: 'Confirme seu e-mail acima antes de ligar a verificação.', email_unavailable: 'O envio de e-mails ainda não está ligado no servidor. Fale com a casa.',
+  email_failed: 'Não conseguimos mandar o e-mail agora. Tente de novo em instantes.', email_quota: 'O limite de e-mails do dia acabou. Tente amanhã.',
+  already_enabled: 'A verificação já está ligada.', already_disabled: 'A verificação já está desligada.',
   missing_document: 'Falta enviar uma das fotos.', under_review: 'Seus documentos estão em análise.', already_verified: 'Já confirmado.',
 };
 const errText = (r) => ERR[r?.error] || 'Não foi possível concluir. Tente de novo.';
-const STATE = { done: ['Concluído', '#5fd08a'], waiting: ['Em andamento', '#e6b84a'], todo: ['Falta fazer', 'var(--text-muted)'], problem: ['Precisa corrigir', '#ff8a8a'] };
+const STATE = { on: ['Ligada', '#5fd08a'], off: ['Desligada', 'var(--text-muted)'], done: ['Concluído', '#5fd08a'], waiting: ['Em andamento', '#e6b84a'], todo: ['Falta fazer', 'var(--text-muted)'], problem: ['Precisa corrigir', '#ff8a8a'] };
 
 /** Reduz a foto no aparelho (até 1600 px, JPEG) antes de enviar: mais rápido no 4G e dentro do limite do servidor. */
 function shrink(file) {
@@ -49,6 +53,64 @@ function Section({ title, state, children, testid }) {
       </div>
       {children}
     </section>
+  );
+}
+
+/** Verificação em duas etapas por e-mail: ligar e desligar com um código mandado ao e-mail confirmado. */
+function TwoFactorBox({ onChange }) {
+  const [st, setSt] = useState(null);
+  const [step, setStep] = useState(null); // { purpose, to, devCode }
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => post('account/2fa/status').then((d) => { if (!d.error) { setSt(d); onChange?.(d.enabled); } });
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!st) return <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Carregando…</p>;
+  const start = async (purpose) => {
+    setBusy(true); setMsg('');
+    const r = await post('account/2fa/start', { purpose });
+    setBusy(false);
+    if (r.error) return setMsg(r.error === 'wait' ? ERR.wait : errText(r));
+    setStep({ purpose, to: r.to, devCode: r.devCode }); setCode('');
+  };
+  const confirm = async () => {
+    setBusy(true); setMsg('');
+    const r = await post('account/2fa/confirm', { purpose: step.purpose, code });
+    setBusy(false);
+    if (r.error) return setMsg(r.error === 'wrong_code' && r.attemptsLeft ? `Código errado. Restam ${r.attemptsLeft}.` : errText(r));
+    setStep(null); setCode('');
+    if (!r.enabled) try { Object.keys(localStorage).filter((k) => k.startsWith('submundoTrust:')).forEach((k) => localStorage.removeItem(k)); } catch { /* sem armazenamento */ }
+    setMsg(r.enabled ? 'Ligada. Nos próximos logins vamos pedir o código do e-mail.' : 'Desligada. O login volta a pedir só a senha.');
+    load();
+  };
+  const forget = async () => { await post('account/2fa/forget-devices'); setMsg('Pronto: todos os aparelhos vão pedir o código no próximo login.'); load(); };
+  return (
+    <div data-testid="acc-2fa">
+      <p className="text-sm mb-2" style={{ color: 'var(--text-muted)' }}>
+        {st.enabled
+          ? `Depois da senha, pedimos um código mandado para ${st.email}. Aparelhos lembrados: ${st.trustedDevices}.`
+          : 'Depois da senha, o login pede um código de 6 dígitos mandado para o seu e-mail. Assim, só a senha não basta para entrar na sua conta.'}
+      </p>
+      {!st.enabled && !st.emailConfirmed && <p className="text-xs mb-2" style={{ color: '#e6b84a' }}>Confirme seu e-mail acima para poder ligar.</p>}
+      {!st.available && <p className="text-xs mb-2" style={{ color: '#e6b84a' }}>O envio de e-mails ainda não está ligado no servidor.</p>}
+      {step ? (<>
+        <p className="text-sm mb-2">Mandamos um código para <b>{step.to}</b>.{step.devCode ? ` (teste local: ${step.devCode})` : ''}</p>
+        <div className="flex gap-2">
+          <input className="flex-1 rounded-lg px-3 text-center text-lg tracking-[0.3em]" style={field} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} aria-label="Código do e-mail" data-testid="acc-2fa-code" />
+          <button style={primary} disabled={busy || code.length !== 6} onClick={confirm} data-testid="acc-2fa-confirm">{step.purpose === 'enable' ? 'Ligar' : 'Desligar'}</button>
+        </div>
+        <button className="text-xs underline mt-2" style={{ color: 'var(--text-muted)', minHeight: 36 }} onClick={() => { setStep(null); setMsg(''); }}>Cancelar</button>
+      </>) : st.enabled ? (
+        <div className="flex gap-2 flex-wrap">
+          <button style={ghost} className="flex-1" disabled={busy} onClick={() => start('disable')} data-testid="acc-2fa-disable">Desligar</button>
+          {st.trustedDevices > 0 && <button style={ghost} className="flex-1" onClick={forget} data-testid="acc-2fa-forget">Esquecer aparelhos</button>}
+        </div>
+      ) : (
+        <button style={primary} className="w-full" disabled={busy || !st.emailConfirmed || !st.available} onClick={() => start('enable')} data-testid="acc-2fa-enable">Ligar verificação por e-mail</button>
+      )}
+      {msg && <p className="text-sm mt-2" role="status" style={{ color: 'var(--accent)' }}>{msg}</p>}
+    </div>
   );
 }
 
@@ -111,6 +173,7 @@ function CodeBox({ channel, current, state, devCodes, reload }) {
 
 export default function AccountModal({ onClose }) {
   const [s, setS] = useState(null);
+  const [twoFaOn, setTwoFaOn] = useState(false);
   const [msg, setMsg] = useState('');
   const [idf, setIdf] = useState({ fullName: '', cpf: '', birthDate: '' });
   const [addr, setAddr] = useState(null);
@@ -177,6 +240,7 @@ export default function AccountModal({ onClose }) {
         </Section>
 
         <Section title="E-mail" state={st.email} testid="acc-email"><CodeBox channel="email" current={s.email} state={st.email} devCodes={s.devCodes} reload={reload} /></Section>
+        <Section title="Verificação em duas etapas" state={twoFaOn ? 'on' : 'off'} testid="acc-2fa-section"><TwoFactorBox key={st.email} onChange={setTwoFaOn} /></Section>
         <Section title="Celular" state={st.phone} testid="acc-phone"><CodeBox channel="phone" current={s.phone} state={st.phone} devCodes={s.devCodes} reload={reload} /></Section>
 
         <Section title="Endereço e declarações" state={needsProfile ? 'todo' : 'done'} testid="acc-profile">

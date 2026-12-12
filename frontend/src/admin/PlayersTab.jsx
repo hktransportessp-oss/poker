@@ -15,12 +15,22 @@ export function PlayersTab({ players, rooms, run }) {
               <span className="font-bold">{u.username}</span>{u.isAdmin && <span className="text-xs" style={{ color: 'var(--accent)' }}>(admin)</span>}
               <Badge status={u.status} />
               <span className="text-sm" style={{ color: 'var(--accent)' }}>{u.chips.toLocaleString('pt-BR')} fichas</span>
+              {u.twoFactor === 1 && <span className="text-xs px-2 py-0.5 rounded-full" style={btn('ghost')} title="Login pede código por e-mail" data-testid={`p-2fa-${u.username}`}>2 etapas</span>}
             </div>
             {!u.isAdmin && (u.status === 'blocked'
               ? <button className="px-3 py-1.5 rounded-lg text-sm font-semibold" style={btn('primary')} onClick={() => run(() => api('unblock', { userId: u.id }), `${u.username} desbloqueado(a).`)}>Desbloquear</button>
               : <button className="px-3 py-1.5 rounded-lg text-sm" style={btn('danger')} onClick={() => window.confirm(`Bloquear ${u.username}? Ele(a) será desconectado(a) agora.`) && run(() => api('block', { userId: u.id }), `${u.username} bloqueado(a).`)}>Bloquear</button>)}
           </div>
           <IdentityLine u={u} run={run} />
+          {u.twoFactor === 1 && !u.isAdmin && (
+            <div className="mt-2 text-sm flex flex-wrap items-center gap-2">
+              <span style={{ color: 'var(--text-muted)' }}>Perdeu o acesso ao e-mail?</span>
+              <button className="px-3 py-1 rounded-lg text-xs font-semibold" style={btn('ghost')}
+                onClick={() => window.confirm(`Desligar a verificação em duas etapas de ${u.username}? As sessões abertas serão encerradas. Confirme a identidade da pessoa antes.`)
+                  && run(() => api('user-2fa-off', { userId: u.id }), `Verificação em duas etapas desligada para ${u.username}.`)}
+                data-testid={`p-2fa-off-${u.username}`}>Desligar verificação em 2 etapas</button>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
             <span style={{ color: 'var(--text-muted)' }}>Salas:</span>
             {u.rooms.length === 0 && <span style={{ color: 'var(--text-muted)' }}>nenhuma</span>}
