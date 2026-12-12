@@ -45,7 +45,7 @@ test('migração preserva contas, saldos e extrato antigos', () => {
   assert.equal(db.prepare("SELECT COUNT(*) c FROM chip_ledger WHERE user_id='u1'").get().c, 1);
   const cols = db.prepare('PRAGMA table_info(chip_ledger)').all().map((c) => c.name);
   assert.ok(cols.includes('ref') && cols.includes('balance_after'));
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 15);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 16);
 });
 
 test('entrada insuficiente não cobra; entrada válida debita e cria escrow juntos', () => {

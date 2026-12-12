@@ -16,6 +16,13 @@ export function readConfig(env = process.env) {
   const sandboxRequested = env.PAYMENTS_MODE === 'sandbox';
   // Compra real continua desligada. Sandbox em produção só com confirmação explícita.
   const sandbox = sandboxRequested && (!production || env.PAYMENTS_SANDBOX_IN_PRODUCTION === 'yes');
+  // Asaas (Pix de verdade): PAYMENTS_MODE=asaas. Ambiente de teste do Asaas por padrão; o ambiente de produção do Asaas
+  // (dinheiro real) exige ASAAS_ENV=production E PAYMENTS_REAL_MONEY=yes. Sem chave de API ou token do webhook, fica desligado.
+  const asaasRequested = env.PAYMENTS_MODE === 'asaas';
+  const asaasEnv = env.ASAAS_ENV === 'production' ? 'production' : 'sandbox';
+  const asaasRealOk = asaasEnv === 'sandbox' || env.PAYMENTS_REAL_MONEY === 'yes';
+  const asaasKeys = !!env.ASAAS_API_KEY && String(env.ASAAS_WEBHOOK_TOKEN || '').length >= 32;
+  const asaas = asaasRequested && asaasRealOk && asaasKeys;
   return {
     driver,
     production,
@@ -26,10 +33,19 @@ export function readConfig(env = process.env) {
       timeoutMs: num(env.FORMANCE_TIMEOUT_MS, 8000),
     },
     payments: {
-      mode: sandbox ? 'sandbox' : 'disabled',
+      mode: asaas ? 'asaas' : sandbox ? 'sandbox' : 'disabled',
       sandboxBlockedInProduction: sandboxRequested && !sandbox,
+      asaasProblem: asaasRequested && !asaas ? (!asaasKeys ? 'missing_keys' : 'real_money_not_confirmed') : null,
       liveRequested: env.PAYMENTS_MODE === 'live',
       webhookSecret: env.PAYMENTS_WEBHOOK_SECRET || '',
+    },
+    asaas: {
+      env: asaasEnv,
+      baseUrl: String(env.ASAAS_BASE_URL || (asaasEnv === 'production' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3')).replace(/\/+$/, ''),
+      apiKey: env.ASAAS_API_KEY || '',
+      webhookToken: env.ASAAS_WEBHOOK_TOKEN || '',
+      userAgent: env.ASAAS_USER_AGENT || 'SubmundoPoker/1.0 (Node.js)',
+      timeoutMs: num(env.ASAAS_TIMEOUT_MS, 10_000),
     },
     reconcileMs: num(env.PURCHASED_RECONCILE_MS, 15_000),
   };
