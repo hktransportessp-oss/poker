@@ -1,0 +1,129 @@
+/* Blackjack 21: mesa de feltro verde-escuro com aro preto e prata, dealer em cima, mão do jogador embaixo
+   e os controles no rodapé, ao alcance do polegar. */
+.bj-page {
+  min-height: 100dvh; background: var(--bg-gradient); color: var(--text-primary);
+  display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%;
+  padding: calc(8px + var(--sat, 0px)) max(12px, var(--sar, 0px)) calc(12px + var(--sab, 0px)) max(12px, var(--sal, 0px));
+  --card-w: 4.3rem; --card-h: 6.1rem;
+  --felt-a: #17633d; --felt-b: #0b3a24; --rim: #0c0d10; --silver: #c9ced6;
+}
+.bj-page > * { width: 100%; max-width: 760px; }
+.bj-page > .cg-sheet-bg, .bj-page > .cg-toast { max-width: none; }
+.bj-page > .cg-toast { width: auto; max-width: calc(100vw - 24px); }
+.bj-center { align-items: center; justify-content: center; text-align: center; gap: 16px; }
+
+.bj-head { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px; }
+.bj-icon-btn { width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--text-primary);
+  display: grid; place-items: center; }
+.bj-title { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: 1.55rem; letter-spacing: .02em; line-height: 1.1; }
+.bj-tag { min-height: 44px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--text-primary); font-weight: 600; font-size: .85rem; }
+.bj-sub { margin: -4px 0 0; text-align: center; color: var(--text-muted); font-size: .8rem; }
+
+/* a mesa */
+.bj-felt {
+  position: relative; flex: 1 1 auto; min-height: 380px; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: 22px 14px 20px; border-radius: 150px / 110px;
+  background: radial-gradient(ellipse at 50% 45%, var(--felt-a) 0%, #11502f 45%, var(--felt-b) 100%);
+  border: 12px solid var(--rim);
+  box-shadow: 0 0 0 1px rgba(201,206,214,.35), inset 0 0 0 2px rgba(201,206,214,.28), inset 0 10px 40px rgba(0,0,0,.45), 0 14px 40px rgba(0,0,0,.5);
+}
+.bj-felt::after { content: ''; position: absolute; inset: 6px; border-radius: inherit; border: 1px solid rgba(255,255,255,.06); pointer-events: none; }
+.bj-zone { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.bj-dealer { flex-direction: column; }
+.bj-label { margin: 0; display: flex; align-items: center; gap: 12px; width: 100%; max-width: 360px; color: #e9ecef; font-weight: 600; font-size: 1.05rem; }
+.bj-label::before, .bj-label::after { content: ''; flex: 1; height: 1px; background: rgba(233,236,239,.35); }
+.bj-label span { white-space: nowrap; }
+.bj-label b { font-variant-numeric: tabular-nums; }
+.bj-hand { display: flex; justify-content: center; gap: 8px; min-height: var(--card-h); }
+.bj-card { display: inline-block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+.bj-hand .bj-card + .bj-card { margin-left: 0; }
+.bj-slot { width: var(--card-w); height: var(--card-h); border-radius: 10px; border: 1.5px dashed rgba(233,236,239,.25); }
+
+.bj-mid { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100%; max-width: 380px; gap: 10px; margin: 6px 0; }
+.bj-arc { height: 34px; border: 1.5px solid rgba(233,236,239,.3); border-top: 0; }
+.bj-arc-l { border-right: 0; border-radius: 0 0 0 60px; }
+.bj-arc-r { border-left: 0; border-radius: 0 0 60px 0; }
+.bj-chip { filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
+
+.bj-hands { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+.bj-hands.is-split { flex-direction: row; flex-wrap: wrap; justify-content: center; --card-w: 3.1rem; --card-h: 4.4rem; }
+.bj-hands.is-split .bj-label { font-size: .9rem; max-width: 200px; }
+.bj-hand-box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px; border-radius: 14px; border: 2px solid transparent; }
+.bj-hand-box.is-active { border-color: var(--silver); background: rgba(0,0,0,.18); }
+.bj-hand-res { margin: 0; font-size: .8rem; font-weight: 700; color: #e9ecef; }
+
+.bj-result { margin: 0; padding: 10px 18px; justify-self: center; border-radius: 999px;
+  background: rgba(8,10,14,.9); border: 1px solid var(--silver); font-weight: 800; font-size: 1.15rem; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.bj-result.is-win { color: #8ff0b6; border-color: #2e9a5e; }
+.bj-result.is-loss { color: #ffb0b0; border-color: #8a3a3a; }
+
+/* outros jogadores (compartilhada): compactos */
+.bj-others { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; --card-w: 1.7rem; --card-h: 2.4rem; }
+.bj-other { flex: 0 0 auto; min-width: 120px; max-width: 170px; display: grid; gap: 4px; padding: 8px 10px; border-radius: 12px; background: var(--panel-bg); border: 1px solid var(--panel-border); }
+.bj-other.is-turn { border-color: var(--silver); box-shadow: 0 0 0 1px var(--silver); }
+.bj-other-name { font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bj-other-off { color: #ffb0b0; font-size: .75rem; }
+.bj-other-hand { display: flex; align-items: center; gap: 6px; }
+.bj-mini { display: flex; gap: 2px; }
+.bj-other-total { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.bj-other-res { font-size: .8rem; font-weight: 700; }
+.bj-other-res.is-win { color: #8ff0b6; } .bj-other-res.is-loss { color: #ffb0b0; }
+
+/* rodapé: saldo, aposta e ações */
+.bj-panel { display: grid; gap: 10px; background: rgba(8,9,12,.72); border: 1px solid var(--panel-border); border-radius: 18px; padding: 12px; }
+.bj-stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.bj-stats div { padding: 2px 12px; display: flex; flex-direction: column; gap: 2px; }
+.bj-stats div + div { border-left: 1px solid var(--panel-border); }
+.bj-stats dt { color: var(--text-muted); font-size: .85rem; }
+.bj-stats dd { margin: 0; font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.bj-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bj-btns > :only-child, .bj-btns > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.bj-btn { min-height: 54px; border-radius: 14px; border: 1.5px solid rgba(201,206,214,.6); background: #101216; color: var(--text-primary); font-weight: 700; font-size: 1.1rem; padding: 0 10px; }
+.bj-btn.is-primary { background: linear-gradient(180deg, #1f8a4f, #11653a); border-color: #3cc47a; color: #fff; }
+.bj-btn:disabled { opacity: .5; }
+.bj-btn:focus-visible, .bj-chip-btn:focus-visible, .bj-tag:focus-visible, .bj-icon-btn:focus-visible { outline: 3px solid var(--silver); outline-offset: 2px; }
+.bj-turn { margin: 0; text-align: center; font-weight: 700; color: #8ff0b6; }
+.bj-turn.is-low { color: #ffb0b0; }
+.bj-wait { margin: 0; text-align: center; color: var(--text-muted); min-height: 44px; display: grid; place-items: center; }
+.bj-actions, .bj-betting { display: grid; gap: 10px; }
+.bj-chips { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.bj-chip-btn { width: 52px; height: 52px; border-radius: 999px; font-weight: 800; font-size: .95rem; color: #fff; border: 3px dashed rgba(255,255,255,.75);
+  box-shadow: 0 0 0 2px #0a0c0f, 0 4px 10px rgba(0,0,0,.5); }
+.bj-chip-btn.v10 { background: #2b6cb0; } .bj-chip-btn.v50 { background: #b83232; } .bj-chip-btn.v100 { background: #156b3f; } .bj-chip-btn.v500 { background: #2a2d33; }
+.bj-chip-btn:disabled { opacity: .35; }
+.bj-clear { min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--panel-border); background: transparent; color: var(--text-primary); }
+.bj-clear:disabled { opacity: .4; }
+.bj-hint { margin: 0; text-align: center; color: var(--text-muted); font-size: .8rem; }
+.bj-log { list-style: none; margin: 0; padding: 0; color: var(--text-muted); font-size: .8rem; display: grid; gap: 2px; text-align: center; }
+
+/* regra publicada */
+.bj-rules { margin: 0; padding-left: 1.1rem; display: grid; gap: 6px; font-size: .9rem; line-height: 1.45; color: var(--text-primary); }
+.bj-rules-box { background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 14px; padding: 4px 14px; }
+.bj-rules-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.bj-rules-box[open] { padding-bottom: 12px; }
+
+/* compartilhada no celular: os outros lugares ocupam uma faixa, a mesa encolhe um pouco para as ações caberem na tela */
+@media (max-width: 767px) {
+  .bj-page.is-shared { --card-w: 3.6rem; --card-h: 5.1rem; gap: 8px; }
+  .bj-page.is-shared .bj-felt { min-height: 300px; padding: 14px 12px; }
+  .bj-page.is-shared .bj-mid { margin: 0; }
+  .bj-page.is-shared .bj-chip { width: 48px; height: 48px; }
+  .bj-page.is-shared .bj-btn { min-height: 50px; }
+}
+@media (max-width: 380px) {
+  .bj-page { --card-w: 3.7rem; --card-h: 5.25rem; }
+  .bj-title { font-size: 1.3rem; }
+  .bj-felt { min-height: 330px; border-width: 9px; }
+  .bj-chip-btn { width: 46px; height: 46px; }
+}
+@media (min-width: 768px) {
+  .bj-page { --card-w: 5rem; --card-h: 7.1rem; padding-top: calc(16px + var(--sat, 0px)); }
+  .bj-felt { border-radius: 260px / 170px; min-height: 460px; padding: 28px 40px 26px; }
+  .bj-btns { display: flex; }
+  .bj-btns > * { flex: 1 1 0; }
+  .bj-betting .bj-btns > .is-primary { flex-grow: 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bj-card { animation: bj-in .22s ease-out both; }
+  @keyframes bj-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+}

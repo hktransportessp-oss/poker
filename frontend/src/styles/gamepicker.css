@@ -1,0 +1,43 @@
+/* Seletor de jogos do salão: cartões com miniatura da mesa e nome completo.
+   Duas colunas no celular; no desktop os cinco se distribuem conforme a largura. */
+.gp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 640px) { .gp { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+.gp-item {
+  display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; min-width: 0;
+  border-radius: 16px; border: 1.5px solid var(--panel-border); background: rgba(8,9,12,.72); color: var(--text-primary);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.gp-item:hover { border-color: rgba(201,206,214,.45); }
+.gp-item.is-on { border-color: #d7dbe1; box-shadow: 0 0 0 1px #d7dbe1, 0 8px 22px rgba(0,0,0,.45); }
+.gp-item:focus-visible { outline: 3px solid #d7dbe1; outline-offset: 3px; }
+.gp-thumb { display: grid; place-items: center; padding: 12px 10px; aspect-ratio: 16 / 8; border-bottom: 1px solid var(--panel-border);
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.05), transparent 70%); }
+.gp-felt {
+  width: 100%; height: 100%; max-height: 92px; display: grid; place-items: center; border-radius: 50%;
+  border: 3px solid #0c0d10; box-shadow: 0 0 0 1px rgba(201,206,214,.35), inset 0 4px 14px rgba(0,0,0,.45);
+  --card-w: 1.5rem; --card-h: 2.12rem;
+}
+.gp-poker .gp-felt { background: radial-gradient(ellipse, #1d6b45, #0d3d27); }
+.gp-truco_paulista .gp-felt { background: radial-gradient(ellipse, #1c6566, #0c3638); }
+.gp-truco_mineiro .gp-felt { background: radial-gradient(ellipse, #6a2a36, #34121a); }
+.gp-pife .gp-felt { background: radial-gradient(ellipse, #33386e, #181b3b); }
+.gp-blackjack .gp-felt { background: radial-gradient(ellipse, #17633d, #0b3a24); }
+.gp-cards { display: flex; align-items: center; gap: 2px; position: relative; }
+.gp-card { display: inline-block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.gp-card .card-idx { font-size: 8px; }
+.gp-card .card-pip svg { width: 10px; height: 10px; }
+.gp-vira { margin-right: 6px; }
+.gp-gap { width: 6px; }
+.gp-pile { box-shadow: 2px 2px 0 rgba(0,0,0,.35); border-radius: 4px; }
+.gp-chips { position: absolute; top: -9px; right: 12px; display: flex; }
+.gp-chips i { width: 12px; height: 12px; border-radius: 50%; background: #2a9a5c; border: 2px dashed #e9ecef; margin-left: -4px; }
+.gp-bj { display: grid; gap: 4px; justify-items: center; --card-w: 1.3rem; --card-h: 1.84rem; }
+.gp-text { display: grid; gap: 2px; padding: 10px 12px 12px; }
+.gp-name { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
+.gp-sub { color: var(--text-muted); font-size: .82rem; line-height: 1.3; }
+@media (max-width: 380px) {
+  .gp { gap: 10px; }
+  .gp-name { font-size: .98rem; }
+  .gp-sub { font-size: .76rem; }
+  .gp-felt { --card-w: 1.3rem; --card-h: 1.84rem; }
+}
