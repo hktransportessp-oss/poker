@@ -19,6 +19,7 @@
 //   house:fees                 taxa da casa nas inscrições de torneio (sai da conta do torneio na liquidação)
 //   withdrawals:<id>:hold      fichas separadas para um saque; pago o Pix, voltam para world (saem de circulação)
 import crypto from 'node:crypto';
+import * as asaas from './asaas.js';
 import { db } from '../db.js';
 import { readConfig, purchasedEnabled, CHIP_ASSET, CASH_ASSET } from './config.js';
 import { FormanceDriver } from './formanceClient.js';
@@ -47,6 +48,9 @@ export function init({ env = process.env, driverOverride = null } = {}) {
   cfg = readConfig(env);
   if (timer) { clearInterval(timer); timer = null; }
   driver = null;
+  if (cfg.payments.mode === 'asaas') log(`Pix pelo Asaas ativo (${cfg.asaas.env === 'production' ? 'PRODUÇÃO: dinheiro real' : 'ambiente de teste do Asaas'}).`);
+  if (cfg.payments.asaasProblem === 'missing_keys') log('PAYMENTS_MODE=asaas ignorado: faltam ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN (32+ caracteres).');
+  if (cfg.payments.asaasProblem === 'real_money_not_confirmed') log('ASAAS_ENV=production ignorado: confirme com PAYMENTS_REAL_MONEY=yes para cobrar dinheiro real.');
   if (cfg.payments.sandboxBlockedInProduction) log('PAYMENTS_MODE=sandbox ignorado em produção (defina PAYMENTS_SANDBOX_IN_PRODUCTION=yes para permitir).');
   if (cfg.payments.liveRequested) log('PAYMENTS_MODE=live não existe nesta versão: compra real segue desligada.');
   if (!purchasedEnabled(cfg)) return { enabled: false };
@@ -65,7 +69,9 @@ export const ledgerDriver = () => driver;
 export const settings = () => cfg;
 /** Pacotes ativos cadastrados no painel, na ordem de exibição. */
 export const packages = () => packagesDb.listActive().map((p) => ({ id: p.id, name: p.name, chips: p.chips, cents: p.priceCents }));
-export const purchasesOpen = () => !!driver && cfg.payments.mode === 'sandbox';
+export const purchasesOpen = () => !!driver && cfg.payments.mode !== 'disabled';
+export const paymentsMode = () => (driver ? cfg.payments.mode : 'disabled');
+export const asaasConfig = () => cfg.asaas;
 
 export function shutdown() { if (timer) { clearInterval(timer); timer = null; } }
 
@@ -100,7 +106,7 @@ export async function getAvailable(userId) {
 
 /** Resumo para a tela. Se o Formance não responder, devolve available: null (a carteira de treino segue normal). */
 export async function summary(userId) {
-  const base = { enabled: !!driver, purchasesOpen: purchasesOpen(), inPlay: getInPlay(userId), available: 0, total: 0, unavailable: false };
+  const base = { enabled: !!driver, purchasesOpen: purchasesOpen(), paymentsMode: paymentsMode(), paymentsTest: paymentsMode() === 'sandbox' || (paymentsMode() === 'asaas' && cfg.asaas.env === 'sandbox'), inPlay: getInPlay(userId), available: 0, total: 0, unavailable: false };
   if (!driver) return base;
   try {
     const available = await getAvailable(userId);
@@ -249,17 +255,31 @@ export async function reconcile() {
 
 const trainingSeated = (userId) => !!db.prepare('SELECT 1 FROM table_stakes WHERE user_id = ?').get(userId);
 
-/** Cria a cobrança (provedor simulado). Só existe com PAYMENTS_MODE=sandbox. */
-export function createPurchase(userId, packageId, expect = null) {
-  if (!driver) return { error: 'wallet_off' };
-  if (cfg.payments.mode !== 'sandbox') return { error: 'purchases_disabled' };
+/** Pacote confirmado pelo jogador (mesmo preço e quantidade da tela) e limite de cobranças em aberto. */
+function preparePurchase(userId, packageId, expect) {
   const found = packagesDb.getById(packageId);
   if (!found || !found.active) return { error: 'invalid_package' };
   // O jogador confirmou um preço e uma quantidade na tela: se o pacote mudou nesse intervalo, recusa e pede nova confirmação.
   if (expect && ((expect.chips !== undefined && Number(expect.chips) !== found.chips) || (expect.cents !== undefined && Number(expect.cents) !== found.priceCents))) return { error: 'package_changed' };
-  const pkg = { id: found.id, name: found.name, chips: found.chips, cents: found.priceCents };
   const pending = Number(db.prepare("SELECT COUNT(*) AS n FROM payments WHERE user_id = ? AND status = 'pending'").get(userId).n);
   if (pending >= 5) return { error: 'too_many_pending' };
+  return { pkg: { id: found.id, name: found.name, chips: found.chips, cents: found.priceCents } };
+}
+
+/** Cria a cobrança no provedor configurado: simulado (sandbox) ou Pix no Asaas. */
+export async function startPurchase(userId, packageId, expect = null) {
+  if (!driver) return { error: 'wallet_off' };
+  if (cfg.payments.mode === 'asaas') return createAsaasPurchase(userId, packageId, expect);
+  return createPurchase(userId, packageId, expect);
+}
+
+/** Cria a cobrança (provedor simulado). Só existe com PAYMENTS_MODE=sandbox. */
+export function createPurchase(userId, packageId, expect = null) {
+  if (!driver) return { error: 'wallet_off' };
+  if (cfg.payments.mode !== 'sandbox') return { error: 'purchases_disabled' };
+  const prep = preparePurchase(userId, packageId, expect);
+  if (prep.error) return prep;
+  const { pkg } = prep;
   const id = crypto.randomUUID();
   const providerRef = `sim_${crypto.randomBytes(9).toString('hex')}`;
   tx(() => {
@@ -270,6 +290,93 @@ export function createPurchase(userId, packageId, expect = null) {
     statement(userId, { kind: 'purchase', chips: pkg.chips, status: 'pending', ref: `purchase:${id}`, cents: pkg.cents, detail: { packageId: pkg.id, packageName: pkg.name } });
   });
   return { payment: { id, providerRef, status: 'pending', packageName: pkg.name, chips: pkg.chips, amountCents: pkg.cents, currency: 'BRL', provider: 'simulated' } };
+}
+
+/** Pix pelo Asaas: cliente (nome + CPF do cadastro) → cobrança → QR Code. A cobrança local nasce antes da chamada. */
+async function createAsaasPurchase(userId, packageId, expect) {
+  const prep = preparePurchase(userId, packageId, expect);
+  if (prep.error) return prep;
+  const { pkg } = prep;
+  const idn = db.prepare('SELECT full_name, cpf FROM user_identity WHERE user_id = ?').get(userId);
+  if (!idn?.cpf || !idn?.full_name) return { error: 'identity_required' };
+  const api = asaas.client(cfg.asaas);
+  const env = cfg.asaas.env;
+  let customer = db.prepare('SELECT customer_id FROM asaas_customers WHERE user_id = ? AND env = ?').get(userId, env)?.customer_id;
+  try {
+    if (!customer) {
+      const email = db.prepare('SELECT email FROM users WHERE id = ?').get(userId)?.email || undefined;
+      const c = await api.createCustomer({ name: idn.full_name, cpfCnpj: idn.cpf, email, externalReference: userId });
+      customer = c.id;
+      db.prepare('INSERT OR REPLACE INTO asaas_customers (user_id, env, customer_id, created_at) VALUES (?, ?, ?, ?)').run(userId, env, customer, now());
+    }
+  } catch (e) {
+    log(`Asaas: não foi possível cadastrar o cliente (${e.message}).`);
+    return { error: 'provider_unavailable' };
+  }
+  const id = crypto.randomUUID();
+  tx(() => {
+    db.prepare(`INSERT INTO payments (id, user_id, package_id, package_name, chips, amount_cents, currency, provider, provider_ref, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'BRL', 'asaas', ?, 'pending', ?)`)
+      .run(id, userId, pkg.id, pkg.name, pkg.chips, pkg.cents, `asaas_pending:${id}`, now());
+    statement(userId, { kind: 'purchase', chips: pkg.chips, status: 'pending', ref: `purchase:${id}`, cents: pkg.cents, detail: { packageId: pkg.id, packageName: pkg.name } });
+  });
+  let charge;
+  try {
+    charge = await api.createPixPayment({ customer, value: asaas.toReais(pkg.cents), dueDate: asaas.todaySaoPaulo(), description: `${pkg.name} — Submundo Poker`, externalReference: id });
+  } catch (e) {
+    log(`Asaas: cobrança não criada (${e.message}).`);
+    tx(() => {
+      db.prepare("UPDATE payments SET status = 'failed', fail_reason = 'provider_error' WHERE id = ? AND status = 'pending'").run(id);
+      setStatement(`purchase:${id}`, 'failed', { reason: 'provider_error' });
+    });
+    return { error: 'provider_unavailable' };
+  }
+  try {
+    db.prepare('UPDATE payments SET provider_ref = ?, invoice_url = ? WHERE id = ?').run(String(charge.id), charge.invoiceUrl || null, id);
+  } catch (e) {
+    // a mesma cobrança do Asaas já pertence a outra compra: não arrisca creditar duas vezes
+    log(`Asaas: cobrança ${charge.id} repetida (${e.message}).`);
+    tx(() => {
+      db.prepare("UPDATE payments SET status = 'failed', fail_reason = 'provider_error' WHERE id = ? AND status = 'pending'").run(id);
+      setStatement(`purchase:${id}`, 'failed', { reason: 'provider_error' });
+    });
+    return { error: 'provider_unavailable' };
+  }
+  const pix = await loadPix(id, String(charge.id));
+  return { payment: { id, providerRef: String(charge.id), status: 'pending', packageName: pkg.name, chips: pkg.chips, amountCents: pkg.cents, currency: 'BRL', provider: 'asaas', pix } };
+}
+
+/** Busca o QR Code do Pix no Asaas e guarda o copia e cola (a imagem volta só para a tela). */
+async function loadPix(paymentId, providerRef) {
+  try {
+    const qr = await asaas.client(cfg.asaas).pixQrCode(providerRef);
+    db.prepare('UPDATE payments SET pix_payload = ?, pix_expires_at = ? WHERE id = ?').run(qr.payload || null, qr.expirationDate || null, paymentId);
+    return { payload: qr.payload || null, image: qr.encodedImage || null, expiresAt: qr.expirationDate || null };
+  } catch (e) {
+    log(`Asaas: QR Code ainda indisponível (${e.message}).`);
+    return null;
+  }
+}
+
+/** Situação da cobrança para a tela do jogador; traz o QR Code de novo se ele ainda não tinha vindo. */
+export async function purchaseStatus(userId, paymentId, { withQr = false } = {}) {
+  const p = db.prepare('SELECT * FROM payments WHERE id = ? AND user_id = ?').get(String(paymentId), userId);
+  if (!p) return { error: 'not_found' };
+  let pix = p.pix_payload ? { payload: p.pix_payload, image: null, expiresAt: p.pix_expires_at } : null;
+  if (p.provider === 'asaas' && p.status === 'pending' && !p.provider_ref.startsWith('asaas_pending:') && (!pix || withQr)) {
+    pix = (await loadPix(p.id, p.provider_ref)) || pix;
+  }
+  return { payment: { id: p.id, status: p.status, chips: p.chips, amountCents: p.amount_cents, provider: p.provider, failReason: p.fail_reason, pix: p.status === 'pending' ? pix : null } };
+}
+
+/** Cobranças Pix do Asaas ainda em aberto (para conferir se o aviso do webhook se perdeu). */
+export function pendingAsaasPayments(olderThanMs = 60_000) {
+  return db.prepare("SELECT id, provider_ref FROM payments WHERE provider = 'asaas' AND status = 'pending' AND provider_ref NOT LIKE 'asaas_pending:%' AND created_at < ? ORDER BY created_at LIMIT 50")
+    .all(now() - olderThanMs);
+}
+
+export function paymentByProviderRef(provider, providerRef) {
+  return db.prepare('SELECT * FROM payments WHERE provider = ? AND provider_ref = ?').get(String(provider), String(providerRef)) || null;
 }
 
 export function paymentOf(userId, paymentId) {

@@ -547,3 +547,21 @@ db.exec(`
   seed.run('ct-pife-paga', 'pife', 'purchased', 'Pife R$ 5', 5000, 5, 0, 2, t, t);
 }
 db.exec('PRAGMA user_version = 15;');
+
+// v16 — Pix pelo Asaas: cliente do jogador no Asaas e dados do QR Code da cobrança
+db.exec(`
+  CREATE TABLE IF NOT EXISTS asaas_customers (
+    user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    env         TEXT NOT NULL,             -- sandbox | production (clientes de um ambiente não valem no outro)
+    customer_id TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    PRIMARY KEY (user_id, env)
+  );
+`);
+{
+  const cols = db.prepare('PRAGMA table_info(payments)').all().map((c) => c.name);
+  if (!cols.includes('pix_payload')) db.exec('ALTER TABLE payments ADD COLUMN pix_payload TEXT');
+  if (!cols.includes('pix_expires_at')) db.exec('ALTER TABLE payments ADD COLUMN pix_expires_at TEXT');
+  if (!cols.includes('invoice_url')) db.exec('ALTER TABLE payments ADD COLUMN invoice_url TEXT');
+}
+db.exec('PRAGMA user_version = 16;');

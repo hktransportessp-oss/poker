@@ -19,6 +19,7 @@ import { logger } from './utils/logger.js';
 import { createAuthRouter } from './authRoutes.js';
 import { refundOrphanedStakes } from './wallet.js';
 import * as purchasedWallet from './purchased/purchasedWallet.js';
+import { startAsaasPolling } from './purchased/payments.js';
 import { ensureAdminAccount } from './auth.js';
 import * as official from './official.js';
 import * as tournaments from './tournaments.js';
@@ -81,6 +82,8 @@ const purchasedInfo = purchasedWallet.init();
 if (purchasedInfo.enabled) {
   const rec = purchasedWallet.recoverAtBoot();
   console.log(`Fichas compradas ativas (${purchasedInfo.driver}). Reservas devolvidas no reinício: ${rec.stakes}.`);
+  // Pix pelo Asaas: confere de 2 em 2 minutos os Pix em aberto, caso algum aviso do Asaas se perca
+  startAsaasPolling();
 }
 // Saque por Pix (desligado por padrão; PAYOUTS_MODE=sandbox usa o provedor simulado).
 const payoutInfo = withdrawals.init();
